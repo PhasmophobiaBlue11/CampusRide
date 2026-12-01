@@ -92,6 +92,8 @@ function syncBackupToFirebase(backup) {
   } catch (e) {}
 }
 
+let firebaseHydrated = false;
+
 // Save entire database snapshot to campusride_backup.json to survive Render redeployments
 function saveBackupJson() {
   try {
@@ -103,10 +105,13 @@ function saveBackupJson() {
       children: db.prepare('SELECT * FROM children').all(),
       staff_requests: db.prepare('SELECT * FROM staff_requests').all(),
       sessions: db.prepare('SELECT * FROM sessions').all(),
-      van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 500').all()
+      van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 500').all(),
+      deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
     fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
-    syncBackupToFirebase(backup);
+    if (firebaseHydrated) {
+      syncBackupToFirebase(backup);
+    }
   } catch (err) {
     console.warn('[CampusRide] Notice saving backup JSON:', err.message);
   }
@@ -173,6 +178,7 @@ function restoreBackupJson() {
         VALUES (?, ?, ?, ?, ?, ?)
       `);
       for (const dp of data.driver_profiles) {
+        if (isDeleted(dp.id) || isDeleted(dp.user_id) || isDeleted(dp.selected_van_id)) continue;
         insertDp.run(dp.id, dp.user_id, dp.name || '', dp.phone || '', dp.selected_van_id || null, dp.selected_van_label || null);
       }
     }
@@ -184,6 +190,7 @@ function restoreBackupJson() {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const p of data.parents) {
+        if (isDeleted(p.id) || isDeleted(p.user_id)) continue;
         insertPar.run(p.id, p.user_id, p.name || '', p.phone || '', p.address || '', p.address_lat || 0, p.address_lng || 0, p.selected_van_id || null, p.selected_van_label || null);
       }
     }
@@ -195,6 +202,7 @@ function restoreBackupJson() {
         VALUES (?, ?, ?, ?, ?, ?)
       `);
       for (const c of data.children) {
+        if (isDeleted(c.id) || isDeleted(c.parent_id)) continue;
         insertChild.run(c.id, c.parent_id, c.name, c.van_id || null, c.van_label || null, c.created_at || new Date().toISOString());
       }
     }
@@ -238,8 +246,8 @@ function restoreBackupJson() {
   }
 }
 
-function restoreFromFirebase() {
-  const fetchEndpoint = (endpoint, callback) => {
+async function restoreFromFirebase() {
+  const fetchEndpoint = (endpoint) => new Promise((resolve) => {
     try {
       const parsed = new URL(`${FIREBASE_DB_URL}/${endpoint}.json`);
       const req = https.get(parsed, (res) => {
@@ -248,98 +256,87 @@ function restoreFromFirebase() {
         res.on('end', () => {
           try {
             const data = JSON.parse(body);
-            if (data && typeof data === 'object') {
-              callback(data);
-            }
-          } catch (e) {}
+            resolve(data && typeof data === 'object' ? data : null);
+          } catch (e) {
+            resolve(null);
+          }
         });
       });
-      req.on('error', () => {});
-    } catch (err) {}
-  };
-
-  // 1. Restore deleted_entities (tombstones) from Firebase Cloud
-  fetchEndpoint('deleted_entities', (delMap) => {
-    if (delMap && typeof delMap === 'object') {
-      const insertDel = db.prepare(`
-        INSERT OR IGNORE INTO deleted_entities (id, type, deleted_at)
-        VALUES (?, ?, ?)
-      `);
-      for (const [id, val] of Object.entries(delMap)) {
-        if (id && val) {
-          deletedIds.add(id);
-          insertDel.run(id, val.type || 'unknown', val.deleted_at || new Date().toISOString());
-        }
-      }
-      try {
-        db.prepare('DELETE FROM drivers WHERE id IN (SELECT id FROM deleted_entities)').run();
-        db.prepare('DELETE FROM users WHERE id IN (SELECT id FROM deleted_entities)').run();
-      } catch (e) {}
+      req.on('error', () => resolve(null));
+      req.setTimeout(5000, () => { try { req.destroy(); } catch {} resolve(null); });
+    } catch (err) {
+      resolve(null);
     }
   });
 
-  // 2. Restore van logs
-  fetchEndpoint('van_logs', (logsMap) => {
+  // Safety fallback in case Firebase is temporarily unreachable at boot
+  setTimeout(() => { firebaseHydrated = true; }, 6000);
+
+  // 1. Restore deleted_entities (tombstones) FIRST before any other collection
+  const delMap = await fetchEndpoint('deleted_entities');
+  if (delMap) {
+    const insertDel = db.prepare(`
+      INSERT OR IGNORE INTO deleted_entities (id, type, deleted_at)
+      VALUES (?, ?, ?)
+    `);
+    for (const [id, val] of Object.entries(delMap)) {
+      if (id && val) {
+        deletedIds.add(id);
+        insertDel.run(id, val.type || 'unknown', val.deleted_at || new Date().toISOString());
+      }
+    }
+    try {
+      db.prepare('DELETE FROM drivers WHERE id IN (SELECT id FROM deleted_entities)').run();
+      db.prepare('DELETE FROM users WHERE id IN (SELECT id FROM deleted_entities)').run();
+      db.prepare('DELETE FROM driver_profiles WHERE user_id IN (SELECT id FROM deleted_entities) OR selected_van_id IN (SELECT id FROM deleted_entities)').run();
+    } catch (e) {}
+  }
+
+  // 2. Fetch remaining collections in parallel
+  const [logsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap] = await Promise.all([
+    fetchEndpoint('van_logs'),
+    fetchEndpoint('users'),
+    fetchEndpoint('driver_profiles'),
+    fetchEndpoint('parents'),
+    fetchEndpoint('children'),
+    fetchEndpoint('drivers')
+  ]);
+
+  if (logsMap) {
     const insertLog = db.prepare(`
       INSERT OR IGNORE INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const l of Object.values(logsMap)) {
-      if (l && l.id) {
+      if (l && l.id && !isDeleted(l.driver_id)) {
         insertLog.run(l.id, l.qr_identifier || '', l.driver_id, l.driver_name || '', l.driver_label || '', l.event_type, l.scanned_by || '', l.timestamp);
       }
     }
-  });
+  }
 
-  // 3. Restore users
-  fetchEndpoint('users', (usersMap) => {
-    const insertUser = db.prepare(`
-      INSERT OR IGNORE INTO users (id, username, email, password_hash, role, display_name, phone, blocked, pin, created_at)
+  if (usersMap) {
+    const upsertUser = db.prepare(`
+      INSERT INTO users (id, username, email, password_hash, role, display_name, phone, blocked, pin, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        username = excluded.username,
+        email = excluded.email,
+        password_hash = excluded.password_hash,
+        display_name = excluded.display_name,
+        phone = excluded.phone,
+        blocked = excluded.blocked,
+        pin = COALESCE(excluded.pin, users.pin)
     `);
     for (const u of Object.values(usersMap)) {
       if (u && u.id && !isDeleted(u.id)) {
-        insertUser.run(u.id, u.username || u.email, u.email || u.username, u.password_hash, u.role || 'user', u.display_name || '', u.phone || '', u.blocked || 0, u.pin || null, u.created_at || new Date().toISOString());
-        if (u.pin) {
-          try { db.prepare('UPDATE users SET pin = ? WHERE id = ?').run(u.pin, u.id); } catch(e){}
-        }
+        upsertUser.run(u.id, u.username || u.email, u.email || u.username, u.password_hash, u.role || 'user', u.display_name || '', u.phone || '', u.blocked || 0, u.pin || null, u.created_at || new Date().toISOString());
       }
     }
     console.log('[CampusRide] Cloud sync: Users verified from Firebase.');
-  });
+  }
 
-  // 4. Restore driver profiles
-  fetchEndpoint('driver_profiles', (dpMap) => {
-    const insertDp = db.prepare(`
-      INSERT OR IGNORE INTO driver_profiles (id, user_id, name, phone, selected_van_id, selected_van_label)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    for (const dp of Object.values(dpMap)) {
-      if (dp && dp.id && !isDeleted(dp.user_id)) {
-        insertDp.run(dp.id, dp.user_id, dp.name || '', dp.phone || '', dp.selected_van_id || null, dp.selected_van_label || null);
-      }
-    }
-  });
-
-  // 5. Restore parents
-  fetchEndpoint('parents', (parentsMap) => {
-    const insertPar = db.prepare(`
-      INSERT OR IGNORE INTO parents (id, user_id, name, phone, address, address_lat, address_lng, selected_van_id, selected_van_label)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const p of Object.values(parentsMap)) {
-      if (p && p.id && !isDeleted(p.user_id)) {
-        insertPar.run(p.id, p.user_id, p.name || '', p.phone || '', p.address || '', p.address_lat || 0, p.address_lng || 0, p.selected_van_id || null, p.selected_van_label || null);
-      }
-    }
-  });
-
-  // 6. Restore ALL drivers (Vans AND Staff) with full two-way reconciliation
-  fetchEndpoint('drivers', (driversMap) => {
-    if (!driversMap || typeof driversMap !== 'object') return;
+  if (driversMap) {
     const fbIds = new Set(Object.keys(driversMap));
-
-    // Purge any local driver that does not exist in Firebase or was deleted
     const localDrivers = db.prepare('SELECT id, label FROM drivers').all();
     for (const ld of localDrivers) {
       if (!fbIds.has(ld.id) || isDeleted(ld.id)) {
@@ -376,8 +373,56 @@ function restoreFromFirebase() {
         );
       }
     }
-    console.log(`[CampusRide Cloud Sync] Reconciled all drivers & staff from Firebase Cloud.`);
-  });
+    console.log('[CampusRide Cloud Sync] Reconciled all drivers & staff from Firebase Cloud.');
+  }
+
+  if (dpMap) {
+    const upsertDp = db.prepare(`
+      INSERT INTO driver_profiles (id, user_id, name, phone, selected_van_id, selected_van_label)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        phone = excluded.phone,
+        selected_van_id = excluded.selected_van_id,
+        selected_van_label = excluded.selected_van_label
+    `);
+    for (const dp of Object.values(dpMap)) {
+      if (dp && dp.id && !isDeleted(dp.user_id) && !isDeleted(dp.selected_van_id)) {
+        upsertDp.run(dp.id, dp.user_id, dp.name || '', dp.phone || '', dp.selected_van_id || null, dp.selected_van_label || null);
+      }
+    }
+  }
+
+  if (parentsMap) {
+    const upsertPar = db.prepare(`
+      INSERT INTO parents (id, user_id, name, phone, address, address_lat, address_lng, selected_van_id, selected_van_label)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        phone = excluded.phone,
+        selected_van_id = excluded.selected_van_id,
+        selected_van_label = excluded.selected_van_label
+    `);
+    for (const p of Object.values(parentsMap)) {
+      if (p && p.id && !isDeleted(p.user_id)) {
+        upsertPar.run(p.id, p.user_id, p.name || '', p.phone || '', p.address || '', p.address_lat || 0, p.address_lng || 0, p.selected_van_id || null, p.selected_van_label || null);
+      }
+    }
+  }
+
+  if (childrenMap) {
+    const insertChild = db.prepare(`
+      INSERT OR IGNORE INTO children (id, parent_id, name, van_id, van_label, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    for (const c of Object.values(childrenMap)) {
+      if (c && c.id && !isDeleted(c.parent_id)) {
+        insertChild.run(c.id, c.parent_id, c.name, c.van_id || null, c.van_label || null, c.created_at || new Date().toISOString());
+      }
+    }
+  }
+
+  firebaseHydrated = true;
 }
 
 function ensurePermanentAdmin() {
@@ -930,17 +975,42 @@ const server = http.createServer(async (req, res) => {
           return sendError(res, 403, 'Master Administrator account cannot be deleted.');
         }
 
-        const found = db.prepare('SELECT id, role FROM users WHERE lower(username) = ? OR lower(email) = ?').get(cleanUser, cleanUser);
+        const found = db.prepare('SELECT id, role, display_name, phone FROM users WHERE lower(username) = ? OR lower(email) = ?').get(cleanUser, cleanUser);
         if (!found) {
           return sendJson(res, 200, { success: true, message: 'Account not found or already deleted.' });
         }
 
-        // Clean up any driver van entries if this was a driver
-        const dp = db.prepare('SELECT selected_van_id FROM driver_profiles WHERE user_id = ?').get(found.id);
-        if (dp && dp.selected_van_id) {
-          db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(dp.selected_van_id);
-          db.prepare('DELETE FROM drivers WHERE id = ?').run(dp.selected_van_id);
+        markEntityDeleted(found.id, 'user');
+        deleteFromFirebase(`users/${found.id}`);
+
+        let vanDeleted = false;
+        const dp = db.prepare('SELECT id, selected_van_id FROM driver_profiles WHERE user_id = ?').get(found.id);
+        if (dp) {
+          deleteFromFirebase(`driver_profiles/${dp.id}`);
+          if (dp.selected_van_id) {
+            markEntityDeleted(dp.selected_van_id, 'van');
+            deleteFromFirebase(`drivers/${dp.selected_van_id}`);
+            db.prepare('DELETE FROM van_logs WHERE driver_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM ride_alerts WHERE van_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM drivers WHERE id = ?').run(dp.selected_van_id);
+            vanDeleted = true;
+          }
+        } else if (role === 'driver' && found.display_name) {
+          const orphanVan = db.prepare("SELECT id FROM drivers WHERE type = 'van' AND lower(trim(driver_name)) = lower(trim(?))").get(found.display_name);
+          if (orphanVan) {
+            markEntityDeleted(orphanVan.id, 'van');
+            deleteFromFirebase(`drivers/${orphanVan.id}`);
+            db.prepare('DELETE FROM van_logs WHERE driver_id = ?').run(orphanVan.id);
+            db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(orphanVan.id);
+            db.prepare('DELETE FROM ride_alerts WHERE van_id = ?').run(orphanVan.id);
+            db.prepare('DELETE FROM drivers WHERE id = ?').run(orphanVan.id);
+            vanDeleted = true;
+          }
         }
+
+        const par = db.prepare('SELECT id FROM parents WHERE user_id = ?').get(found.id);
+        if (par) deleteFromFirebase(`parents/${par.id}`);
 
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(found.id);
         db.prepare('DELETE FROM children WHERE parent_id = ?').run(found.id);
@@ -948,7 +1018,13 @@ const server = http.createServer(async (req, res) => {
         db.prepare('DELETE FROM driver_profiles WHERE user_id = ?').run(found.id);
         db.prepare('DELETE FROM staff_requests WHERE user_id = ?').run(found.id);
         db.prepare('DELETE FROM users WHERE id = ?').run(found.id);
+
+        if (vanDeleted) {
+          renumberAllDrivers('van');
+        }
+
         console.log(`[CampusRide] Device deleted account: "${username}" (role: ${role || found.role})`);
+        firebaseHydrated = true;
         saveBackupJson();
         return sendJson(res, 200, { success: true, message: `Account "${username}" successfully deleted.` });
       }
@@ -1195,6 +1271,7 @@ const server = http.createServer(async (req, res) => {
           const token = createToken(newUserId);
           const profile = getUserProfile(newUserId);
           broadcastEvent('driver_registered', { vanId, nextLabel });
+          firebaseHydrated = true;
           saveBackupJson();
           return sendJson(res, 201, { token, user: profile, message: 'Driver registered successfully!' });
         } catch (regErr) {
@@ -1432,16 +1509,24 @@ const server = http.createServer(async (req, res) => {
 
         markEntityDeleted(user.id, 'user');
         deleteFromFirebase(`users/${user.id}`);
-        deleteFromFirebase(`parents/${user.id}`);
-        deleteFromFirebase(`driver_profiles/${user.id}`);
+
+        const par = db.prepare('SELECT id FROM parents WHERE user_id = ?').get(user.id);
+        if (par) deleteFromFirebase(`parents/${par.id}`);
 
         // Clean up any driver van entries if this was a driver
-        const dp = db.prepare('SELECT selected_van_id FROM driver_profiles WHERE user_id = ?').get(user.id);
-        if (dp && dp.selected_van_id) {
-          markEntityDeleted(dp.selected_van_id, 'van');
-          deleteFromFirebase(`drivers/${dp.selected_van_id}`);
-          db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(dp.selected_van_id);
-          db.prepare('DELETE FROM drivers WHERE id = ?').run(dp.selected_van_id);
+        let vanDeleted = false;
+        const dp = db.prepare('SELECT id, selected_van_id FROM driver_profiles WHERE user_id = ?').get(user.id);
+        if (dp) {
+          deleteFromFirebase(`driver_profiles/${dp.id}`);
+          if (dp.selected_van_id) {
+            markEntityDeleted(dp.selected_van_id, 'van');
+            deleteFromFirebase(`drivers/${dp.selected_van_id}`);
+            db.prepare('DELETE FROM van_logs WHERE driver_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM ride_alerts WHERE van_id = ?').run(dp.selected_van_id);
+            db.prepare('DELETE FROM drivers WHERE id = ?').run(dp.selected_van_id);
+            vanDeleted = true;
+          }
         }
 
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
@@ -1450,6 +1535,11 @@ const server = http.createServer(async (req, res) => {
         db.prepare('DELETE FROM driver_profiles WHERE user_id = ?').run(user.id);
         db.prepare('DELETE FROM staff_requests WHERE user_id = ?').run(user.id);
         db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+
+        if (vanDeleted) {
+          renumberAllDrivers('van');
+        }
+        firebaseHydrated = true;
         saveBackupJson();
         return sendJson(res, 200, { success: true, message: 'Account deleted successfully.' });
       }
@@ -1809,6 +1899,19 @@ const server = http.createServer(async (req, res) => {
         markEntityDeleted(driverId, driver.type);
         deleteFromFirebase(`drivers/${driverId}`);
 
+        // If deleting a van, also remove linked driver profile & user account so no ghost accounts remain
+        if (driver.type === 'van') {
+          const linkedProfiles = db.prepare('SELECT id, user_id FROM driver_profiles WHERE selected_van_id = ?').all(driverId);
+          for (const lp of linkedProfiles) {
+            markEntityDeleted(lp.user_id, 'user');
+            deleteFromFirebase(`users/${lp.user_id}`);
+            deleteFromFirebase(`driver_profiles/${lp.id}`);
+            db.prepare('DELETE FROM sessions WHERE user_id = ?').run(lp.user_id);
+            db.prepare('DELETE FROM driver_profiles WHERE id = ?').run(lp.id);
+            db.prepare('DELETE FROM users WHERE id = ?').run(lp.user_id);
+          }
+        }
+
         // Cascade delete logs and location
         db.prepare('DELETE FROM van_logs WHERE driver_id = ?').run(driverId);
         db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(driverId);
@@ -1817,6 +1920,7 @@ const server = http.createServer(async (req, res) => {
 
         // Renumber remaining drivers
         renumberAllDrivers(driver.type);
+        firebaseHydrated = true;
         saveBackupJson();
         broadcastEvent('driver_deleted', { driverId, type: driver.type });
         return sendJson(res, 200, { success: true });
