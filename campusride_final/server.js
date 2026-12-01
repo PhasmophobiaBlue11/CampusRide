@@ -269,8 +269,7 @@ async function restoreFromFirebase() {
     }
   });
 
-  // Safety fallback in case Firebase is temporarily unreachable at boot
-  setTimeout(() => { firebaseHydrated = true; }, 6000);
+  // Only allow full-node Firebase overwrites once cloud state has successfully loaded
 
   // 1. Restore deleted_entities (tombstones) FIRST before any other collection
   const delMap = await fetchEndpoint('deleted_entities');
@@ -422,7 +421,12 @@ async function restoreFromFirebase() {
     }
   }
 
-  firebaseHydrated = true;
+  if (usersMap && driversMap) {
+    firebaseHydrated = true;
+  } else {
+    console.warn('[CampusRide] Firebase partial sync at boot; retrying in 5s before enabling cloud overwrites.');
+    setTimeout(() => { restoreFromFirebase(); }, 5000);
+  }
 }
 
 function ensurePermanentAdmin() {
@@ -1258,20 +1262,36 @@ const server = http.createServer(async (req, res) => {
             VALUES (?, ?, 'van', ?, '', ?, ?, ?, ?, ?)
           `).run(vanId, nextLabel, fullName.trim(), vehicleNo.trim().toUpperCase(), phone.trim(), vehicleType || '4_wheeler', `Name: ${fullName}, Van: ${vehicleNo}`, now);
 
+          const dpId = generateId('dp');
           db.prepare(`
             INSERT INTO driver_profiles (id, user_id, name, phone, selected_van_id, selected_van_label)
             VALUES (?, ?, ?, ?, ?, ?)
-          `).run(generateId('dp'), newUserId, fullName.trim(), phone.trim(), vanId, nextLabel);
+          `).run(dpId, newUserId, fullName.trim(), phone.trim(), vanId, nextLabel);
 
           db.prepare(`
             INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at)
             VALUES (?, ?, 0, 0, 0, ?)
           `).run(vanId, nextLabel, now);
 
+          // Immediately sync individual driver entities to Firebase Cloud
+          const pwdHash = hashPassword(password);
+          pushToFirebase(`users/${newUserId}`, {
+            id: newUserId, username: rawUser, email: rawUser, password_hash: pwdHash,
+            role: 'user', display_name: fullName.trim(), phone: phone.trim(), blocked: 0, pin: pinClean, created_at: now
+          });
+          pushToFirebase(`drivers/${vanId}`, {
+            id: vanId, label: nextLabel, type: 'van', driver_name: fullName.trim(), license_number: '',
+            van_no: vehicleNo.trim().toUpperCase(), phone: phone.trim(), vehicle_type: vehicleType || '4_wheeler',
+            raw_data: `Name: ${fullName}, Van: ${vehicleNo}`, created_at: now
+          });
+          pushToFirebase(`driver_profiles/${dpId}`, {
+            id: dpId, user_id: newUserId, name: fullName.trim(), phone: phone.trim(),
+            selected_van_id: vanId, selected_van_label: nextLabel
+          });
+
           const token = createToken(newUserId);
           const profile = getUserProfile(newUserId);
           broadcastEvent('driver_registered', { vanId, nextLabel });
-          firebaseHydrated = true;
           saveBackupJson();
           return sendJson(res, 201, { token, user: profile, message: 'Driver registered successfully!' });
         } catch (regErr) {

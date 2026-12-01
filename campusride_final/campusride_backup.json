@@ -2,18 +2,6 @@
   "users": [
     {
       "blocked": 0,
-      "created_at": "2026-12-01T09:25:25.181Z",
-      "display_name": "Chandan Khede",
-      "email": "Driver2026",
-      "id": "usr_drv_14facdb039cc0c4e",
-      "password_hash": "63514ae1a9e935821fa45fde459e366a469705582b83871939fe08d05e9fb349",
-      "phone": "6689420001",
-      "pin": "1234",
-      "role": "user",
-      "username": "Driver2026"
-    },
-    {
-      "blocked": 0,
       "created_at": "2026-11-24T06:46:51.023Z",
       "display_name": "Soham Deshpande",
       "email": "Parent2026",
@@ -61,18 +49,6 @@
       "vehicle_type": "walk_in",
       "raw_data": "Name: Ginzy Cherlan",
       "created_at": "2026-11-08T05:37:14.421Z"
-    },
-    {
-      "id": "drv_van_225a77124d9a10b9",
-      "label": "Van 1",
-      "type": "van",
-      "driver_name": "Chandan Khede",
-      "license_number": "",
-      "van_no": "MH 31 DE 9796",
-      "phone": "6689420001",
-      "vehicle_type": "4_wheeler",
-      "raw_data": "Name: Chandan Khede, Van: MH 31 DE 9796",
-      "created_at": "2026-12-01T09:25:25.181Z"
     },
     {
       "id": "drv_9a57219d3bb8b3a0",
@@ -1311,16 +1287,7 @@
       "created_at": "2026-11-19T15:53:21.065Z"
     }
   ],
-  "driver_profiles": [
-    {
-      "id": "dp_be14bd2d6de88501",
-      "name": "Chandan Khede",
-      "phone": "6689420001",
-      "selected_van_id": "drv_van_225a77124d9a10b9",
-      "selected_van_label": "Van 1",
-      "user_id": "usr_drv_14facdb039cc0c4e"
-    }
-  ],
+  "driver_profiles": [],
   "parents": [
     {
       "address": "",
@@ -1329,34 +1296,15 @@
       "id": "par_4160612bbdc4d647",
       "name": "Soham Deshpande",
       "phone": "7218134184",
-      "selected_van_id": "drv_van_225a77124d9a10b9",
+      "selected_van_id": "drv_van_9ae8ad239c945094",
       "selected_van_label": "Van 1",
       "user_id": "usr_par_ac686ce3be8215ce"
     }
   ],
-  "children": [
-    {
-      "created_at": "2026-12-01T09:28:02.888Z",
-      "id": "ch_0703a786d606e991",
-      "name": "Hrushikesh Ronaldo",
-      "parent_id": "usr_par_ac686ce3be8215ce",
-      "van_id": "drv_van_225a77124d9a10b9",
-      "van_label": "Van 1"
-    }
-  ],
+  "children": [],
   "staff_requests": [],
   "sessions": [],
   "van_logs": [
-    {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_end",
-      "id": "log_0657163eb9e714e5",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:13.000Z"
-    },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
@@ -1378,16 +1326,6 @@
       "timestamp": "2026-12-01T08:28:37.019Z"
     },
     {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_start",
-      "id": "log_2103116f2b102509",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:24.062Z"
-    },
-    {
       "driver_id": "drv_a21a8e48f69bf790",
       "driver_label": "Staff 3",
       "driver_name": "Sanjay Deshpande",
@@ -1396,16 +1334,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-01T08:28:51.988Z"
-    },
-    {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_start",
-      "id": "log_305c790f02413bcf",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:28:17.844Z"
     },
     {
       "driver_id": "drv_a21a8e48f69bf790",
@@ -1438,16 +1366,6 @@
       "timestamp": "2026-12-01T09:00:01.060Z"
     },
     {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_end",
-      "id": "log_3eb1764575376b37",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:24.788Z"
-    },
-    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1458,16 +1376,6 @@
       "timestamp": "2026-12-01T09:00:01.545Z"
     },
     {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_end",
-      "id": "log_4a94d934741b4112",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:28:30.402Z"
-    },
-    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1476,16 +1384,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-01T08:59:56.865Z"
-    },
-    {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_end",
-      "id": "log_716ee89dd1061138",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:11.534Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1518,16 +1416,6 @@
       "timestamp": "2026-12-01T09:00:14.890Z"
     },
     {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_start",
-      "id": "log_b40bb91bcdf8d45b",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:13.650Z"
-    },
-    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1556,16 +1444,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-01T08:56:39.669Z"
-    },
-    {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_start",
-      "id": "log_d218b97a1e2e9c68",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:10.172Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1598,16 +1476,6 @@
       "timestamp": "2026-12-01T09:00:11.257Z"
     },
     {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_end",
-      "id": "log_f0687f70da0a18f4",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:14.366Z"
-    },
-    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1616,19 +1484,15 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-01T09:00:06.561Z"
-    },
-    {
-      "driver_id": "drv_van_225a77124d9a10b9",
-      "driver_label": "Van 1",
-      "driver_name": "Chandan Khede",
-      "event_type": "journey_start",
-      "id": "log_f92fe0aec9ea7ebd",
-      "qr_identifier": "",
-      "scanned_by": "Chandan Khede",
-      "timestamp": "2026-12-01T09:26:12.183Z"
     }
   ],
   "deleted_entities": [
+    {
+      "deleted_at": "2026-12-01T16:45:00.000Z",
+      "id": "dp_be14bd2d6de88501",
+      "name": "Chandan Khede",
+      "type": "driver_profile"
+    },
     {
       "deleted_at": "2026-12-01T16:30:00.000Z",
       "id": "dp_ramesh_chandan",
@@ -1648,9 +1512,21 @@
       "type": "van"
     },
     {
+      "deleted_at": "2026-12-01T16:45:00.000Z",
+      "id": "drv_van_225a77124d9a10b9",
+      "name": "Chandan Khede",
+      "type": "van"
+    },
+    {
       "deleted_at": "2026-12-01T16:30:00.000Z",
       "id": "usr_drv_0fce24c449bad1b5",
       "name": "Ramesh Chandan",
+      "type": "user"
+    },
+    {
+      "deleted_at": "2026-12-01T16:45:00.000Z",
+      "id": "usr_drv_14facdb039cc0c4e",
+      "name": "Chandan Khede",
       "type": "user"
     }
   ]
