@@ -43,7 +43,7 @@ class StaffHomePage {
     try {
       const today = new Date().toISOString().slice(0, 10);
       const [logsRes, dRes, pRes] = await Promise.all([
-        window.api.request(`/api/logs?date=${today}&limit=50`),
+        window.api.request(`/api/logs?date=${today}&limit=2500`),
         window.api.request('/api/drivers'),
         window.api.request('/api/directories/parents')
       ]);
