@@ -11,16 +11,31 @@ const PORT = process.env.PORT || 8000;
 const DB_PATH = path.join(__dirname, 'campusride.db');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
-// Initialize SQLite Database
-const db = new DatabaseSync(DB_PATH);
-
-// Database Engine Safety & Auto-Recovery (WAL mode & auto-rebuild corrupted indexes)
+// Initialize SQLite Database with Self-Healing Auto-Recovery
+// Prevents stale .db-wal / .db-shm files from crashing Render deployments
+let db;
 try {
-  db.exec('PRAGMA journal_mode = WAL;');
+  db = new DatabaseSync(DB_PATH);
+  const chk = db.prepare('PRAGMA quick_check;').get();
+  if (!chk || chk.quick_check !== 'ok') {
+    throw new Error('SQLite quick_check returned: ' + JSON.stringify(chk));
+  }
+  db.exec('PRAGMA journal_mode = DELETE;');
   db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('REINDEX;');
 } catch (e) {
-  console.warn('[CampusRide] Notice initializing database engine:', e.message);
+  console.warn('[CampusRide] SQLite check/recovery triggered:', e.message);
+  try { if (db) db.close(); } catch {}
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    try {
+      if (fs.existsSync(DB_PATH + suffix)) fs.unlinkSync(DB_PATH + suffix);
+    } catch {}
+  }
+  db = new DatabaseSync(DB_PATH);
+  try {
+    db.exec('PRAGMA journal_mode = DELETE;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+  } catch {}
 }
 
 // Helper: Run schema migrations
