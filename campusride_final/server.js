@@ -84,11 +84,8 @@ function syncBackupToFirebase(backup) {
       backup.staff_requests.forEach(sr => { if (sr && sr.id) srMap[sr.id] = sr; });
       pushToFirebase('staff_requests', srMap);
     }
-    if (Array.isArray(backup.van_logs)) {
-      const lMap = {};
-      backup.van_logs.forEach(l => { if (l && l.id) lMap[l.id] = l; });
-      pushToFirebase('van_logs', lMap);
-    }
+    // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
+    // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
   } catch (e) {}
 }
 
@@ -105,7 +102,7 @@ function saveBackupJson() {
       children: db.prepare('SELECT * FROM children').all(),
       staff_requests: db.prepare('SELECT * FROM staff_requests').all(),
       sessions: db.prepare('SELECT * FROM sessions').all(),
-      van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 500').all(),
+      van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
     fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
@@ -423,9 +420,31 @@ async function restoreFromFirebase() {
 
   if (usersMap && driversMap) {
     firebaseHydrated = true;
+    pruneOldLogs(180);
   } else {
     console.warn('[CampusRide] Firebase partial sync at boot; retrying in 5s before enabling cloud overwrites.');
     setTimeout(() => { restoreFromFirebase(); }, 5000);
+  }
+}
+
+// Automatic 6-Month (180-Day) Log Retention Policy
+function pruneOldLogs(retentionDays = 180) {
+  try {
+    if (!firebaseHydrated) return 0;
+    const cutoffIso = new Date(Date.now() - retentionDays * 86400000).toISOString();
+    const oldRows = db.prepare('SELECT id FROM van_logs WHERE timestamp < ?').all(cutoffIso);
+    if (!oldRows || oldRows.length === 0) return 0;
+
+    db.prepare('DELETE FROM van_logs WHERE timestamp < ?').run(cutoffIso);
+    for (const row of oldRows) {
+      if (row && row.id) deleteFromFirebase(`van_logs/${row.id}`);
+    }
+    saveBackupJson();
+    console.log(`[CampusRide Auto-Prune] Automatically deleted ${oldRows.length} log(s) older than ${retentionDays} days.`);
+    return oldRows.length;
+  } catch (err) {
+    console.warn('[CampusRide Auto-Prune] Notice pruning old logs:', err.message);
+    return 0;
   }
 }
 
@@ -594,6 +613,8 @@ function initDatabase() {
       last_active INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_van_logs_ts ON van_logs(timestamp);
+    CREATE INDEX IF NOT EXISTS idx_van_logs_drv ON van_logs(driver_id, timestamp);
 
 
   `);
@@ -2401,7 +2422,7 @@ const server = http.createServer(async (req, res) => {
         const category = (urlObj.searchParams.get('category') || urlObj.searchParams.get('logType') || '').toLowerCase(); // 'entry_exit' | 'gate' | 'journey' | 'all'
         const driverId = urlObj.searchParams.get('driverId');
         const date = urlObj.searchParams.get('date'); // YYYY-MM-DD
-        const limit = parseInt(urlObj.searchParams.get('limit') || '500', 10);
+        const limit = parseInt(urlObj.searchParams.get('limit') || '2500', 10);
         const offset = parseInt(urlObj.searchParams.get('offset') || '0', 10);
 
         let query = `
@@ -2541,33 +2562,48 @@ const server = http.createServer(async (req, res) => {
         const date = urlObj.searchParams.get('date');
         const entityType = (urlObj.searchParams.get('entityType') || urlObj.searchParams.get('type') || '').toLowerCase();
         const category = (urlObj.searchParams.get('category') || urlObj.searchParams.get('logType') || '').toLowerCase();
+        const olderThanDays = parseInt(urlObj.searchParams.get('olderThanDays') || '0', 10);
 
-        let query = 'DELETE FROM van_logs WHERE 1=1';
+        let whereClause = 'WHERE 1=1';
         const params = [];
 
+        if (olderThanDays > 0) {
+          const cutoffIso = new Date(Date.now() - olderThanDays * 86400000).toISOString();
+          whereClause += ' AND timestamp < ?';
+          params.push(cutoffIso);
+        }
         if (driverId) {
-          query += ' AND driver_id = ?';
+          whereClause += ' AND driver_id = ?';
           params.push(driverId);
         }
         if (date) {
-          query += ' AND date(timestamp) = date(?)';
+          whereClause += ' AND date(timestamp) = date(?)';
           params.push(date);
         }
         if (category === 'entry_exit' || category === 'gate') {
-          query += " AND (event_type = 'entry' OR event_type = 'exit')";
+          whereClause += " AND (event_type = 'entry' OR event_type = 'exit')";
         } else if (category === 'journey') {
-          query += " AND (event_type = 'journey_start' OR event_type = 'journey_end')";
+          whereClause += " AND (event_type = 'journey_start' OR event_type = 'journey_end')";
         }
         if (entityType === 'staff') {
-          query += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'staff') OR driver_label LIKE 'Staff%')";
+          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'staff') OR driver_label LIKE 'Staff%')";
         } else if (entityType === 'driver' || entityType === 'van') {
-          query += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR driver_label NOT LIKE 'Staff%')";
+          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR driver_label NOT LIKE 'Staff%')";
         }
 
-        db.prepare(query).run(...params);
+        const toDeleteRows = db.prepare(`SELECT id FROM van_logs ${whereClause}`).all(...params);
+        db.prepare(`DELETE FROM van_logs ${whereClause}`).run(...params);
+
+        if (!driverId && !date && !category && !entityType && !(olderThanDays > 0)) {
+          pushToFirebase('van_logs', {});
+        } else {
+          for (const row of toDeleteRows) {
+            if (row && row.id) deleteFromFirebase(`van_logs/${row.id}`);
+          }
+        }
         saveBackupJson();
-        broadcastEvent('logs_cleared', { driverId, date, entityType, category });
-        return sendJson(res, 200, { success: true });
+        broadcastEvent('logs_cleared', { driverId, date, entityType, category, olderThanDays });
+        return sendJson(res, 200, { success: true, deletedCount: toDeleteRows.length });
       }
 
       // DRIVER JOURNEY: Start Journey (§7.8)
@@ -3041,4 +3077,8 @@ server.listen(PORT, '0.0.0.0', () => {
     }, 9 * 60 * 1000);
     console.log(`  Keep-Alive:       Auto-pinger active for ${pingTarget}`);
   }
+
+  // Automatic daily sweep for logs older than 6 months (180 days)
+  setInterval(() => pruneOldLogs(180), 24 * 60 * 60 * 1000);
+  console.log(`  Log Retention:    Auto-prune active (deletes logs > 180 days)`);
 });

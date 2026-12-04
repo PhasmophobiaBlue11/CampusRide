@@ -17,7 +17,7 @@ class AdminDashboardPage {
     try {
       const [staffRes, logsRes] = await Promise.all([
         window.api.request('/api/admin/staff-account').catch(() => ({ exists: false, staff: null, connectedDevices: 0 })),
-        window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=200`).catch(() => ({ logs: [], stats }))
+        window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`).catch(() => ({ logs: [], stats }))
       ]);
 
       staffData = staffRes;
@@ -507,7 +507,7 @@ class AdminDashboardPage {
       datePicker.onchange = async () => {
         AdminDashboardPage.selectedDate = datePicker.value;
         try {
-          const logsRes = await window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=200`);
+          const logsRes = await window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`);
           AdminDashboardPage.currentLogs = logsRes.logs || [];
           const tbody = document.getElementById('admin-logs-tbody');
           if (tbody) {

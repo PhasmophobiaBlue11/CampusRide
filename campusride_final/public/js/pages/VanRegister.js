@@ -414,7 +414,7 @@ class VanRegisterPage {
     const tbody = document.getElementById('logs-table-body');
 
     try {
-      let url = `/api/logs?entityType=${entity}&category=${category}&date=${date}&limit=500`;
+      let url = `/api/logs?entityType=${entity}&category=${category}&date=${date}&limit=2500`;
       if (personId) url += `&driverId=${personId}`;
 
       const res = await window.api.request(url);
