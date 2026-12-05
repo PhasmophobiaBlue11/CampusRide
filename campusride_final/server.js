@@ -47,14 +47,14 @@ const BACKUP_JSON_PATH = path.join(__dirname, 'campusride_backup.json');
 // Google Firebase Realtime Database Cloud Sync (§Indestructible Cloud Architecture)
 const FIREBASE_DB_URL = 'https://campusride-425bc-default-rtdb.firebaseio.com';
 
-function pushToFirebase(subpath, data) {
+function pushToFirebase(subpath, data, method = 'PUT') {
   try {
     const payload = JSON.stringify(data);
     const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
     const req = https.request({
       hostname: parsed.hostname,
       path: parsed.pathname,
-      method: 'PUT',
+      method: method,
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(payload)
@@ -69,35 +69,35 @@ function pushToFirebase(subpath, data) {
 function syncBackupToFirebase(backup) {
   try {
     if (!backup) return;
-    if (Array.isArray(backup.drivers)) {
+    if (Array.isArray(backup.drivers) && backup.drivers.length > 0) {
       const dMap = {};
       backup.drivers.forEach(d => { if (d && d.id) dMap[d.id] = d; });
-      pushToFirebase('drivers', dMap);
+      pushToFirebase('drivers', dMap, 'PATCH');
     }
-    if (Array.isArray(backup.driver_profiles)) {
+    if (Array.isArray(backup.driver_profiles) && backup.driver_profiles.length > 0) {
       const dpMap = {};
       backup.driver_profiles.forEach(dp => { if (dp && dp.id) dpMap[dp.id] = dp; });
-      pushToFirebase('driver_profiles', dpMap);
+      pushToFirebase('driver_profiles', dpMap, 'PATCH');
     }
-    if (Array.isArray(backup.users)) {
+    if (Array.isArray(backup.users) && backup.users.length > 0) {
       const uMap = {};
       backup.users.forEach(u => { if (u && u.id) uMap[u.id] = u; });
-      pushToFirebase('users', uMap);
+      pushToFirebase('users', uMap, 'PATCH');
     }
-    if (Array.isArray(backup.parents)) {
+    if (Array.isArray(backup.parents) && backup.parents.length > 0) {
       const pMap = {};
       backup.parents.forEach(p => { if (p && p.id) pMap[p.id] = p; });
-      pushToFirebase('parents', pMap);
+      pushToFirebase('parents', pMap, 'PATCH');
     }
-    if (Array.isArray(backup.children)) {
+    if (Array.isArray(backup.children) && backup.children.length > 0) {
       const cMap = {};
       backup.children.forEach(c => { if (c && c.id) cMap[c.id] = c; });
-      pushToFirebase('children', cMap);
+      pushToFirebase('children', cMap, 'PATCH');
     }
-    if (Array.isArray(backup.staff_requests)) {
+    if (Array.isArray(backup.staff_requests) && backup.staff_requests.length > 0) {
       const srMap = {};
       backup.staff_requests.forEach(sr => { if (sr && sr.id) srMap[sr.id] = sr; });
-      pushToFirebase('staff_requests', srMap);
+      pushToFirebase('staff_requests', srMap, 'PATCH');
     }
     // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
     // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
@@ -1761,6 +1761,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         for (const su of staffUsers) {
+          markEntityDeleted(su.id, 'user');
+          deleteFromFirebase(`users/${su.id}`);
           if (su.username && su.username.toLowerCase() === PERMANENT_ADMIN_USERNAME.toLowerCase()) continue;
           db.prepare('DELETE FROM sessions WHERE user_id = ?').run(su.id);
           db.prepare('DELETE FROM staff_requests WHERE user_id = ? OR lower(email) = lower(?)').run(su.id, su.username);
@@ -2780,9 +2782,6 @@ const server = http.createServer(async (req, res) => {
         if (targetVanId) {
           van = db.prepare('SELECT id, label, driver_name, van_no, phone, vehicle_type FROM drivers WHERE id = ?').get(targetVanId);
         }
-        if (!van) {
-          van = db.prepare("SELECT id, label, driver_name, van_no, phone, vehicle_type FROM drivers WHERE type = 'van' LIMIT 1").get();
-        }
 
         const vanId = van ? van.id : null;
         let isJourneyActive = false;
@@ -2923,7 +2922,9 @@ const server = http.createServer(async (req, res) => {
           UPDATE parents SET selected_van_id = ?, selected_van_label = ? WHERE user_id = ?
         `).run(targetVan, vanLabel, user.id);
 
-        return sendJson(res, 201, { id: childId, name, van_id, vanLabel });
+        firebaseHydrated = true;
+        saveBackupJson();
+        return sendJson(res, 201, { id: childId, name: childName, van_id: targetVan, vanLabel });
       }
 
       // CHILDREN MANAGER: Delete child
@@ -2931,6 +2932,16 @@ const server = http.createServer(async (req, res) => {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const childId = pathname.split('/')[3];
         db.prepare('DELETE FROM children WHERE id = ? AND parent_id = ?').run(childId, user.id);
+        deleteFromFirebase(`children/${childId}`);
+
+        const remChild = db.prepare('SELECT van_id, van_label FROM children WHERE parent_id = ? AND van_id IS NOT NULL LIMIT 1').get(user.id);
+        if (remChild) {
+          db.prepare('UPDATE parents SET selected_van_id = ?, selected_van_label = ? WHERE user_id = ?').run(remChild.van_id, remChild.van_label, user.id);
+        } else {
+          db.prepare('UPDATE parents SET selected_van_id = NULL, selected_van_label = NULL WHERE user_id = ?').run(user.id);
+        }
+        firebaseHydrated = true;
+        saveBackupJson();
         return sendJson(res, 200, { success: true });
       }
 

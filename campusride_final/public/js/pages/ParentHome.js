@@ -69,13 +69,13 @@ class ParentHomePage {
       console.warn('Network sync notice:', e.message);
     }
 
-    const van = boards.van || (vans.length > 0 ? vans[0] : null);
+    const van = (children.length > 0 && boards.van) ? boards.van : null;
     ParentHomePage.currentVanId = van ? van.id : null;
-    const isLive = Boolean(boards.isJourneyActive);
-    const isInside = Boolean(boards.isCampusPresent);
+    const isLive = Boolean(van && boards.isJourneyActive);
+    const isInside = Boolean(van && boards.isCampusPresent);
 
-    const vanName = van ? `${van.label} (${van.van_no || 'Campus Transit'})` : 'Campus Van';
-    const driverName = van ? (van.driver_name || 'Assigned Driver') : 'Staff Driver';
+    const vanName = van ? `${van.label} (${van.van_no || 'Campus Transit'})` : 'No Van Selected';
+    const driverName = van ? (van.driver_name || 'Assigned Driver') : '';
 
     const journeyLogs = boards.journeyLogs || [];
     const gateLogs = boards.gateLogs || [];
@@ -88,12 +88,12 @@ class ParentHomePage {
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold mb-2">
-                <span class="w-2.5 h-2.5 rounded-full ${isLive ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-400'}"></span>
-                <span id="parent-hero-badge">${isLive ? 'VAN CURRENTLY EN ROUTE' : isInside ? 'VAN INSIDE CAMPUS' : 'VAN AT REST / IDLE'}</span>
+                <span class="w-2.5 h-2.5 rounded-full ${!van ? 'bg-amber-300' : isLive ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-400'}"></span>
+                <span id="parent-hero-badge">${!van ? 'NO VAN ASSIGNED YET' : isLive ? 'VAN CURRENTLY EN ROUTE' : isInside ? 'VAN INSIDE CAMPUS' : 'VAN AT REST / IDLE'}</span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-black">${vanName}</h1>
               <p class="text-xs sm:text-sm text-indigo-100 mt-1">
-                Driver: <b>${driverName}</b> • ${children.length > 0 ? `Student: <b>${children.map(c => c.name).join(', ')}</b>` : 'No student assigned yet'}
+                ${van ? `Driver: <b>${driverName}</b> • Student: <b>${children.map(c => c.name).join(', ')}</b>` : 'Tap <b>+ Add Student</b> below to search and select your campus van.'}
               </p>
             </div>
 

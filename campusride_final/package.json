@@ -1,13 +1,10 @@
 {
   "name": "campusride",
   "version": "1.0.0",
-  "description": "CampusRide — Secure Campus Transportation Management System",
+  "description": "CampusRide \u2014 Secure Campus Transportation Management System",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "nodemailer": "^6.9.16"
   },
   "engines": {
     "node": ">=22.0.0"
