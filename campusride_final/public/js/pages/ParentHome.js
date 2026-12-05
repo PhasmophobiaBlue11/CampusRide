@@ -328,24 +328,43 @@ class ParentHomePage {
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in';
     modal.innerHTML = `
-      <div class="cr-card w-full max-w-sm p-6 space-y-4 animate-scale-up">
+      <div class="cr-card w-full max-w-md p-6 space-y-4 animate-scale-up">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
           <h3 class="font-bold text-base text-slate-900 dark:text-white">Add Student</h3>
-          <button id="close-child-modal" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">✕</button>
+          <button id="close-child-modal" type="button" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">✕</button>
         </div>
         <form id="add-child-form" class="space-y-3" autocomplete="off">
           <div>
             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Student Full Name</label>
             <input type="text" id="modal-child-name" required class="cr-input text-xs" placeholder="e.g. Rahul Sharma" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" />
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Assigned Van</label>
-            <select id="modal-child-van" required class="cr-input text-xs">
-              <option value="">Select a Campus Van...</option>
-              ${vans.map(v => `<option value="${v.id}">${v.label} - ${v.driver_name} (${v.van_no})</option>`).join('')}
-            </select>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">Choose Driver / Van (${vans.length} Available)</label>
+              <span id="modal-van-count" class="text-[10px] font-bold text-slate-400">${vans.length} shown</span>
+            </div>
+
+            <!-- Search Driver Name or Vehicle No. -->
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none">🔍</span>
+              <input type="text" id="modal-van-search" class="cr-input text-xs pl-8 pr-8" placeholder="Search driver name, vehicle no. (e.g. MH 31...), or Van no." autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" />
+              <button type="button" id="modal-van-search-clear" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer">✕</button>
+            </div>
+
+            <!-- Selected Van Indicator -->
+            <input type="hidden" id="modal-child-van" value="" />
+            <div id="modal-van-selected-pill" class="hidden p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200 font-semibold flex items-center justify-between">
+              <span id="modal-van-selected-text"></span>
+              <button type="button" id="modal-van-clear-sel" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline ml-2 cursor-pointer">Change</button>
+            </div>
+
+            <!-- Scrollable Matching Driver Cards -->
+            <div id="modal-van-list" class="max-h-48 overflow-y-auto space-y-1.5 pr-1 border border-slate-200 dark:border-slate-800 rounded-xl p-2 bg-slate-50/60 dark:bg-slate-900/60">
+            </div>
           </div>
-          <button type="submit" id="modal-child-submit-btn" class="cr-btn cr-btn-primary w-full py-2 text-xs font-bold mt-2">
+
+          <button type="submit" id="modal-child-submit-btn" class="cr-btn cr-btn-primary w-full py-2.5 text-xs font-bold mt-2 cursor-pointer">
             Save Student
           </button>
         </form>
@@ -356,16 +375,124 @@ class ParentHomePage {
     const closeBtn = modal.querySelector('#close-child-modal');
     closeBtn.onclick = () => modal.remove();
 
+    const searchInput = modal.querySelector('#modal-van-search');
+    const clearSearchBtn = modal.querySelector('#modal-van-search-clear');
+    const vanListEl = modal.querySelector('#modal-van-list');
+    const vanCountEl = modal.querySelector('#modal-van-count');
+    const hiddenVanInput = modal.querySelector('#modal-child-van');
+    const selectedPill = modal.querySelector('#modal-van-selected-pill');
+    const selectedText = modal.querySelector('#modal-van-selected-text');
+    const clearSelBtn = modal.querySelector('#modal-van-clear-sel');
+
+    const escapeHtml = (str) => String(str || '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+
+    const renderVanList = () => {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      const qNoSpace = q.replace(/\s+/g, '');
+      if (clearSearchBtn) {
+        clearSearchBtn.classList.toggle('hidden', !q);
+      }
+
+      const filtered = vans.filter(v => {
+        if (!q) return true;
+        const name = (v.driver_name || '').toLowerCase();
+        const label = (v.label || '').toLowerCase();
+        const plate = (v.van_no || '').toLowerCase();
+        const plateNoSpace = plate.replace(/\s+/g, '');
+        const labelNoSpace = label.replace(/\s+/g, '');
+        return name.includes(q) || label.includes(q) || plate.includes(q) || plateNoSpace.includes(qNoSpace) || labelNoSpace.includes(qNoSpace);
+      });
+
+      if (vanCountEl) {
+        vanCountEl.textContent = `${filtered.length} of ${vans.length}`;
+      }
+
+      if (filtered.length === 0) {
+        vanListEl.innerHTML = `
+          <div class="py-6 text-center text-xs text-slate-400">
+            ${vans.length === 0 ? 'No drivers registered yet.' : 'No driver matches your search. Try another name or vehicle number.'}
+          </div>
+        `;
+        return;
+      }
+
+      const selectedId = hiddenVanInput.value;
+      vanListEl.innerHTML = filtered.map(v => {
+        const isSelected = v.id === selectedId;
+        const labelSafe = escapeHtml(v.label || 'Van');
+        const nameSafe = escapeHtml(v.driver_name || 'Driver');
+        const plateSafe = escapeHtml(v.van_no || 'No Plate');
+        return `
+          <button type="button"
+                  class="modal-van-option w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300 dark:hover:border-indigo-700'}"
+                  data-id="${escapeHtml(v.id)}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-mono shrink-0">${labelSafe}</span>
+                <span class="text-xs font-bold text-slate-900 dark:text-white truncate">${nameSafe}</span>
+              </div>
+              <div class="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                🚘 ${plateSafe}
+              </div>
+            </div>
+            <span class="text-xs font-black shrink-0 ${isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-300 dark:text-slate-600'}">
+              ${isSelected ? '✓ Selected' : 'Select'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      vanListEl.querySelectorAll('.modal-van-option').forEach(btn => {
+        btn.onclick = () => {
+          const pickedId = btn.getAttribute('data-id');
+          const pickedVan = vans.find(v => v.id === pickedId);
+          hiddenVanInput.value = pickedId;
+          if (pickedVan && selectedPill && selectedText) {
+            selectedText.textContent = `✓ ${pickedVan.label} — ${pickedVan.driver_name} (${pickedVan.van_no})`;
+            selectedPill.classList.remove('hidden');
+          }
+          renderVanList();
+        };
+      });
+    };
+
+    renderVanList();
+
+    if (searchInput) {
+      searchInput.addEventListener('input', renderVanList);
+    }
+    if (clearSearchBtn) {
+      clearSearchBtn.onclick = () => {
+        searchInput.value = '';
+        renderVanList();
+        searchInput.focus();
+      };
+    }
+    if (clearSelBtn) {
+      clearSelBtn.onclick = () => {
+        hiddenVanInput.value = '';
+        selectedPill.classList.add('hidden');
+        renderVanList();
+        searchInput.focus();
+      };
+    }
+
     const form = modal.querySelector('#add-child-form');
     form.onsubmit = async (e) => {
       e.preventDefault();
       const name = modal.querySelector('#modal-child-name').value.trim();
-      const vanId = modal.querySelector('#modal-child-van').value;
+      const vanId = hiddenVanInput.value.trim();
 
       // Student Full Name Validation
       const nameParts = name.split(/\s+/).filter(Boolean);
       if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[1].length < 2) {
         return window.showToast('Please enter the student\'s full name (both first and last name, e.g. Rahul Sharma)', 'error');
+      }
+
+      if (!vanId) {
+        return window.showToast('Please search and select a Campus Van for your child.', 'error');
       }
 
       const submitBtn = modal.querySelector('#modal-child-submit-btn');
