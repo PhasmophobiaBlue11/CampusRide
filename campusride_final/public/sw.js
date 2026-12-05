@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v8.1';
+const CACHE_NAME = 'campusride-app-v8.2';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -109,7 +109,20 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // 3. Static assets: Stale-while-revalidate for instant load
+  // 3. Scripts & Stylesheets: Network-First so new deployments take effect immediately
+  if (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/')) {
+    e.respondWith(
+      fetch(req).then((networkRes) => {
+        if (networkRes && networkRes.ok) {
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, networkRes.clone()));
+        }
+        return networkRes;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 4. Other Static assets: Stale-while-revalidate for instant load
   e.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req).then((networkRes) => {

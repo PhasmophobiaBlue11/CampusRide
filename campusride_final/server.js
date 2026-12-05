@@ -2210,12 +2210,9 @@ const server = http.createServer(async (req, res) => {
             FROM drivers d
             WHERE d.type = 'van' AND d.phone IS NOT NULL AND trim(d.phone) != '' AND (
               d.id IN (SELECT van_id FROM children WHERE parent_id = ?)
-              OR d.label IN (SELECT van_label FROM children WHERE parent_id = ?)
-              OR d.id = ?
-              OR d.label = ?
             )
             LIMIT 1
-          `).get(user.id, user.id, user.parentProfile.selected_van_id || '', user.parentProfile.selected_van_label || '');
+          `).get(user.id);
         }
 
         return sendJson(res, 200, {
@@ -2773,9 +2770,6 @@ const server = http.createServer(async (req, res) => {
         if (!targetVanId) {
           const child = db.prepare('SELECT van_id FROM children WHERE parent_id = ? AND van_id IS NOT NULL LIMIT 1').get(user.id);
           if (child && child.van_id) targetVanId = child.van_id;
-        }
-        if (!targetVanId && user.parentProfile && user.parentProfile.selected_van_id) {
-          targetVanId = user.parentProfile.selected_van_id;
         }
 
         let van = null;

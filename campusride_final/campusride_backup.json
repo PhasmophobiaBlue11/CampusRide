@@ -1349,14 +1349,14 @@
       "timestamp": "2026-12-04T07:09:20.380Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_0ae969147f596a18",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_0acfc3db89c0880d",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:44.792Z"
+      "timestamp": "2026-12-05T11:23:03.676Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1389,14 +1389,14 @@
       "timestamp": "2026-12-04T07:09:12.806Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_188a6ae63b86f0f9",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:37.598Z"
+      "driver_id": "drv_van_320640c4ef031396",
+      "driver_label": "Van 1",
+      "driver_name": "Chandan Khede",
+      "event_type": "journey_start",
+      "id": "log_176734d0d8cc4719",
+      "qr_identifier": "",
+      "scanned_by": "Chandan Khede",
+      "timestamp": "2026-12-05T11:15:38.566Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1412,41 +1412,11 @@
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_21b9bee2e50057f7",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:50.084Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_25b405cb57071252",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:47.317Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
       "event_type": "entry",
       "id": "log_28565cd32156d3a2",
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:10:24.652Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_2a19aa7be29597ad",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:27.366Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1482,16 +1452,6 @@
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_3746813b90e4421c",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:40.003Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
       "event_type": "entry",
       "id": "log_379a7f2d5cc5bb5f",
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
@@ -1519,14 +1479,14 @@
       "timestamp": "2026-12-04T07:10:23.466Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_3e2b33f4eba0506a",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_39ffeeb347a0ade4",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:34.705Z"
+      "timestamp": "2026-12-05T11:22:43.772Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1557,6 +1517,26 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:10:08.341Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_451471b356d83e53",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:48.904Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_48350484f6b0dd1a",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:03.681Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1599,34 +1579,14 @@
       "timestamp": "2026-12-04T07:09:13.478Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
       "event_type": "exit",
-      "id": "log_559e9dcced4a23a6",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "id": "log_556ad24fa81ba4cf",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:52.628Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_5610bbb3419e2307",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:45.092Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_5d9aac5b019de130",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:57.803Z"
+      "timestamp": "2026-12-05T11:23:16.404Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1659,14 +1619,24 @@
       "timestamp": "2026-12-04T07:09:43.095Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_65aa11d069dd0f7f",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_65055627010afe3d",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:09:00.191Z"
+      "timestamp": "2026-12-05T11:23:14.042Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_65bead77d563d0e5",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:11.366Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1677,16 +1647,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:30.469Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_6a6fcd44c25fccf0",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:24.331Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1709,14 +1669,24 @@
       "timestamp": "2026-12-04T07:09:15.329Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_6ecd59dd4a1f5a75",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_6d2333277fdf79ba",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:09:00.606Z"
+      "timestamp": "2026-12-05T11:22:58.825Z"
+    },
+    {
+      "driver_id": "drv_van_320640c4ef031396",
+      "driver_label": "Van 1",
+      "driver_name": "Chandan Khede",
+      "event_type": "journey_end",
+      "id": "log_6e370db664ee8a09",
+      "qr_identifier": "",
+      "scanned_by": "Chandan Khede",
+      "timestamp": "2026-12-05T11:15:45.380Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1759,6 +1729,16 @@
       "timestamp": "2026-12-04T07:09:34.724Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_81ceffe7ead3798c",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:19.517Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1789,14 +1769,14 @@
       "timestamp": "2026-12-04T07:10:33.526Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
       "event_type": "entry",
-      "id": "log_8b007ca1de659c17",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "id": "log_867a6af478502744",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:42.270Z"
+      "timestamp": "2026-12-05T11:22:43.839Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1807,6 +1787,16 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:48.176Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_8c3581ef429774d6",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:06.241Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1869,6 +1859,16 @@
       "timestamp": "2026-12-04T07:10:16.433Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_9bae9be61582114c",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:13.888Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -1877,6 +1877,16 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:38.035Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_9ec86023269f3d12",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:46.349Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -1942,36 +1952,6 @@
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_ad19a01fe2e0405a",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:29.854Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_b0a3fe05433a5596",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:57.669Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_b0d63633ed04b1be",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:32.387Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
       "event_type": "entry",
       "id": "log_b6d466b0213e4393",
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
@@ -1999,6 +1979,26 @@
       "timestamp": "2026-12-04T07:09:10.286Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_ba6e6751894e7a06",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:53.800Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_baeba0f034f1e628",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:46.329Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -2019,14 +2019,14 @@
       "timestamp": "2026-12-04T07:10:31.014Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_c4a24c6a54c0f6bf",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_c59894da6c429f75",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:47.684Z"
+      "timestamp": "2026-12-05T11:23:16.619Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -2049,6 +2049,26 @@
       "timestamp": "2026-12-04T07:10:05.840Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_c9daace1655ea810",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:56.307Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_ca8230c0c7269dbb",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:08.818Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -2057,16 +2077,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:40.554Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
-      "id": "log_ce4f025d7243034a",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:24.849Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -2109,6 +2119,16 @@
       "timestamp": "2026-12-04T07:09:07.756Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_d8cef63a93ce1d6a",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:02.543Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -2143,16 +2163,6 @@
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
       "event_type": "exit",
-      "id": "log_dfda704354e23e31",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:42.517Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
       "id": "log_e3b472b163b0c2ba",
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
@@ -2179,6 +2189,26 @@
       "timestamp": "2026-12-04T07:09:24.235Z"
     },
     {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_e6c8276b6729e86b",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:19.003Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "entry",
+      "id": "log_e6f9e19767b97670",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:22:58.859Z"
+    },
+    {
       "driver_id": "drv_9a57219d3bb8b3a0",
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
@@ -2193,40 +2223,40 @@
       "driver_label": "Staff 2",
       "driver_name": "Sonam Pandit",
       "event_type": "exit",
-      "id": "log_e7ab964e834a3abd",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:34.996Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "exit",
       "id": "log_e7c4e7cf06351457",
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:10:13.397Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
       "event_type": "entry",
-      "id": "log_e9f1b452f45c6aca",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "id": "log_e86fc97fbb58828a",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:52.574Z"
+      "timestamp": "2026-12-05T11:22:53.796Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_e9f35162c4903d2a",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_ea40353a64db1033",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:55.159Z"
+      "timestamp": "2026-12-05T11:23:11.319Z"
+    },
+    {
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_eb5d743351ccae9f",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
+      "scanned_by": "Campus Staff Desk",
+      "timestamp": "2026-12-05T11:23:08.775Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -2269,24 +2299,14 @@
       "timestamp": "2026-12-04T07:10:13.751Z"
     },
     {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_f468d1f17166dc3f",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
+      "driver_id": "drv_a21a8e48f69bf790",
+      "driver_label": "Staff 3",
+      "driver_name": "Sanjay Deshpande",
+      "event_type": "exit",
+      "id": "log_f9aa673f57990b77",
+      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_a21a8e48f69bf790",
       "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:49.985Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_f8af7176cf7a3d8d",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:32.127Z"
+      "timestamp": "2026-12-05T11:23:06.213Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -2297,16 +2317,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:50.694Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_fce1eee61bfff618",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:29.377Z"
     },
     {
       "driver_id": "drv_9a57219d3bb8b3a0",
@@ -2327,16 +2337,6 @@
       "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
       "scanned_by": "Campus Staff Desk",
       "timestamp": "2026-12-04T07:09:45.626Z"
-    },
-    {
-      "driver_id": "drv_9a57219d3bb8b3a0",
-      "driver_label": "Staff 2",
-      "driver_name": "Sonam Pandit",
-      "event_type": "entry",
-      "id": "log_ff90d76dae7ce7c9",
-      "qr_identifier": "CAMPUSRIDE:DRIVER:drv_9a57219d3bb8b3a0",
-      "scanned_by": "Campus Staff Desk",
-      "timestamp": "2026-12-04T07:08:26.857Z"
     }
   ],
   "deleted_entities": [
