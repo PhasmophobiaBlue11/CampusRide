@@ -66,6 +66,35 @@ function pushToFirebase(subpath, data, method = 'PUT') {
   } catch (err) {}
 }
 
+function deleteFromFirebase(subpath) {
+  try {
+    const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
+    const req = https.request({
+      hostname: parsed.hostname,
+      path: parsed.pathname,
+      method: 'DELETE'
+    });
+    req.on('error', () => {});
+    req.end();
+  } catch (err) {}
+}
+
+const deletedIds = new Set();
+
+function isDeleted(id) {
+  return Boolean(id && deletedIds.has(id));
+}
+
+function markEntityDeleted(id, type = 'unknown') {
+  if (!id) return;
+  deletedIds.add(id);
+  const now = new Date().toISOString();
+  try {
+    db.prepare('INSERT OR IGNORE INTO deleted_entities (id, type, deleted_at) VALUES (?, ?, ?)').run(id, type, now);
+  } catch (e) {}
+  pushToFirebase(`deleted_entities/${id}`, { id, type, deleted_at: now });
+}
+
 function syncBackupToFirebase(backup) {
   try {
     if (!backup) return;
@@ -259,6 +288,7 @@ function restoreBackupJson() {
 }
 
 async function restoreFromFirebase() {
+  try {
   const fetchEndpoint = (endpoint) => new Promise((resolve) => {
     try {
       const parsed = new URL(`${FIREBASE_DB_URL}/${endpoint}.json`);
@@ -438,6 +468,10 @@ async function restoreFromFirebase() {
     pruneOldLogs(180);
   } else {
     console.warn('[CampusRide] Firebase partial sync at boot; retrying in 5s before enabling cloud overwrites.');
+    setTimeout(() => { restoreFromFirebase(); }, 5000);
+  }
+  } catch (fbErr) {
+    console.warn('[CampusRide] Notice in restoreFromFirebase:', fbErr.message);
     setTimeout(() => { restoreFromFirebase(); }, 5000);
   }
 }
