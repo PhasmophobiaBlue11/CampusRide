@@ -84,6 +84,80 @@ class DriverHomePage {
 
     const isActive = DriverHomePage.isJourneyActive;
 
+    if (window.CAMPUSRIDE_MOBILE_MODE) {
+      return `
+        <div class="space-y-3 animate-fade-in-up">
+          <!-- Vehicle Pass Header Card -->
+          <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-4 rounded-2xl shadow-lg space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-[10px] font-bold text-blue-300 uppercase tracking-wider">Assigned Vehicle</div>
+                <h2 class="text-xl font-black leading-tight">${vanLabel} • ${vanPlate}</h2>
+                <div class="text-xs text-slate-300 mt-0.5">${user.display_name || user.email}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 text-amber-300 border border-white/15 shrink-0">
+                ${students.length} Students
+              </span>
+            </div>
+            <button type="button" id="driver-show-gate-pass-btn" class="w-full py-3 px-4 rounded-xl bg-amber-500 active:scale-[0.98] text-white font-black text-sm shadow-md flex items-center justify-center gap-2 transition">
+              <span>🎟️</span><span>Show Gate Pass QR</span>
+            </button>
+          </div>
+
+          <!-- Thumb-Zone Hero Start / End Journey Card -->
+          <div id="driver-main-action-card" class="cr-card p-4 text-center border-2 ${isActive ? 'border-rose-400 bg-rose-50/20 dark:bg-rose-950/20' : 'border-emerald-400 bg-emerald-50/20 dark:bg-emerald-950/20'} space-y-3">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${isActive ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300'}">
+              <span class="w-2.5 h-2.5 rounded-full ${isActive ? 'bg-rose-500 animate-ping' : 'bg-emerald-500'}"></span>
+              <span id="journey-state-text">${isActive ? 'TRIP ACTIVE' : 'READY TO DEPART'}</span>
+            </div>
+
+            <div id="driver-btn-container">
+              ${!isActive ? `
+                <button id="start-journey-btn" class="w-full py-5 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-xl shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2.5 active:scale-95 transition">
+                  <span class="text-2xl">🚀</span><span>START JOURNEY</span>
+                </button>
+                <p class="text-[11px] text-slate-500 mt-2">Tap to start trip & notify parents.</p>
+              ` : `
+                <button id="end-journey-btn" class="w-full py-5 px-5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-700 text-white font-black text-xl shadow-lg shadow-rose-600/30 flex items-center justify-center gap-2.5 active:scale-95 transition">
+                  <span class="text-2xl">🛑</span><span>END JOURNEY</span>
+                </button>
+                <p class="text-[11px] text-slate-500 mt-2">Tap when all students are safely dropped off.</p>
+              `}
+            </div>
+          </div>
+
+          <!-- Assigned Student Contacts List -->
+          <div class="cr-card p-4 bg-white dark:bg-slate-900 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h3 class="font-black text-sm text-slate-900 dark:text-white">🎒 Assigned Students (${students.length})</h3>
+            </div>
+            <div class="space-y-2.5">
+              ${students.length === 0 ? `
+                <div class="text-center py-6 text-slate-400 text-xs">
+                  No students currently assigned to this van.
+                </div>
+              ` : students.map((s, idx) => `
+                <div class="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-black text-xs flex items-center justify-center shrink-0">#${idx + 1}</div>
+                    <div class="min-w-0">
+                      <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${s.name}</div>
+                      <div class="text-[11px] text-slate-500 truncate">${s.parent_name || 'Guardian'}</div>
+                    </div>
+                  </div>
+                  ${s.parent_phone ? `
+                    <a href="tel:${s.parent_phone}" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1 shrink-0 active:scale-95">
+                      <span>📞</span><span>Call</span>
+                    </a>
+                  ` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="max-w-4xl mx-auto px-4 py-6 space-y-6">
 

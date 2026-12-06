@@ -3033,9 +3033,34 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Dynamic Mobile APK / PWA Manifests (keeps zero extra static files)
+  if (pathname === '/manifest-admin-mobile.json' || pathname === '/manifest-staff-mobile.json' || pathname === '/manifest-driver-mobile.json' || pathname === '/manifest-parent-mobile.json') {
+    const manifestMeta = {
+      '/manifest-admin-mobile.json': { name: 'CampusRide Admin Mobile', short_name: 'Admin', start_url: '/admin/mobile', scope: '/admin/mobile', theme_color: '#6b21a8' },
+      '/manifest-staff-mobile.json': { name: 'CampusRide Gate Desk Mobile', short_name: 'Gate Desk', start_url: '/staff/mobile', scope: '/staff/mobile', theme_color: '#1d4ed8' },
+      '/manifest-driver-mobile.json': { name: 'CampusRide Driver Mobile', short_name: 'Driver', start_url: '/driver/mobile', scope: '/driver/mobile', theme_color: '#d97706' },
+      '/manifest-parent-mobile.json': { name: 'CampusRide Parent Mobile', short_name: 'Parent', start_url: '/parent/mobile', scope: '/parent/mobile', theme_color: '#4f46e5' }
+    }[pathname];
+    return sendJson(res, 200, {
+      name: manifestMeta.name,
+      short_name: manifestMeta.short_name,
+      start_url: manifestMeta.start_url,
+      scope: manifestMeta.scope,
+      display: 'standalone',
+      orientation: 'portrait',
+      background_color: '#0f172a',
+      theme_color: manifestMeta.theme_color,
+      icons: [
+        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    });
+  }
+
   // -------------------------------------------------------------
   // Static File Serving & Direct Dedicated App Routes
   // (/driver -> driver.html, /parent -> parent.html, /staff -> staff.html, /admin -> admin.html)
+  // Mobile APK App Routes: /driver/mobile, /parent/mobile, /staff/mobile, /admin/mobile
   // Subdomains supported: xyz.parent, xyz.driver, xyz.staff, xyz.admin
   // -------------------------------------------------------------
   let filePath = path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname.replace(/^\//, ''));
@@ -3043,7 +3068,15 @@ const server = http.createServer(async (req, res) => {
   const host = (req.headers.host || '').toLowerCase();
   let dedicatedHtml = null;
 
-  if (pathname === '/parent' || pathname.startsWith('/parent/') || pathname === '/parent.html') {
+  if (pathname === '/parent/mobile' || pathname === '/parent/mobile/' || pathname === '/parent-mobile.html') {
+    dedicatedHtml = 'parent-mobile.html';
+  } else if (pathname === '/driver/mobile' || pathname === '/driver/mobile/' || pathname === '/driver-mobile.html') {
+    dedicatedHtml = 'driver-mobile.html';
+  } else if (pathname === '/staff/mobile' || pathname === '/staff/mobile/' || pathname === '/staff-mobile.html') {
+    dedicatedHtml = 'staff-mobile.html';
+  } else if (pathname === '/admin/mobile' || pathname === '/admin/mobile/' || pathname === '/admin-mobile.html') {
+    dedicatedHtml = 'admin-mobile.html';
+  } else if (pathname === '/parent' || pathname.startsWith('/parent/') || pathname === '/parent.html') {
     dedicatedHtml = 'parent.html';
   } else if (pathname === '/driver' || pathname.startsWith('/driver/') || pathname === '/driver.html') {
     dedicatedHtml = 'driver.html';

@@ -63,6 +63,13 @@
       const hash = window.location.hash.slice(1) || '/';
       const path = hash.split('?')[0];
       const activeApp = detectAppRole();
+      const pathnameLower = window.location.pathname.toLowerCase();
+      const isMobileMode = Boolean(window.CAMPUSRIDE_MOBILE_MODE) || pathnameLower.includes('/mobile') || pathnameLower.includes('-mobile.html');
+      if (isMobileMode) {
+        window.CAMPUSRIDE_MOBILE_MODE = true;
+        document.documentElement.classList.add('cr-mobile-mode');
+        if (activeApp) document.documentElement.classList.add(`cr-mobile-${activeApp}`);
+      }
 
       // STRICT ROLE SPECIFICATION REQUIREMENT:
       // When root URL is accessed without specifying /driver, /parent, /staff, /admin:
@@ -458,7 +465,79 @@
     // Build Role-Specific Mobile Bottom Navigation Bar (§7.1)
     let bottomNavHtml = '';
 
-    if (isDriver) {
+    if (isMobileMode) {
+      if (isDriver) {
+        bottomNavHtml = `
+          <nav class="cr-mobile-bottom-nav">
+            <a href="#/" class="cr-nav-tab ${path === '/' || path === '' ? 'active' : ''}">
+              <span class="cr-nav-ico">🚌</span>
+              <span>Drive</span>
+            </a>
+            <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
+              <span class="cr-nav-ico">⚙️</span>
+              <span>Settings</span>
+            </a>
+          </nav>
+        `;
+      } else if (isParent) {
+        bottomNavHtml = `
+          <nav class="cr-mobile-bottom-nav">
+            <a href="#/" class="cr-nav-tab ${path === '/' || path === '' ? 'active' : ''}">
+              <span class="cr-nav-ico">👨‍👩‍👧</span>
+              <span>Status</span>
+            </a>
+            <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
+              <span class="cr-nav-ico">⚙️</span>
+              <span>Settings</span>
+            </a>
+          </nav>
+        `;
+      } else if (isAdmin) {
+        const isLogsMobile = (path === '/' || path === '' || path === '/admin') && window.AdminDashboardPage && window.AdminDashboardPage.mobileTab === 'logs';
+        const isHomeMobile = (path === '/' || path === '' || path === '/admin') && !isLogsMobile;
+        bottomNavHtml = `
+          <nav class="cr-mobile-bottom-nav">
+            <a href="#/admin" id="admin-mobile-home-tab" class="cr-nav-tab ${isHomeMobile ? 'active' : ''}">
+              <span class="cr-nav-ico">🛡️</span>
+              <span>Console</span>
+            </a>
+            <button type="button" id="admin-mobile-logs-tab" class="cr-nav-tab ${isLogsMobile ? 'active' : ''}">
+              <span class="cr-nav-ico">📋</span>
+              <span>Daily Logs</span>
+            </button>
+            <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
+              <span class="cr-nav-ico">⚙️</span>
+              <span>Settings</span>
+            </a>
+          </nav>
+        `;
+      } else {
+        bottomNavHtml = `
+          <nav class="cr-mobile-bottom-nav">
+            <a href="#/" class="cr-nav-tab ${path === '/' || path === '' ? 'active' : ''}">
+              <span class="cr-nav-ico">🏢</span>
+              <span>Desk</span>
+            </a>
+            <a href="#/entry-exit-scanner" class="cr-nav-tab ${path === '/entry-exit-scanner' ? 'active' : ''}">
+              <span class="cr-nav-ico">📷</span>
+              <span>Scan</span>
+            </a>
+            <a href="#/directories" class="cr-nav-tab ${path === '/directories' || path === '/parents' || path === '/drivers' ? 'active' : ''}">
+              <span class="cr-nav-ico">👥</span>
+              <span>Directory</span>
+            </a>
+            <a href="#/van-register" class="cr-nav-tab ${path === '/van-register' || path === '/daily-log' || path === '/daily-logs' || path === '/logs' ? 'active' : ''}">
+              <span class="cr-nav-ico">📋</span>
+              <span>Logs</span>
+            </a>
+            <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
+              <span class="cr-nav-ico">⚙️</span>
+              <span>Settings</span>
+            </a>
+          </nav>
+        `;
+      }
+    } else if (isDriver) {
       // 🚌 Driver App Navigation: Console, Settings
       bottomNavHtml = `
         <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 px-8 py-2.5 flex items-center justify-around text-[11px] font-bold text-slate-500 shadow-lg">
@@ -532,6 +611,27 @@
       </main>
       ${bottomNavHtml}
     `;
+
+    if (isMobileMode) {
+      const adminLogsTab = document.getElementById('admin-mobile-logs-tab');
+      if (adminLogsTab) {
+        adminLogsTab.onclick = () => {
+          if (window.location.hash !== '#/admin' && window.location.hash !== '#/' && window.location.hash !== '') {
+            if (window.AdminDashboardPage) window.AdminDashboardPage.mobileTab = 'logs';
+            window.location.hash = '#/admin';
+          } else if (typeof window.switchAdminMobileTab === 'function') {
+            window.switchAdminMobileTab('logs');
+          }
+        };
+      }
+      const adminHomeTab = document.getElementById('admin-mobile-home-tab');
+      if (adminHomeTab) {
+        adminHomeTab.onclick = () => {
+          if (window.AdminDashboardPage) window.AdminDashboardPage.mobileTab = 'access';
+          if (typeof window.switchAdminMobileTab === 'function') window.switchAdminMobileTab('access');
+        };
+      }
+    }
 
     window.HeaderComponent.attachEvents(user);
     if (attachCallback) attachCallback();

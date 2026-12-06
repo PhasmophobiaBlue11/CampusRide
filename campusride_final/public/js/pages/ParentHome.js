@@ -5,6 +5,7 @@
 class ParentHomePage {
   static currentVanId = null;
   static hasAttachedSSE = false;
+  static mobileTab = 'journey'; // 'journey' | 'gate' | 'students'
 
   static formatDateTime(isoString) {
     if (!isoString) return '--';
@@ -79,6 +80,159 @@ class ParentHomePage {
 
     const journeyLogs = boards.journeyLogs || [];
     const gateLogs = boards.gateLogs || [];
+
+    if (window.CAMPUSRIDE_MOBILE_MODE) {
+      const mTab = children.length === 0 ? 'students' : (ParentHomePage.mobileTab || 'journey');
+      ParentHomePage.mobileTab = mTab;
+      return `
+        <div class="space-y-3 animate-fade-in-up">
+          <!-- Compact Mobile Transit Hero Card -->
+          <div class="bg-gradient-to-r from-indigo-700 via-blue-700 to-indigo-900 text-white p-4 rounded-2xl shadow-lg space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
+                <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : isLive ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
+                <span id="parent-hero-badge">${!van ? 'No Van Assigned' : isLive ? 'En Route Now' : isInside ? 'Inside Campus' : 'Van At Rest'}</span>
+              </span>
+              <span class="text-[10px] font-semibold text-indigo-100">🔒 Safe Transit</span>
+            </div>
+            <div>
+              <h1 class="text-xl font-black leading-tight">${vanName}</h1>
+              <p class="text-xs text-indigo-100 mt-0.5">
+                ${van ? `Driver: <b>${driverName}</b> • ${children.map(c => c.name).join(', ')}` : 'Add your child below to select your driver / campus van.'}
+              </p>
+            </div>
+          </div>
+
+          ${children.length === 0 ? `
+            <button type="button" id="add-child-quick-cta" class="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 active:scale-[0.98] text-white font-black text-sm shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition">
+              <span>➕</span><span>Add Student & Search Van / Driver</span>
+            </button>
+          ` : ''}
+
+          <!-- 3-Tab Native Segmented Control -->
+          <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 text-[11px] font-black">
+            <button type="button" id="parent-mobile-tab-journey" class="py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${mTab === 'journey' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+              <span>🚌</span><span>Journey</span><span class="font-mono text-[10px] opacity-80">(${journeyLogs.length})</span>
+            </button>
+            <button type="button" id="parent-mobile-tab-gate" class="py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${mTab === 'gate' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+              <span>🏫</span><span>Gate</span><span class="font-mono text-[10px] opacity-80">(${gateLogs.length})</span>
+            </button>
+            <button type="button" id="parent-mobile-tab-students" class="py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${mTab === 'students' ? 'bg-slate-900 dark:bg-slate-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+              <span>🎒</span><span>Students</span><span class="font-mono text-[10px] opacity-80">(${children.length}/5)</span>
+            </button>
+          </div>
+
+          <!-- PANE 1: JOURNEY TIMELINE -->
+          <div id="parent-mobile-pane-journey" class="${mTab === 'journey' ? '' : 'hidden '}cr-card p-4 bg-white dark:bg-slate-900 space-y-3">
+            ${isLive ? `
+              <div class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-2.5">
+                <span class="text-xl">🚀</span>
+                <div class="text-xs"><div class="font-bold">Trip Currently In Progress</div><div class="text-[11px] opacity-80">Van is actively on its route.</div></div>
+              </div>
+            ` : ''}
+            <div id="journey-logs-list" class="space-y-2.5">
+              ${journeyLogs.length === 0 ? `
+                <div class="text-center py-8 text-slate-400 text-xs space-y-1">
+                  <div class="text-2xl">⏳</div>
+                  <div>No journey activity recorded yet.</div>
+                </div>
+              ` : journeyLogs.map(log => {
+                const isStart = log.event_type === 'journey_start';
+                const formatted = ParentHomePage.formatDateTime(log.timestamp);
+                return `
+                  <div class="p-3.5 rounded-2xl border ${isStart ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20'} space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black ${isStart ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">
+                        <span>${isStart ? '🚀' : '🏁'}</span>
+                        <span>${isStart ? 'JOURNEY STARTED' : 'JOURNEY COMPLETED'}</span>
+                      </span>
+                      <span class="text-xs font-mono font-bold text-slate-700 dark:text-slate-200">${formatted.time}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 flex items-center justify-between pt-0.5">
+                      <span>${formatted.date}</span>
+                      <span>Driver: ${log.driver_name || driverName}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- PANE 2: CAMPUS GATE ACTIVITY -->
+          <div id="parent-mobile-pane-gate" class="${mTab === 'gate' ? '' : 'hidden '}cr-card p-4 bg-white dark:bg-slate-900 space-y-3">
+            <div class="p-3 rounded-2xl ${isInside ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200' : 'bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'} flex items-center gap-2.5">
+              <span class="text-xl">${isInside ? '🏫' : '🚪'}</span>
+              <div class="text-xs">
+                <div class="font-bold">${isInside ? 'Inside Campus Grounds' : 'Outside Campus'}</div>
+                <div class="text-[11px] opacity-80">${isInside ? 'Verified gate entry scan.' : 'Waiting for next campus gate scan.'}</div>
+              </div>
+            </div>
+            <div id="gate-logs-list" class="space-y-2.5">
+              ${gateLogs.length === 0 ? `
+                <div class="text-center py-8 text-slate-400 text-xs space-y-1">
+                  <div class="text-2xl">🛂</div>
+                  <div>No security gate events logged yet.</div>
+                </div>
+              ` : gateLogs.map(log => {
+                const isEntry = log.event_type === 'entry';
+                const formatted = ParentHomePage.formatDateTime(log.timestamp);
+                return `
+                  <div class="p-3.5 rounded-2xl border ${isEntry ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/30 dark:bg-amber-950/20'} space-y-1">
+                    <div class="flex items-center justify-between">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black ${isEntry ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                        <span>${isEntry ? '🟢' : '🟡'}</span>
+                        <span>${isEntry ? 'ENTERED CAMPUS' : 'EXITED CAMPUS'}</span>
+                      </span>
+                      <span class="text-xs font-mono font-bold text-slate-700 dark:text-slate-200">${formatted.time}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 flex items-center justify-between pt-0.5">
+                      <span>${formatted.date}</span>
+                      <span>By: ${log.scanned_by || 'Gate Staff'}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- PANE 3: ASSIGNED STUDENTS -->
+          <div id="parent-mobile-pane-students" class="${mTab === 'students' ? '' : 'hidden '}cr-card p-4 bg-white dark:bg-slate-900 space-y-3">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 class="font-bold text-sm text-slate-900 dark:text-white">Assigned Students (${children.length}/5)</h2>
+                <p class="text-[11px] text-slate-500">Link student to their campus van</p>
+              </div>
+              ${children.length < 5 ? `
+                <button id="add-child-modal-btn" class="cr-btn cr-btn-primary text-xs px-3 py-2 shadow-sm shrink-0">
+                  + Add
+                </button>
+              ` : `<span class="text-[10px] text-slate-400 font-bold">Max 5</span>`}
+            </div>
+
+            <div class="space-y-2.5">
+              ${children.length === 0 ? `
+                <div class="text-center py-6 text-slate-400 text-xs">
+                  No students added yet. Tap <b>+ Add</b> above to search drivers and select your van.
+                </div>
+              ` : children.map(c => `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-800/40">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center shrink-0">🎒</div>
+                    <div class="min-w-0">
+                      <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${c.name}</div>
+                      <div class="text-xs text-blue-600 dark:text-blue-400 font-semibold truncate">${c.van_label || 'Van'}</div>
+                    </div>
+                  </div>
+                  <button class="delete-child-btn w-10 h-10 rounded-xl text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0" data-id="${c.id}" title="Remove Student">
+                    🗑️
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     return `
       <div class="max-w-4xl mx-auto px-4 py-6 space-y-6">
@@ -277,6 +431,30 @@ class ParentHomePage {
     if (addBtn) {
       addBtn.onclick = () => ParentHomePage.openAddChildModal();
     }
+    const quickAddBtn = document.getElementById('add-child-quick-cta');
+    if (quickAddBtn) {
+      quickAddBtn.onclick = () => ParentHomePage.openAddChildModal();
+    }
+
+    // Mobile Segmented Tab Switcher
+    const pTabJ = document.getElementById('parent-mobile-tab-journey');
+    const pTabG = document.getElementById('parent-mobile-tab-gate');
+    const pTabS = document.getElementById('parent-mobile-tab-students');
+    const pPaneJ = document.getElementById('parent-mobile-pane-journey');
+    const pPaneG = document.getElementById('parent-mobile-pane-gate');
+    const pPaneS = document.getElementById('parent-mobile-pane-students');
+    const switchParentTab = (tab) => {
+      ParentHomePage.mobileTab = tab;
+      if (pPaneJ) pPaneJ.classList.toggle('hidden', tab !== 'journey');
+      if (pPaneG) pPaneG.classList.toggle('hidden', tab !== 'gate');
+      if (pPaneS) pPaneS.classList.toggle('hidden', tab !== 'students');
+      if (pTabJ) pTabJ.className = `py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${tab === 'journey' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+      if (pTabG) pTabG.className = `py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${tab === 'gate' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+      if (pTabS) pTabS.className = `py-2.5 px-2 rounded-xl transition flex items-center justify-center gap-1 ${tab === 'students' ? 'bg-slate-900 dark:bg-slate-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+    };
+    if (pTabJ) pTabJ.onclick = () => switchParentTab('journey');
+    if (pTabG) pTabG.onclick = () => switchParentTab('gate');
+    if (pTabS) pTabS.onclick = () => switchParentTab('students');
 
     // Delete child handlers
     document.querySelectorAll('.delete-child-btn').forEach(btn => {

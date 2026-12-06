@@ -8,6 +8,7 @@ class AdminDashboardPage {
   static activeFilter = 'all'; // 'all' | 'driver' | 'staff'
   static activeCategory = 'all'; // 'all' | 'entry_exit' | 'journey'
   static selectedDate = new Date().toISOString().slice(0, 10);
+  static mobileTab = 'access'; // 'access' | 'logs'
 
   static async render(user) {
     let staffData = { exists: false, staff: null, connectedDevices: 0 };
@@ -31,6 +32,180 @@ class AdminDashboardPage {
     const driverInside = stats.driver ? (stats.driver.inside || 0) : Math.max(0, (stats.entry || 0) - (stats.exit || 0));
     const staffInside = stats.staff ? (stats.staff.inside || 0) : 0;
     const currentlyInside = driverInside + staffInside;
+
+    if (window.CAMPUSRIDE_MOBILE_MODE) {
+      const mTab = AdminDashboardPage.mobileTab || 'access';
+      return `
+        <div class="space-y-3 animate-fade-in-up">
+          <!-- Mobile Top Segmented Switcher -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <button type="button" id="admin-mobile-tab-access" class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${mTab === 'access' ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+              <span>🛡️</span><span>Staff & Devices</span>
+            </button>
+            <button type="button" id="admin-mobile-tab-logs" class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${mTab === 'logs' ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+              <span>📋</span><span>Daily Logs (${logs.length})</span>
+            </button>
+          </div>
+
+          <!-- MOBILE PANE 1: STAFF ACCESS & CONNECTED DEVICES -->
+          <div id="admin-mobile-pane-access" class="${mTab === 'access' ? '' : 'hidden '}space-y-3">
+            <!-- Connected Devices Live Card -->
+            <div class="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white p-4 rounded-2xl shadow-lg flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📱</div>
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-purple-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span>Connected Staff Devices</span>
+                  </div>
+                  <div class="flex items-baseline gap-2 mt-0.5">
+                    <span id="admin-connected-devices-count" class="text-3xl font-black">${staffData.connectedDevices || 0}</span>
+                    <span class="text-xs text-purple-200">active</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" id="admin-refresh-devices-btn" class="px-3.5 py-2.5 rounded-xl bg-white/15 active:scale-95 text-white text-xs font-bold border border-white/20 flex items-center gap-1.5 shrink-0">
+                <span>🔄</span><span>Ping</span>
+              </button>
+            </div>
+
+            <!-- Common Staff Account Mobile Card -->
+            <div class="cr-card p-4 space-y-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <h2 class="text-base font-black text-slate-900 dark:text-white">Common Staff Account</h2>
+                  <p class="text-[11px] text-slate-500">Shared gate & staff credentials</p>
+                </div>
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${staffData.exists ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}">
+                  ${staffData.exists ? '● Active' : '○ None'}
+                </span>
+              </div>
+
+              ${staffData.exists && staffData.staff ? `
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <span class="text-[10px] text-slate-400 uppercase font-bold block">Username</span>
+                      <span class="font-mono font-black text-lg text-blue-600 dark:text-blue-400">@${staffData.staff.username}</span>
+                    </div>
+                    <div class="text-right">
+                      <span class="text-[10px] text-slate-400 uppercase font-bold block">4-Digit PIN</span>
+                      <div class="flex items-center gap-2 justify-end">
+                        <span id="admin-staff-pin-display" class="font-mono font-black text-lg text-slate-900 dark:text-white tracking-widest">••••</span>
+                        <button type="button" id="admin-toggle-pin-btn" class="text-xs font-bold text-blue-600 dark:text-blue-400 px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50" data-pin="${staffData.staff.pin}">
+                          Show
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="text-[11px] text-slate-500 flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-700">
+                    <span>${staffData.staff.displayName || 'Campus Staff Desk'}</span>
+                    <span>${new Date(staffData.staff.createdAt).toLocaleDateString()}</span>
+                  </div>
+                </div>
+
+                <details class="text-xs">
+                  <summary class="font-bold text-blue-600 dark:text-blue-400 py-2 cursor-pointer">
+                    ✏️ Edit Credentials / Reset PIN
+                  </summary>
+                  <form id="admin-update-staff-form" class="mt-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div>
+                      <label class="block font-semibold mb-1">Username</label>
+                      <input type="text" id="admin-edit-staff-username" required class="cr-input" value="${staffData.staff.username}" />
+                    </div>
+                    <div>
+                      <label class="block font-semibold mb-1">New Password</label>
+                      <div class="relative flex items-center">
+                        <input type="password" id="admin-edit-staff-password" required minlength="4" class="cr-input pr-11" placeholder="Enter new password" />
+                        <button type="button" id="toggle-admin-edit-password" class="absolute right-2.5 p-1.5 text-sm">👁️</button>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block font-semibold mb-1">4-Digit Security PIN</label>
+                      <div class="relative flex items-center">
+                        <input type="password" id="admin-edit-staff-pin" required pattern="[0-9]{4}" maxlength="4" inputmode="numeric" class="cr-input font-mono font-bold tracking-widest text-center pr-11" value="${staffData.staff.pin || ''}" />
+                        <button type="button" id="toggle-admin-edit-pin" class="absolute right-2.5 p-1.5 text-sm">👁️</button>
+                      </div>
+                    </div>
+                    <button type="submit" id="admin-save-staff-btn" class="cr-btn cr-btn-primary w-full font-bold">
+                      Save Credentials
+                    </button>
+                  </form>
+                </details>
+
+                <button type="button" id="admin-delete-staff-btn" class="cr-btn cr-btn-destructive w-full font-bold shadow-sm">
+                  🗑️ Delete Staff Account & Disconnect All
+                </button>
+              ` : `
+                <form id="admin-create-staff-form" class="space-y-3 text-xs">
+                  <div class="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl border border-amber-200 dark:border-amber-900/50 text-slate-700 dark:text-slate-300">
+                    ⚠️ No common staff account exists. Create one below for all gate staff & teachers.
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">Staff Username</label>
+                    <input type="text" id="admin-new-staff-username" required minlength="3" class="cr-input" placeholder="e.g. Staff2026" />
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">Password</label>
+                    <div class="relative flex items-center">
+                      <input type="password" id="admin-new-staff-password" required minlength="4" class="cr-input pr-11" placeholder="••••••••" />
+                      <button type="button" id="toggle-admin-new-password" class="absolute right-2.5 p-1.5 text-sm">👁️</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">4-Digit PIN</label>
+                    <div class="relative flex items-center">
+                      <input type="password" id="admin-new-staff-pin" required pattern="[0-9]{4}" maxlength="4" inputmode="numeric" class="cr-input font-mono font-bold tracking-widest text-center pr-11" placeholder="••••" />
+                      <button type="button" id="toggle-admin-new-pin" class="absolute right-2.5 p-1.5 text-sm">👁️</button>
+                    </div>
+                  </div>
+                  <button type="submit" id="admin-create-staff-submit-btn" class="cr-btn cr-btn-primary w-full font-bold shadow-md">
+                    ➕ Create Common Staff Account
+                  </button>
+                </form>
+              `}
+            </div>
+          </div>
+
+          <!-- MOBILE PANE 2: DAILY LOG FEED (ZERO HORIZONTAL SCROLL) -->
+          <div id="admin-mobile-pane-logs" class="${mTab === 'logs' ? '' : 'hidden '}space-y-3">
+            <!-- 3 Compact Summary Counters -->
+            <div class="grid grid-cols-3 gap-2">
+              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
+                <div class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">🟢 Inside</div>
+                <div class="text-xl font-black text-slate-900 dark:text-white mt-0.5">${currentlyInside}</div>
+              </div>
+              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
+                <div class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">🔵 Entries</div>
+                <div class="text-xl font-black text-blue-600 dark:text-blue-400 mt-0.5">${stats.entry || 0}</div>
+              </div>
+              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
+                <div class="text-[10px] font-bold uppercase text-purple-600 dark:text-purple-400">🟣 Exits</div>
+                <div class="text-xl font-black text-purple-600 dark:text-purple-400 mt-0.5">${stats.exit || 0}</div>
+              </div>
+            </div>
+
+            <!-- Date & Filter Card -->
+            <div class="cr-card p-3.5 space-y-2.5 bg-white dark:bg-slate-900">
+              <div class="flex items-center gap-2">
+                <input type="date" id="admin-log-date-picker" class="cr-input flex-1 font-bold" value="${AdminDashboardPage.selectedDate}" />
+                <button type="button" id="admin-refresh-all-btn" class="cr-btn cr-btn-secondary px-3 shrink-0" title="Refresh">🔄</button>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+                <button type="button" id="admin-log-filter-all" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
+                <button type="button" id="admin-log-filter-driver" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'driver' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚌 Vans</button>
+                <button type="button" id="admin-log-filter-staff" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
+              </div>
+            </div>
+
+            <!-- Stacked Mobile Log Cards -->
+            <div id="admin-logs-tbody" class="space-y-2.5">
+              ${AdminDashboardPage.renderLogRows(logs, AdminDashboardPage.activeFilter)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-fade-in-up">
@@ -237,7 +412,7 @@ class AdminDashboardPage {
         <!-- ==================================================== -->
         <!-- WORK 3: Daily Logs Viewer (Identical to Staff Logs)   -->
         <!-- ==================================================== -->
-        <div class="cr-card p-4 sm:p-6 space-y-4 border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900">
+        <div id="admin-daily-logs-card" class="cr-card p-4 sm:p-6 space-y-4 border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900">
           
           <!-- Section Title & Filter Bar -->
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -320,6 +495,9 @@ class AdminDashboardPage {
     }
 
     if (!filtered || filtered.length === 0) {
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        return `<div class="cr-card p-8 text-center text-slate-400 text-xs">No logs found for this date.</div>`;
+      }
       return `<tr><td colspan="6" class="py-8 text-center text-slate-400">No logs found for this date.</td></tr>`;
     }
 
@@ -337,6 +515,30 @@ class AdminDashboardPage {
       }
 
       const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--';
+
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        return `
+          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 space-y-2 border-l-4 ${isStaff ? 'border-l-emerald-500' : 'border-l-amber-500'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="cr-badge ${badgeClass} text-[10px] font-black">${badgeLabel}</span>
+              <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-200">${timeStr}</span>
+            </div>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${l.driver_name || l.driver_label}</div>
+                <div class="text-[11px] text-slate-500 font-mono truncate">${l.driver_label || ''} ${l.van_no ? `• ${l.van_no}` : ''}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${isStaff ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}">
+                ${isStaff ? '👔 Staff' : '🚌 Van'}
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span>Operator: <b class="text-slate-600 dark:text-slate-300">${l.scanned_by || 'Gate Staff'}</b></span>
+              <span class="text-emerald-600 dark:text-emerald-400 font-semibold">✓ Verified</span>
+            </div>
+          </div>
+        `;
+      }
 
       return `
         <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition">
@@ -534,10 +736,11 @@ class AdminDashboardPage {
       ];
       buttons.forEach(b => {
         if (!b.el) return;
+        const basePad = window.CAMPUSRIDE_MOBILE_MODE ? 'py-2 rounded-lg' : 'px-2.5 py-1 rounded-lg';
         if (b.key === active) {
-          b.el.className = 'px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm';
+          b.el.className = `${basePad} bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm`;
         } else {
-          b.el.className = 'px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-900';
+          b.el.className = `${basePad} text-slate-500 hover:text-slate-900`;
         }
       });
       if (tbody) {
@@ -548,6 +751,26 @@ class AdminDashboardPage {
     if (filterAllBtn) filterAllBtn.onclick = () => updateFilterUi('all');
     if (filterDriverBtn) filterDriverBtn.onclick = () => updateFilterUi('driver');
     if (filterStaffBtn) filterStaffBtn.onclick = () => updateFilterUi('staff');
+
+    // Mobile Segmented Tab Switcher
+    const mTabAccess = document.getElementById('admin-mobile-tab-access');
+    const mTabLogs = document.getElementById('admin-mobile-tab-logs');
+    const mPaneAccess = document.getElementById('admin-mobile-pane-access');
+    const mPaneLogs = document.getElementById('admin-mobile-pane-logs');
+    window.switchAdminMobileTab = (tab) => {
+      AdminDashboardPage.mobileTab = tab;
+      if (mPaneAccess) mPaneAccess.classList.toggle('hidden', tab !== 'access');
+      if (mPaneLogs) mPaneLogs.classList.toggle('hidden', tab !== 'logs');
+      if (mTabAccess) mTabAccess.className = `py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${tab === 'access' ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+      if (mTabLogs) mTabLogs.className = `py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${tab === 'logs' ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`;
+      const bHome = document.getElementById('admin-mobile-home-tab');
+      const bLogs = document.getElementById('admin-mobile-logs-tab');
+      if (bHome) bHome.classList.toggle('active', tab === 'access');
+      if (bLogs) bLogs.classList.toggle('active', tab === 'logs');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    if (mTabAccess) mTabAccess.onclick = () => window.switchAdminMobileTab('access');
+    if (mTabLogs) mTabLogs.onclick = () => window.switchAdminMobileTab('logs');
   }
 }
 

@@ -28,7 +28,62 @@ class HeaderComponent {
     const currentTheme = document.documentElement.getAttribute('data-theme') || 'ocean';
     const isDark = document.documentElement.classList.contains('dark');
     const hash = window.location.hash || '';
-    const isNotHome = Boolean(hash && hash !== '#/' && hash !== '#' && hash !== '#/login');
+    const isNotHome = Boolean(hash && hash !== '#/' && hash !== '#' && hash !== '#/login' && hash !== '#/admin');
+    const isMobileMode = Boolean(window.CAMPUSRIDE_MOBILE_MODE) || document.documentElement.classList.contains('cr-mobile-mode');
+
+    if (isMobileMode) {
+      const mobileTitle = isDriver ? 'Driver Console' :
+                          isParent ? 'Parent Tracker' :
+                          isAdmin ? 'Admin Mobile' : 'Gate Desk';
+      const userSub = user.display_name || user.username || user.email || '';
+
+      return `
+        <header class="cr-header sticky top-0 z-40 w-full max-w-full overflow-hidden select-none">
+          <div class="flex items-center justify-between gap-2 w-full">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              ${isNotHome ? `
+                <button type="button" onclick="window.goBack()" class="w-10 h-10 rounded-xl bg-slate-100 active:scale-95 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black flex items-center justify-center transition cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0" title="Go Back">
+                  ←
+                </button>
+              ` : `
+                <div class="w-9 h-9 rounded-xl ${logoGradient} flex items-center justify-center text-white shadow-sm shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 6v6"></path><path d="M15 6v6"></path><path d="M2 12h19.6"></path>
+                    <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 7.3 19.6 7 19 7H5c-.6 0-1.1.3-1.4.8L2.2 12.8c-.1.4-.2.8-.2 1.2 0 .4.1.8.2 1.2.3 1.1.8 2.8.8 2.8h3"></path>
+                    <circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="18" r="2"></circle>
+                  </svg>
+                </div>
+              `}
+              <div class="min-w-0">
+                <div class="font-black text-sm text-slate-900 dark:text-white leading-tight truncate">${mobileTitle}</div>
+                <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">${userSub}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${(isDriver || isParent) ? `
+                <button id="header-emergency-btn" class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
+                  <span>🚨</span><span>SOS</span>
+                </button>
+              ` : ''}
+
+              <button id="alerts-bell-btn" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Safety Alerts">
+                🔔
+                <span id="alerts-unread-badge" class="hidden absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+              </button>
+
+              <button id="dark-toggle-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Toggle Theme">
+                ${isDark ? '☀️' : '🌙'}
+              </button>
+
+              <button id="logout-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-300 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Log Out">
+                🚪
+              </button>
+            </div>
+          </div>
+        </header>
+      `;
+    }
 
     return `
       <header class="cr-header sticky top-0 z-40 px-2 sm:px-4 py-2 sm:py-3 w-full max-w-full overflow-hidden select-none">

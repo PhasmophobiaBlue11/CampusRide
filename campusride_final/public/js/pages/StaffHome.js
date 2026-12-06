@@ -66,6 +66,106 @@ class StaffHomePage {
     const staffInside = stats.staff ? (stats.staff.inside || 0) : 0;
     const currentlyInside = driverInside + staffInside;
 
+    if (window.CAMPUSRIDE_MOBILE_MODE) {
+      return `
+        <div class="space-y-3 animate-fade-in-up">
+          <!-- Compact Gate Live Counter Strip -->
+          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between text-[11px] font-bold pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
+              <span class="flex items-center gap-1.5 text-slate-900 dark:text-white uppercase tracking-wider">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>Today at Gate</span>
+              </span>
+              <span class="text-slate-500 font-semibold">🚌 ${driverInside} Vans • 👔 ${staffInside} Staff</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30">
+                <div class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Inside</div>
+                <div class="text-xl font-black text-slate-900 dark:text-white">${currentlyInside}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/30">
+                <div class="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400">Entries</div>
+                <div class="text-xl font-black text-blue-600 dark:text-blue-400">${stats.entry || 0}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-purple-50/70 dark:bg-purple-950/30">
+                <div class="text-[10px] font-bold uppercase text-purple-700 dark:text-purple-400">Exits</div>
+                <div class="text-xl font-black text-purple-600 dark:text-purple-400">${stats.exit || 0}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Gate Guard Action CTA -->
+          <a href="#/entry-exit-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-4 shadow-lg shadow-blue-600/25 active:scale-[0.98] transition">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📷</div>
+                <div>
+                  <div class="font-black text-base leading-tight">Scan Gate QR Pass</div>
+                  <div class="text-[11px] text-blue-100 mt-0.5">Record Van & Staff Entry / Exit</div>
+                </div>
+              </div>
+              <span class="text-xl font-black">→</span>
+            </div>
+          </a>
+
+          <!-- Compact 2x2 Quick Tool Grid -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <a href="#/info-scanner" class="cr-card p-3.5 no-underline text-inherit flex items-center gap-2.5 active:scale-[0.98] transition">
+              <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-lg shrink-0">ℹ️</div>
+              <div class="min-w-0">
+                <div class="font-bold text-xs text-slate-900 dark:text-white truncate">Info Scanner</div>
+                <div class="text-[10px] text-slate-500 truncate">Check van status</div>
+              </div>
+            </a>
+
+            <a href="#/directories" class="cr-card p-3.5 no-underline text-inherit flex items-center gap-2.5 active:scale-[0.98] transition">
+              <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-lg shrink-0">👥</div>
+              <div class="min-w-0">
+                <div class="font-bold text-xs text-slate-900 dark:text-white truncate">Directory</div>
+                <div class="text-[10px] text-slate-500 truncate">${parentCount}P • ${driverCount}D • ${staffCount}S</div>
+              </div>
+            </a>
+
+            <a href="#/working-staff" class="cr-card p-3.5 no-underline text-inherit flex items-center gap-2.5 active:scale-[0.98] transition">
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center text-lg shrink-0">👔</div>
+              <div class="min-w-0">
+                <div class="font-bold text-xs text-slate-900 dark:text-white truncate">Working Staff</div>
+                <div class="text-[10px] text-slate-500 truncate">Gate operators</div>
+              </div>
+            </a>
+
+            <a href="#/van-register" class="cr-card p-3.5 no-underline text-inherit flex items-center gap-2.5 active:scale-[0.98] transition">
+              <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center text-lg shrink-0">📋</div>
+              <div class="min-w-0">
+                <div class="font-bold text-xs text-slate-900 dark:text-white truncate">Daily Register</div>
+                <div class="text-[10px] text-slate-500 truncate">Full audit logs</div>
+              </div>
+            </a>
+          </div>
+
+          <!-- Recent Activity Feed (Zero-Scroll Mobile Cards) -->
+          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-black text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>⏱️</span><span>Recent Gate Activity</span>
+              </h2>
+              <a href="#/van-register" class="text-xs font-bold text-blue-600 dark:text-blue-400">See All →</a>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+              <button type="button" id="dash-filter-all" class="py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">All</button>
+              <button type="button" id="dash-filter-driver" class="py-1.5 rounded-lg text-slate-600 dark:text-slate-400 transition">🚌 Vans</button>
+              <button type="button" id="dash-filter-staff" class="py-1.5 rounded-lg text-slate-600 dark:text-slate-400 transition">👔 Staff</button>
+            </div>
+
+            <div id="dash-recent-tbody" class="space-y-2">
+              ${StaffHomePage.renderDashboardRows(logs, 'all')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-fade-in-up">
         <!-- Gate Transit Status Summary -->
@@ -235,6 +335,9 @@ class StaffHomePage {
     }
 
     if (!filtered || filtered.length === 0) {
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        return `<div class="py-8 text-center text-slate-400 text-xs">No activity logged yet today.</div>`;
+      }
       return `<tr><td colspan="5" class="py-8 text-center text-slate-400">No activity logged yet today.</td></tr>`;
     }
 
@@ -255,6 +358,28 @@ class StaffHomePage {
       } else if (l.event_type === 'journey_end') {
         badgeClass = 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300';
         badgeLabel = '🏁 JOURNEY END';
+      }
+
+      const timeStr = new Date(l.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        return `
+          <div class="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="cr-badge ${badgeClass} text-[10px]">${badgeLabel}</span>
+              <span class="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">${timeStr}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${l.driver_name || (isStaff ? 'Staff Member' : 'Driver')}</div>
+                <div class="text-[11px] text-slate-500 truncate">${l.scanned_by || 'Gate Staff'}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[10px] shrink-0 ${isStaff ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'}">
+                ${l.driver_label || (isStaff ? 'Staff' : 'Vehicle')}
+              </span>
+            </div>
+          </div>
+        `;
       }
 
       return `
@@ -288,10 +413,11 @@ class StaffHomePage {
     const tbody = document.getElementById('dash-recent-tbody');
 
     const updateBtns = (active) => {
+      const clsBase = window.CAMPUSRIDE_MOBILE_MODE ? 'py-1.5 rounded-lg' : 'px-2.5 py-1 rounded-lg';
       [btnAll, btnDriver, btnStaff].forEach(b => {
-        if (b) b.className = 'px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 transition';
+        if (b) b.className = `${clsBase} text-slate-600 dark:text-slate-400 hover:text-slate-900 transition`;
       });
-      if (active) active.className = 'px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition font-bold';
+      if (active) active.className = `${clsBase} bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition font-bold`;
     };
 
     if (btnAll) {
