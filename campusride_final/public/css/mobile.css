@@ -27,16 +27,28 @@ html.cr-mobile-mode #app {
   min-height: 100vh;
 }
 
-/* Native Android / iOS Status Bar Safe Area */
+/* Native Android / iOS Status Bar Safe Area (Lightweight Translucent Surface) */
 html.cr-mobile-mode .cr-header {
   padding-top: max(0.5rem, env(safe-area-inset-top));
   padding-left: 0.75rem;
   padding-right: 0.75rem;
   padding-bottom: 0.5rem;
-  background-color: hsla(var(--card) / 0.94);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid hsla(var(--border) / 0.8);
+  background-color: hsla(var(--card) / 0.96);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid hsla(var(--border) / 0.85);
+}
+
+/* Eliminate Continuous 80px GPU Blur Animation While Keeping Soft Ambient Glow */
+html.cr-mobile-mode .orb {
+  filter: none !important;
+  animation: none !important;
+}
+html.cr-mobile-mode .orb-1 {
+  background: radial-gradient(circle, var(--orb-1) 0%, transparent 70%);
+}
+html.cr-mobile-mode .orb-2 {
+  background: radial-gradient(circle, var(--orb-2) 0%, transparent 70%);
 }
 
 /* Main Content Mobile Frame & Safe Bottom Navigation Clearance */
@@ -62,14 +74,19 @@ html.cr-mobile-mode main > div.space-y-6 > * + * {
   margin-top: 0.875rem !important;
 }
 
-/* Native App Card Radii & Crisp Borders */
+/* Native App Card Radii & Crisp Borders (Zero Per-Card Blur Jank) */
 html.cr-mobile-mode .cr-card {
+  background-color: hsla(var(--card) / 0.98);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-radius: 1.125rem;
-  box-shadow: 0 2px 14px -2px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+  transition: none;
 }
 
 html.cr-mobile-mode .cr-card:hover {
   transform: none;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
 }
 
 /* Prevent mobile zoom on input focus & enlarge tap targets */
@@ -151,11 +168,11 @@ html.cr-mobile-mode main h1 {
   left: 0;
   right: 0;
   z-index: 45;
-  background-color: hsla(var(--card) / 0.96);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background-color: hsla(var(--card) / 0.98);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid hsla(var(--border) / 0.9);
-  box-shadow: 0 -6px 24px -4px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
   padding: 0.4rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom)) 0.5rem;
   align-items: stretch;
   justify-content: space-around;
@@ -276,11 +293,19 @@ html.cr-mobile-mode #app > .min-h-screen > .cr-card {
   border-radius: 1.35rem !important;
 }
 
-/* Compact Directory Cards (Parents, Drivers, 100+ Staff) for smooth mobile scrolling */
+/* Compact Directory Cards & Virtual Offscreen Painting for Smooth 60fps Scrolling */
 html.cr-mobile-mode .dir-parent-card,
 html.cr-mobile-mode .dir-driver-card,
 html.cr-mobile-mode .dir-staff-card {
   padding: 0.85rem !important;
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 140px;
+}
+
+html.cr-mobile-mode #logs-table-body > .cr-card,
+html.cr-mobile-mode #admin-logs-tbody > .cr-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 96px;
 }
 
 html.cr-mobile-mode #grid-parents > div:first-child p,

@@ -43,7 +43,7 @@ class StaffHomePage {
     try {
       const today = new Date().toISOString().slice(0, 10);
       const [logsRes, dRes, pRes] = await Promise.all([
-        window.api.request(`/api/logs?date=${today}&limit=2500`),
+        window.api.request(`/api/logs?date=${today}&limit=30`),
         window.api.request('/api/drivers'),
         window.api.request('/api/directories/parents')
       ]);
@@ -56,8 +56,8 @@ class StaffHomePage {
       staffCount = allDrivers.filter(d => d.type === 'staff').length;
       parentCount = (pRes.parents || []).length;
 
-      // Save to this device's storage permanently
-      StaffHomePage.saveDeviceStaffData(user.id, { logs, stats, driverCount, parentCount, staffCount });
+      // Save lightweight summary to device storage (avoid serializing thousands of rows on main thread)
+      StaffHomePage.saveDeviceStaffData(user.id, { logs: logs.slice(0, 25), stats, driverCount, parentCount, staffCount });
     } catch {
       // Offline fallback: already loaded from phone's local storage
     }

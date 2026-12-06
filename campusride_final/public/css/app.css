@@ -861,4 +861,21 @@ html, body {
   background: hsla(var(--muted) / 1) !important;
 }
 
+/* Mobile Phone GPU Optimization (Even on regular URLs when viewed on phones) */
+@media (max-width: 768px) {
+  .orb {
+    filter: none !important;
+    animation: none !important;
+  }
+  .orb-1 {
+    background: radial-gradient(circle, var(--orb-1) 0%, transparent 70%);
+  }
+  .orb-2 {
+    background: radial-gradient(circle, var(--orb-2) 0%, transparent 70%);
+  }
+  .cr-card, .cr-header {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
 

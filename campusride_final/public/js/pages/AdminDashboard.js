@@ -10,6 +10,7 @@ class AdminDashboardPage {
   static selectedDate = new Date().toISOString().slice(0, 10);
   static searchQuery = '';
   static loadSeq = 0;
+  static displayLimit = 60;
   static mobileTab = 'access'; // 'access' | 'logs'
 
   static async render(user) {
@@ -508,7 +509,10 @@ class AdminDashboardPage {
       return `<tr><td colspan="6" class="py-8 text-center text-slate-400">No logs found for this date.</td></tr>`;
     }
 
-    return filtered.map(l => {
+    const visible = filtered.slice(0, AdminDashboardPage.displayLimit);
+    const remainingCount = Math.max(0, filtered.length - visible.length);
+
+    let html = visible.map(l => {
       const isStaff = l.entity_type === 'staff' || (l.driver_label && l.driver_label.startsWith('Staff'));
       let badgeClass = 'cr-badge-pending';
       let badgeLabel = l.event_type.toUpperCase();
@@ -570,6 +574,42 @@ class AdminDashboardPage {
         </tr>
       `;
     }).join('');
+
+    if (remainingCount > 0) {
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        html += `
+          <button type="button" id="admin-load-more-logs-btn" class="w-full py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700">
+            ⬇️ Show 80 More Logs (${remainingCount} remaining)
+          </button>
+        `;
+      } else {
+        html += `
+          <tr>
+            <td colspan="6" class="py-4 text-center">
+              <button type="button" id="admin-load-more-logs-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-5 font-bold cursor-pointer">
+                ⬇️ Show 80 More Logs (${remainingCount} remaining)
+              </button>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    return html;
+  }
+
+  static bindLoadMore() {
+    const btn = document.getElementById('admin-load-more-logs-btn');
+    if (btn) {
+      btn.onclick = () => {
+        AdminDashboardPage.displayLimit += 80;
+        const tb = document.getElementById('admin-logs-tbody');
+        if (tb) {
+          tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+          AdminDashboardPage.bindLoadMore();
+        }
+      };
+    }
   }
 
   static attachEvents() {
@@ -715,27 +755,38 @@ class AdminDashboardPage {
     const searchInput = document.getElementById('admin-log-search-input');
     const searchClearBtn = document.getElementById('admin-log-search-clear');
 
+    AdminDashboardPage.bindLoadMore();
+
     if (searchInput) {
       searchInput.oninput = () => {
         AdminDashboardPage.searchQuery = searchInput.value;
+        AdminDashboardPage.displayLimit = 60;
         if (searchClearBtn) searchClearBtn.classList.toggle('hidden', !searchInput.value.trim());
         const tb = document.getElementById('admin-logs-tbody');
-        if (tb) tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+        if (tb) {
+          tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+          AdminDashboardPage.bindLoadMore();
+        }
       };
     }
     if (searchClearBtn && searchInput) {
       searchClearBtn.onclick = () => {
         searchInput.value = '';
         AdminDashboardPage.searchQuery = '';
+        AdminDashboardPage.displayLimit = 60;
         searchClearBtn.classList.add('hidden');
         const tb = document.getElementById('admin-logs-tbody');
-        if (tb) tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, '');
+        if (tb) {
+          tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, '');
+          AdminDashboardPage.bindLoadMore();
+        }
       };
     }
 
     if (datePicker) {
       datePicker.onchange = async () => {
         const seq = ++AdminDashboardPage.loadSeq;
+        AdminDashboardPage.displayLimit = 60;
         AdminDashboardPage.selectedDate = datePicker.value;
         const tb = document.getElementById('admin-logs-tbody');
         const filterAllEl = document.getElementById('admin-log-filter-all');
@@ -765,6 +816,7 @@ class AdminDashboardPage {
           if (filterAllEl) filterAllEl.textContent = `All (${AdminDashboardPage.currentLogs.length})`;
           if (tb) {
             tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+            AdminDashboardPage.bindLoadMore();
           }
         } catch (err) {
           if (seq !== AdminDashboardPage.loadSeq) return;
@@ -788,6 +840,7 @@ class AdminDashboardPage {
 
     const updateFilterUi = (active) => {
       AdminDashboardPage.activeFilter = active;
+      AdminDashboardPage.displayLimit = 60;
       const buttons = [
         { el: filterAllBtn, key: 'all' },
         { el: filterDriverBtn, key: 'driver' },
@@ -804,6 +857,7 @@ class AdminDashboardPage {
       });
       if (tbody) {
         tbody.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, active);
+        AdminDashboardPage.bindLoadMore();
       }
     };
 

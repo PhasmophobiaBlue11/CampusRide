@@ -5,6 +5,7 @@ class VanRegisterPage {
   static allDrivers = [];
   static currentLogs = [];
   static loadSeq = 0;
+  static displayLimit = 60;
 
   static renderPersonPickerHtml(entity, compact = false) {
     const ph = entity === 'driver' ? 'Search driver, van or plate...' : 'Search staff name or pass...';
@@ -379,6 +380,7 @@ class VanRegisterPage {
     // Live search input
     if (searchInput) {
       searchInput.oninput = () => {
+        VanRegisterPage.displayLimit = 60;
         VanRegisterPage.renderTableRows(VanRegisterPage.currentLogs);
       };
     }
@@ -603,6 +605,7 @@ class VanRegisterPage {
 
   static async loadLogs() {
     const seq = ++VanRegisterPage.loadSeq;
+    VanRegisterPage.displayLimit = 60;
     const entity = VanRegisterPage.activeEntity;
     const category = VanRegisterPage.activeCategory;
     const personId = document.getElementById('filter-person-select')?.value;
@@ -774,7 +777,10 @@ class VanRegisterPage {
       return;
     }
 
-    tbody.innerHTML = filtered.map(l => {
+    const visibleLogs = filtered.slice(0, VanRegisterPage.displayLimit);
+    const remainingCount = Math.max(0, filtered.length - visibleLogs.length);
+
+    let html = visibleLogs.map(l => {
       const isStaff = l.entity_type === 'staff';
       const isEntry = l.event_type === 'entry';
       const isExit = l.event_type === 'exit';
@@ -884,6 +890,36 @@ class VanRegisterPage {
         </tr>
       `;
     }).join('');
+
+    if (remainingCount > 0) {
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        html += `
+          <button type="button" id="van-load-more-logs-btn" class="w-full py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700">
+            ⬇️ Show 80 More Logs (${remainingCount} remaining)
+          </button>
+        `;
+      } else {
+        html += `
+          <tr>
+            <td colspan="7" class="py-4 text-center">
+              <button type="button" id="van-load-more-logs-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-5 font-bold cursor-pointer">
+                ⬇️ Show 80 More Logs (${remainingCount} remaining)
+              </button>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    tbody.innerHTML = html;
+
+    const moreBtn = document.getElementById('van-load-more-logs-btn');
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        VanRegisterPage.displayLimit += 80;
+        VanRegisterPage.renderTableRows(logs);
+      };
+    }
   }
 }
 

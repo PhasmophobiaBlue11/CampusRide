@@ -649,6 +649,11 @@
   // Background helper to ensure persistent staff passes and vehicle vault survive server redeployments (§Indestructible Staff & Vehicle Vault)
   window.syncPersistentStaffRegistry = async function() {
     try {
+      const nowMs = Date.now();
+      if (window._lastStaffRegistrySyncAt && (nowMs - window._lastStaffRegistrySyncAt) < 300000) {
+        return;
+      }
+      window._lastStaffRegistrySyncAt = nowMs;
       const res = await window.api.request('/api/drivers');
       const serverStaff = (res.drivers || []).filter(d => d.type === 'staff');
 

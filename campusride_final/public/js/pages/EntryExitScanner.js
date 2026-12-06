@@ -324,20 +324,23 @@ class EntryExitScannerPage {
   static runScanLoop() {
     if (!EntryExitScannerPage.isLoopRunning) return;
 
+    const nowMs = Date.now();
+    if (EntryExitScannerPage._lastDecodeAt && (nowMs - EntryExitScannerPage._lastDecodeAt) < 160) {
+      EntryExitScannerPage.animFrameId = requestAnimationFrame(() => EntryExitScannerPage.runScanLoop());
+      return;
+    }
+
     const video = document.getElementById('gate-scanner-video');
     if (!video || video.readyState < 2 || EntryExitScannerPage.isCameraPaused) {
       EntryExitScannerPage.animFrameId = requestAnimationFrame(() => EntryExitScannerPage.runScanLoop());
       return;
     }
 
+    EntryExitScannerPage._lastDecodeAt = nowMs;
     const canvas = EntryExitScannerPage.canvasElement;
     const ctx = EntryExitScannerPage.canvasCtx;
 
     if (canvas && ctx && video.videoWidth > 0 && video.videoHeight > 0) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
       if (EntryExitScannerPage.barcodeDetector) {
         EntryExitScannerPage.barcodeDetector.detect(video).then(barcodes => {
           if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
@@ -345,6 +348,11 @@ class EntryExitScannerPage {
           }
         }).catch(() => {});
       } else if (window.jsQR) {
+        const targetW = Math.min(480, video.videoWidth);
+        const scale = targetW / video.videoWidth;
+        canvas.width = targetW;
+        canvas.height = Math.round(video.videoHeight * scale);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         try {
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
