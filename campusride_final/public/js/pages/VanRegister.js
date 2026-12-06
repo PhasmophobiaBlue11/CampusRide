@@ -22,90 +22,61 @@ class VanRegisterPage {
 
     if (window.CAMPUSRIDE_MOBILE_MODE) {
       return `
-        <div class="space-y-3 animate-fade-in-up">
-          <!-- Entity Selector Pills -->
+        <div class="space-y-2.5 animate-fade-in-up">
+          <!-- Compact Entity & Category Switcher -->
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="entity-tab-driver" class="p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="text-xl">🚌</span>
-                <div class="min-w-0">
-                  <div class="text-xs font-black text-slate-900 dark:text-white truncate">Drivers</div>
-                  <div id="tab-driver-total-badge" class="text-[10px] font-bold text-slate-500">${driverList.length} Vans</div>
-                </div>
+            <button type="button" id="entity-tab-driver" class="p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-lg">🚌</span>
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 dark:text-white truncate">Drivers</div>
+                <div id="tab-driver-total-badge" class="text-[10px] font-bold text-slate-500">${driverList.length} Vans</div>
               </div>
             </button>
-            <button type="button" id="entity-tab-staff" class="p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="text-xl">👔</span>
-                <div class="min-w-0">
-                  <div class="text-xs font-black text-slate-900 dark:text-white truncate">Staff</div>
-                  <div id="tab-staff-total-badge" class="text-[10px] font-bold text-slate-500">${staffList.length} Staff</div>
-                </div>
+            <button type="button" id="entity-tab-staff" class="p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-lg">👔</span>
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 dark:text-white truncate">Staff</div>
+                <div id="tab-staff-total-badge" class="text-[10px] font-bold text-slate-500">${staffList.length} Staff</div>
               </div>
             </button>
           </div>
 
-          <!-- Category Pills -->
           <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11px] font-bold">
-            <button type="button" id="cat-tab-entry-exit" class="py-2 px-1.5 rounded-lg transition flex items-center justify-center gap-1 ${category === 'entry_exit' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
+            <button type="button" id="cat-tab-entry-exit" class="py-1.5 px-1 rounded-lg transition flex items-center justify-center gap-1 ${category === 'entry_exit' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
               <span>🚪</span><span>Gate</span><span id="badge-count-gate" class="font-mono text-[10px]">0</span>
             </button>
-            <button type="button" id="cat-tab-journey" class="py-2 px-1.5 rounded-lg transition flex items-center justify-center gap-1 ${category === 'journey' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
+            <button type="button" id="cat-tab-journey" class="py-1.5 px-1 rounded-lg transition flex items-center justify-center gap-1 ${category === 'journey' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
               <span>🚀</span><span>Trips</span><span id="badge-count-journey" class="font-mono text-[10px]">0</span>
             </button>
-            <button type="button" id="cat-tab-all" class="py-2 px-1.5 rounded-lg transition flex items-center justify-center gap-1 ${category === 'all' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
+            <button type="button" id="cat-tab-all" class="py-1.5 px-1 rounded-lg transition flex items-center justify-center gap-1 ${category === 'all' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black' : 'text-slate-600 dark:text-slate-400'}">
               <span>📋</span><span>All</span><span id="badge-count-all" class="font-mono text-[10px]">0</span>
             </button>
           </div>
 
-          <!-- Compact 2x2 Stats -->
-          <div id="stats-banner" class="grid grid-cols-2 gap-2">
-            <div class="cr-card p-3 bg-white dark:bg-slate-900">
-              <div class="text-[10px] font-bold text-emerald-600 uppercase"><span id="stat-label-1">Inside Campus</span></div>
-              <div id="stat-val-1" class="text-xl font-black text-slate-900 dark:text-white">0</div>
-              <div id="stat-sub-1" class="text-[10px] text-slate-400">current</div>
-            </div>
-            <div class="cr-card p-3 bg-white dark:bg-slate-900">
-              <div class="text-[10px] font-bold text-blue-600 uppercase"><span id="stat-label-2">Total Entries</span></div>
-              <div id="stat-val-2" class="text-xl font-black text-blue-600">0</div>
-              <div id="stat-sub-2" class="text-[10px] text-slate-400">today</div>
-            </div>
-            <div class="cr-card p-3 bg-white dark:bg-slate-900">
-              <div class="text-[10px] font-bold text-purple-600 uppercase"><span id="stat-label-3">Total Exits</span></div>
-              <div id="stat-val-3" class="text-xl font-black text-purple-600">0</div>
-              <div id="stat-sub-3" class="text-[10px] text-slate-400">today</div>
-            </div>
-            <div class="cr-card p-3 bg-white dark:bg-slate-900">
-              <div class="text-[10px] font-bold text-amber-600 uppercase"><span id="stat-label-4">Journeys</span></div>
-              <div id="stat-val-4" class="text-xl font-black text-amber-600">0</div>
-              <div id="stat-sub-4" class="text-[10px] text-slate-400">runs</div>
-            </div>
-          </div>
-
-          <!-- Compact Stacked Filters -->
-          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 space-y-2.5">
-            <select id="filter-person-select" class="cr-input w-full">
-              <option value="">All ${entity === 'driver' ? 'Drivers & Vans' : 'Staff Members'}</option>
-              ${(entity === 'driver' ? driverList : staffList).map(d => `
-                <option value="${d.id}">${d.label} — ${d.driver_name} ${d.van_no ? `(${d.van_no})` : ''}</option>
-              `).join('')}
-            </select>
-            <div class="flex items-center gap-2">
-              <input type="date" id="filter-date-input" value="${today}" class="cr-input flex-1" />
-              <button type="button" id="set-today-btn" class="cr-btn cr-btn-secondary px-3 text-xs shrink-0">Today</button>
-            </div>
-            <input type="text" id="filter-search-input" placeholder="🔍 Search name or plate..." class="cr-input w-full" />
-            <div class="flex items-center justify-between pt-1 text-xs">
-              <span class="text-slate-500 font-bold">Showing <span id="filtered-records-count" class="text-slate-900 dark:text-white font-mono">0</span> records</span>
-              <div class="flex items-center gap-1.5">
-                <button id="print-register-btn" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">🖨️</button>
-                <button id="clear-day-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold">🗑️ Clear</button>
+          <!-- Ultra-Compact Filter Strip (4 stat boxes removed on mobile so logs stay at top) -->
+          <div class="cr-card p-3 bg-white dark:bg-slate-900 space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="filter-person-select" class="cr-input w-full text-xs">
+                <option value="">All ${entity === 'driver' ? 'Drivers & Vans' : 'Staff'}</option>
+                ${(entity === 'driver' ? driverList : staffList).map(d => `
+                  <option value="${d.id}">${d.label} — ${d.driver_name} ${d.van_no ? `(${d.van_no})` : ''}</option>
+                `).join('')}
+              </select>
+              <div class="flex items-center gap-1">
+                <input type="date" id="filter-date-input" value="${today}" class="cr-input flex-1 min-w-0 text-xs" />
+                <button type="button" id="set-today-btn" class="px-2.5 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">Today</button>
               </div>
             </div>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="filter-search-input" placeholder="🔍 Search name or plate..." class="cr-input flex-1 min-w-0 text-xs" />
+              <span class="text-[11px] text-slate-500 font-bold shrink-0 px-1"><span id="filtered-records-count" class="text-slate-900 dark:text-white font-mono">0</span></span>
+              <button id="print-register-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0 flex items-center justify-center" title="Print">🖨️</button>
+              <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear">🗑️</button>
+            </div>
           </div>
 
-          <!-- Mobile Audit Cards List (Zero Horizontal Scroll) -->
-          <div id="logs-table-body" class="space-y-2.5">
+          <!-- Mobile Audit Cards List (Directly Visible & Scrollable) -->
+          <div id="logs-table-body" class="space-y-2 pb-4">
             <div class="cr-card p-8 text-center text-slate-400 text-xs">Loading audit records...</div>
           </div>
         </div>
@@ -450,11 +421,11 @@ class VanRegisterPage {
     if (driverTab && staffTab) {
       if (window.CAMPUSRIDE_MOBILE_MODE) {
         if (entity === 'driver') {
-          driverTab.className = 'p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 border-amber-500 bg-amber-50/70 dark:bg-amber-950/40';
-          staffTab.className = 'p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+          driverTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-amber-500 bg-amber-50/70 dark:bg-amber-950/40';
+          staffTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
         } else {
-          staffTab.className = 'p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40';
-          driverTab.className = 'p-3 rounded-2xl border-2 text-left flex items-center justify-between gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
+          staffTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40';
+          driverTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
         }
       } else if (entity === 'driver') {
         driverTab.className = 'p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20';
@@ -493,10 +464,10 @@ class VanRegisterPage {
     const modeText = document.getElementById('mode-text-bold');
 
     const activeClasses = window.CAMPUSRIDE_MOBILE_MODE
-      ? 'py-2 px-1.5 rounded-lg transition flex items-center justify-center gap-1 bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black'
+      ? 'py-1.5 px-1 rounded-lg transition flex items-center justify-center gap-1 bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black'
       : 'px-3.5 py-2 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white font-black';
     const inactiveClasses = window.CAMPUSRIDE_MOBILE_MODE
-      ? 'py-2 px-1.5 rounded-lg transition flex items-center justify-center gap-1 text-slate-600 dark:text-slate-400'
+      ? 'py-1.5 px-1 rounded-lg transition flex items-center justify-center gap-1 text-slate-600 dark:text-slate-400'
       : 'px-3.5 py-2 rounded-lg transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap text-slate-600 dark:text-slate-400 hover:text-slate-900';
 
     if (catEntryExit) catEntryExit.className = cat === 'entry_exit' ? activeClasses : inactiveClasses;

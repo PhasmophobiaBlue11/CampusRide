@@ -149,6 +149,7 @@ class DirectoriesPage {
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-5">
+        ${window.CAMPUSRIDE_MOBILE_MODE ? '' : `
         <!-- Back Button -->
         <div>
           <button type="button" onclick="window.goBack()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shadow-sm border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
@@ -165,6 +166,7 @@ class DirectoriesPage {
             </p>
           </div>
         </div>
+        `}
 
         <!-- 3 Dedicated Options Tabs (Parents, Drivers, Staff) — No Number Badges -->
         <div class="grid grid-cols-3 gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl max-w-xl shadow-inner">

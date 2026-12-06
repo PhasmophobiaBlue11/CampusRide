@@ -167,39 +167,23 @@ class AdminDashboardPage {
             </div>
           </div>
 
-          <!-- MOBILE PANE 2: DAILY LOG FEED (ZERO HORIZONTAL SCROLL) -->
-          <div id="admin-mobile-pane-logs" class="${mTab === 'logs' ? '' : 'hidden '}space-y-3">
-            <!-- 3 Compact Summary Counters -->
-            <div class="grid grid-cols-3 gap-2">
-              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
-                <div class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">🟢 Inside</div>
-                <div class="text-xl font-black text-slate-900 dark:text-white mt-0.5">${currentlyInside}</div>
-              </div>
-              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
-                <div class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400">🔵 Entries</div>
-                <div class="text-xl font-black text-blue-600 dark:text-blue-400 mt-0.5">${stats.entry || 0}</div>
-              </div>
-              <div class="cr-card p-3 text-center bg-white dark:bg-slate-900">
-                <div class="text-[10px] font-bold uppercase text-purple-600 dark:text-purple-400">🟣 Exits</div>
-                <div class="text-xl font-black text-purple-600 dark:text-purple-400 mt-0.5">${stats.exit || 0}</div>
-              </div>
-            </div>
-
-            <!-- Date & Filter Card -->
-            <div class="cr-card p-3.5 space-y-2.5 bg-white dark:bg-slate-900">
+          <!-- MOBILE PANE 2: DAILY LOG FEED (COMPACT FILTER AT TOP + ZERO SCROLL BLOCKERS) -->
+          <div id="admin-mobile-pane-logs" class="${mTab === 'logs' ? '' : 'hidden '}space-y-2.5">
+            <!-- Date & Filter Card Right at Top -->
+            <div class="cr-card p-3 space-y-2 bg-white dark:bg-slate-900">
               <div class="flex items-center gap-2">
-                <input type="date" id="admin-log-date-picker" class="cr-input flex-1 font-bold" value="${AdminDashboardPage.selectedDate}" />
+                <input type="date" id="admin-log-date-picker" class="cr-input flex-1 font-bold text-xs" value="${AdminDashboardPage.selectedDate}" />
                 <button type="button" id="admin-refresh-all-btn" class="cr-btn cr-btn-secondary px-3 shrink-0" title="Refresh">🔄</button>
               </div>
-              <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
-                <button type="button" id="admin-log-filter-all" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
-                <button type="button" id="admin-log-filter-driver" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'driver' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚌 Vans</button>
-                <button type="button" id="admin-log-filter-staff" class="py-2 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
+              <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+                <button type="button" id="admin-log-filter-all" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
+                <button type="button" id="admin-log-filter-driver" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'driver' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚌 Vans</button>
+                <button type="button" id="admin-log-filter-staff" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
               </div>
             </div>
 
             <!-- Stacked Mobile Log Cards -->
-            <div id="admin-logs-tbody" class="space-y-2.5">
+            <div id="admin-logs-tbody" class="space-y-2 pb-4">
               ${AdminDashboardPage.renderLogRows(logs, AdminDashboardPage.activeFilter)}
             </div>
           </div>
