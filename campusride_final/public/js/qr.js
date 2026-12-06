@@ -802,3 +802,362 @@ class CameraScannerModal {
 }
 
 window.CameraScannerModal = CameraScannerModal;
+
+// High-Speed Continuous Gate & Info QR Scanner Engine
+// Features: HD resolution + continuous autofocus, 2-pass HD center-crop long-range decoding,
+// GPay-style smart auto-zoom, and ambient-darkness-only auto-flashlight (torch).
+class CampusRideScannerEngine {
+  constructor(opts = {}) {
+    this.videoId = opts.videoId;
+    this.pausedOverlayId = opts.pausedOverlayId;
+    this.pauseBtnId = opts.pauseBtnId;
+    this.torchBtnId = opts.torchBtnId;
+    this.zoomBtnId = opts.zoomBtnId;
+    this.statusBadgeId = opts.statusBadgeId;
+    this.onDecode = opts.onDecode || (() => {});
+
+    this.stream = null;
+    this.track = null;
+    this.caps = {};
+    this.isRunning = false;
+    this.isPaused = false;
+    this.timerId = null;
+    this.detectBusy = false;
+
+    this.canvas = document.createElement('canvas');
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.lumaCanvas = document.createElement('canvas');
+    this.lumaCanvas.width = 24;
+    this.lumaCanvas.height = 24;
+    this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true });
+    this.barcodeDetector = null;
+
+    this.cycleCount = 0;
+    this.lastMatchAt = Date.now();
+    this.lastLumaAt = 0;
+    this.darkStreak = 0;
+
+    this.torchSupported = false;
+    this.torchOn = false;
+    this.manualTorchLock = false;
+
+    this.hwZoomSupported = false;
+    this.currentZoom = 1;
+    this.zoomMode = 'auto'; // 'auto' | 'manual'
+    this.lastZoomStepAt = 0;
+  }
+
+  async start() {
+    const video = document.getElementById(this.videoId);
+    if (!video) return;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      window.showToast('Camera not supported by this browser.', 'error');
+      return;
+    }
+
+    try {
+      if (!this.stream) {
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } }
+          });
+        } catch {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' }
+          });
+        }
+      }
+
+      video.srcObject = this.stream;
+      await video.play();
+
+      this.track = this.stream.getVideoTracks()[0] || null;
+      this.caps = (this.track && typeof this.track.getCapabilities === 'function')
+        ? (this.track.getCapabilities() || {})
+        : {};
+
+      // Enable continuous autofocus for sharp QRs at any distance
+      if (this.track && Array.isArray(this.caps.focusMode) && this.caps.focusMode.includes('continuous')) {
+        try { await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+      }
+
+      this.torchSupported = Boolean(this.caps.torch);
+      this.hwZoomSupported = Boolean(this.caps.zoom && typeof this.caps.zoom.max === 'number' && this.caps.zoom.max > (this.caps.zoom.min || 1));
+
+      if ('BarcodeDetector' in window && !this.barcodeDetector) {
+        try {
+          this.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        } catch {}
+      }
+
+      this.isRunning = true;
+      this.isPaused = false;
+      this.lastMatchAt = Date.now();
+      this.lastZoomStepAt = Date.now();
+      this.darkStreak = 0;
+      this.manualTorchLock = false;
+      this.torchOn = false;
+      this.zoomMode = 'auto';
+      await this.setZoom(1, false);
+      this.updateControlsUi();
+      this.scheduleTick(50);
+    } catch (err) {
+      console.warn('Camera start error:', err.message);
+      window.showToast('Camera access denied or unavailable: ' + err.message, 'error');
+    }
+  }
+
+  scheduleTick(delayMs = 100) {
+    if (!this.isRunning) return;
+    if (this.timerId) clearTimeout(this.timerId);
+    this.timerId = setTimeout(() => this.tick(), delayMs);
+  }
+
+  async tick() {
+    if (!this.isRunning) return;
+    const video = document.getElementById(this.videoId);
+    if (!video || video.readyState < 2 || this.isPaused) {
+      this.scheduleTick(180);
+      return;
+    }
+
+    const now = Date.now();
+    this.cycleCount++;
+
+    // 1. Dark-Only Auto-Flashlight check (~every 350ms, never turns on in bright light)
+    if (this.torchSupported && !this.torchOn && !this.manualTorchLock && (now - this.lastLumaAt) >= 350) {
+      this.lastLumaAt = now;
+      const avgLuma = this.sampleBrightness(video);
+      if (avgLuma !== null && avgLuma < 45) {
+        this.darkStreak++;
+        if (this.darkStreak >= 3) {
+          await this.setTorch(true, false);
+          window.showToast('🔦 Dark detected — auto flashlight turned on', 'info');
+        }
+      } else {
+        this.darkStreak = 0;
+      }
+    }
+
+    // 2. GPay-style smart Auto-Zoom when no QR decoded within 800ms
+    if (this.zoomMode === 'auto' && (now - this.lastMatchAt) >= 850 && (now - this.lastZoomStepAt) >= 850) {
+      this.lastZoomStepAt = now;
+      const maxAuto = this.hwZoomSupported ? Math.min(this.caps.zoom.max || 2.6, 2.6) : 2.0;
+      const nextZoom = this.currentZoom < 1.3 ? Math.min(1.5, maxAuto)
+        : this.currentZoom < 1.9 ? Math.min(2.0, maxAuto)
+        : this.currentZoom < 2.35 && maxAuto > 2.1 ? Math.min(2.5, maxAuto)
+        : 1.0;
+      await this.setZoom(nextZoom, false);
+    }
+
+    // 3. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
+    if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
+      this.detectBusy = true;
+      try {
+        let decoded = null;
+        if (this.barcodeDetector) {
+          try {
+            const barcodes = await this.barcodeDetector.detect(video);
+            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+              decoded = barcodes[0].rawValue;
+            }
+          } catch {}
+        }
+
+        // Run jsQR when BarcodeDetector unavailable OR every 3rd cycle as an HD center-crop boost for tiny distant QRs
+        if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
+          decoded = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
+        }
+
+        if (decoded) {
+          this.lastMatchAt = Date.now();
+          this.lastZoomStepAt = Date.now();
+          if (this.zoomMode === 'auto' && this.currentZoom > 1.05) {
+            this.setZoom(1.0, false);
+          }
+          this.onDecode(decoded);
+        }
+      } finally {
+        this.detectBusy = false;
+      }
+    }
+
+    this.scheduleTick(this.barcodeDetector ? 90 : 110);
+  }
+
+  sampleBrightness(video) {
+    try {
+      this.lumaCtx.drawImage(video, 0, 0, 24, 24);
+      const data = this.lumaCtx.getImageData(0, 0, 24, 24).data;
+      let total = 0;
+      const pixels = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      }
+      return total / pixels;
+    } catch {
+      return null;
+    }
+  }
+
+  decodeJsQrFrame(video, centerCrop) {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    if (centerCrop) {
+      // Crop center 52% square of native HD feed for 2x long-distance sharpness
+      const box = Math.round(Math.min(vw, vh) * 0.54);
+      sx = Math.round((vw - box) / 2);
+      sy = Math.round((vh - box) / 2);
+      sw = box;
+      sh = box;
+    }
+
+    const maxDim = centerCrop ? 560 : 620;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const dw = Math.max(120, Math.round(sw * scale));
+    const dh = Math.max(120, Math.round(sh * scale));
+
+    this.canvas.width = dw;
+    this.canvas.height = dh;
+    this.ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+
+    try {
+      const imgData = this.ctx.getImageData(0, 0, dw, dh);
+      const res = window.jsQR(imgData.data, dw, dh, {
+        inversionAttempts: centerCrop ? 'attemptBoth' : 'dontInvert'
+      });
+      return res && res.data ? res.data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async setZoom(factor, isManual = false) {
+    this.currentZoom = factor;
+    if (this.track && this.hwZoomSupported) {
+      const minZ = this.caps.zoom.min || 1;
+      const maxZ = this.caps.zoom.max || 1;
+      const target = Math.max(minZ, Math.min(maxZ, factor));
+      try {
+        await this.track.applyConstraints({ advanced: [{ zoom: target }] });
+      } catch {}
+    } else {
+      // Visual CSS preview zoom fallback synced with center-crop HD decoder
+      const video = document.getElementById(this.videoId);
+      if (video) {
+        video.style.transition = 'transform 0.28s ease-out';
+        video.style.transform = factor > 1.05 ? `scale(${Math.min(factor, 2.0)})` : 'scale(1)';
+      }
+    }
+    if (isManual) this.lastZoomStepAt = Date.now();
+    this.updateControlsUi();
+  }
+
+  async cycleZoom() {
+    if (this.zoomMode === 'auto') {
+      this.zoomMode = 'manual';
+      await this.setZoom(1.8, true);
+    } else if (this.currentZoom < 2.2 && (!this.hwZoomSupported || (this.caps.zoom.max || 1) >= 2.2)) {
+      await this.setZoom(2.4, true);
+    } else if (this.currentZoom > 1.2) {
+      await this.setZoom(1.0, true);
+    } else {
+      this.zoomMode = 'auto';
+      this.lastMatchAt = Date.now();
+      await this.setZoom(1.0, true);
+    }
+  }
+
+  async setTorch(on, fromUser = true) {
+    if (fromUser) {
+      this.manualTorchLock = !on;
+    }
+    if (!this.track || !this.torchSupported) {
+      if (fromUser) window.showToast('Flashlight control is not supported by this browser/camera.', 'info');
+      return;
+    }
+    try {
+      await this.track.applyConstraints({ advanced: [{ torch: Boolean(on) }] });
+      this.torchOn = Boolean(on);
+    } catch (e) {
+      if (fromUser) window.showToast('Could not toggle flashlight on this device.', 'info');
+    }
+    this.updateControlsUi();
+  }
+
+  async toggleTorch() {
+    await this.setTorch(!this.torchOn, true);
+  }
+
+  togglePause() {
+    this.isPaused = !this.isPaused;
+    if (this.isPaused && this.torchOn) {
+      this.setTorch(false, false);
+    }
+    this.updateControlsUi();
+  }
+
+  updateControlsUi() {
+    const overlay = this.pausedOverlayId ? document.getElementById(this.pausedOverlayId) : null;
+    const pauseBtn = this.pauseBtnId ? document.getElementById(this.pauseBtnId) : null;
+    const torchBtn = this.torchBtnId ? document.getElementById(this.torchBtnId) : null;
+    const zoomBtn = this.zoomBtnId ? document.getElementById(this.zoomBtnId) : null;
+    const statusBadge = this.statusBadgeId ? document.getElementById(this.statusBadgeId) : null;
+
+    if (overlay) overlay.classList.toggle('hidden', !this.isPaused);
+    if (pauseBtn) {
+      pauseBtn.textContent = this.isPaused ? '▶️ Resume' : '⏹️ Pause';
+      pauseBtn.className = this.isPaused
+        ? 'cr-btn cr-btn-primary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer'
+        : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
+    }
+    if (torchBtn) {
+      if (!this.torchSupported) {
+        torchBtn.className = 'cr-btn cr-btn-secondary text-xs py-1.5 px-2.5 rounded-xl font-semibold opacity-50 cursor-not-allowed';
+        torchBtn.textContent = '🔦 N/A';
+      } else if (this.torchOn) {
+        torchBtn.className = 'cr-btn bg-amber-500 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer';
+        torchBtn.textContent = '🔦 Flash ON';
+      } else {
+        torchBtn.className = 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
+        torchBtn.textContent = '🔦 Auto';
+      }
+    }
+    if (zoomBtn) {
+      const lbl = `${this.currentZoom.toFixed(1)}x`;
+      zoomBtn.textContent = this.zoomMode === 'auto' ? `🔍 ${lbl} Auto` : `🔍 ${lbl}`;
+      zoomBtn.className = this.currentZoom > 1.15
+        ? 'cr-btn bg-blue-600 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer'
+        : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
+    }
+    if (statusBadge) {
+      const label = this.isPaused ? 'Paused' : this.torchOn ? 'Flash ON' : this.currentZoom > 1.15 ? `Zoom ${this.currentZoom.toFixed(1)}x` : 'Fast HD Scan';
+      statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${this.isPaused ? 'bg-slate-400' : 'bg-emerald-500 animate-ping'}"></span><span>${label}</span>`;
+    }
+  }
+
+  cleanup() {
+    this.isRunning = false;
+    if (this.timerId) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+    if (this.track && this.torchOn) {
+      try { this.track.applyConstraints({ advanced: [{ torch: false }] }); } catch {}
+    }
+    this.torchOn = false;
+    const video = document.getElementById(this.videoId);
+    if (video) video.style.transform = 'scale(1)';
+    if (this.stream) {
+      this.stream.getTracks().forEach(t => t.stop());
+      this.stream = null;
+    }
+    this.track = null;
+  }
+}
+
+window.CampusRideScannerEngine = CampusRideScannerEngine;

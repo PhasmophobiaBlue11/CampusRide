@@ -3,15 +3,9 @@
 class EntryExitScannerPage {
   static currentMode = 'entry'; // 'entry' | 'exit'
   static allPasses = [];
-  static mediaStream = null;
-  static isLoopRunning = false;
-  static isCameraPaused = false;
+  static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
-  static animFrameId = null;
-  static canvasElement = null;
-  static canvasCtx = null;
-  static barcodeDetector = null;
 
   static render() {
     const isEntry = EntryExitScannerPage.currentMode === 'entry';
@@ -71,13 +65,18 @@ class EntryExitScannerPage {
             </div>
           </div>
 
-          <!-- Controls: Manual Pause / Stop Camera -->
-          <div class="flex items-center justify-between pt-1">
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 text-left">
-              Camera stays active continuously across multiple passes.
-            </p>
+          <!-- Controls: Auto-Zoom, Auto-Flashlight, Pause Camera -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="gate-scanner-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Cycle Zoom (Auto / Manual)">
+                🔍 1.0x Auto
+              </button>
+              <button type="button" id="gate-scanner-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Auto turns on in dark, tap to override">
+                🔦 Auto
+              </button>
+            </div>
             <button type="button" id="toggle-camera-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none">
-              ⏹️ Pause Camera
+              ⏹️ Pause
             </button>
           </div>
 
@@ -117,18 +116,26 @@ class EntryExitScannerPage {
       exitBtn.onclick = () => EntryExitScannerPage.switchMode('exit');
     }
 
-    // Manual pause/resume controls
+    // Camera toolbar controls
     if (pauseBtn) {
       pauseBtn.onclick = () => EntryExitScannerPage.toggleCameraPause();
     }
     if (resumeOverlayBtn) {
       resumeOverlayBtn.onclick = () => EntryExitScannerPage.toggleCameraPause();
     }
+    const zoomBtn = document.getElementById('gate-scanner-zoom-btn');
+    if (zoomBtn) {
+      zoomBtn.onclick = () => { if (EntryExitScannerPage.engine) EntryExitScannerPage.engine.cycleZoom(); };
+    }
+    const torchBtn = document.getElementById('gate-scanner-torch-btn');
+    if (torchBtn) {
+      torchBtn.onclick = () => { if (EntryExitScannerPage.engine) EntryExitScannerPage.engine.toggleTorch(); };
+    }
 
     // Bind Manual Entry/Exit Form & Live Suggestions
     EntryExitScannerPage.bindManualControls();
 
-    // Auto-start camera immediately when page opens
+    // Auto-start high-speed HD camera engine immediately
     await EntryExitScannerPage.startContinuousCamera();
 
     // Listen to hash change to clean up camera on navigate
@@ -281,89 +288,17 @@ class EntryExitScannerPage {
   }
 
   static async startContinuousCamera() {
-    const video = document.getElementById('gate-scanner-video');
-    if (!video) return;
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      window.showToast('Camera not supported by this browser.', 'error');
-      return;
-    }
-
-    try {
-      if (!EntryExitScannerPage.mediaStream) {
-        EntryExitScannerPage.mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 640 } }
-        });
-      }
-      video.srcObject = EntryExitScannerPage.mediaStream;
-      await video.play();
-
-      // Initialize detection loop
-      EntryExitScannerPage.isLoopRunning = true;
-      EntryExitScannerPage.isCameraPaused = false;
-
-      // Off-screen canvas for frame capture
-      if (!EntryExitScannerPage.canvasElement) {
-        EntryExitScannerPage.canvasElement = document.createElement('canvas');
-        EntryExitScannerPage.canvasCtx = EntryExitScannerPage.canvasElement.getContext('2d', { willReadFrequently: true });
-      }
-
-      if ('BarcodeDetector' in window) {
-        try {
-          EntryExitScannerPage.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        } catch {}
-      }
-
-      EntryExitScannerPage.runScanLoop();
-    } catch (err) {
-      console.warn('Camera start error:', err.message);
-      window.showToast('Camera access denied or unavailable: ' + err.message, 'error');
-    }
-  }
-
-  static runScanLoop() {
-    if (!EntryExitScannerPage.isLoopRunning) return;
-
-    const nowMs = Date.now();
-    if (EntryExitScannerPage._lastDecodeAt && (nowMs - EntryExitScannerPage._lastDecodeAt) < 160) {
-      EntryExitScannerPage.animFrameId = requestAnimationFrame(() => EntryExitScannerPage.runScanLoop());
-      return;
-    }
-
-    const video = document.getElementById('gate-scanner-video');
-    if (!video || video.readyState < 2 || EntryExitScannerPage.isCameraPaused) {
-      EntryExitScannerPage.animFrameId = requestAnimationFrame(() => EntryExitScannerPage.runScanLoop());
-      return;
-    }
-
-    EntryExitScannerPage._lastDecodeAt = nowMs;
-    const canvas = EntryExitScannerPage.canvasElement;
-    const ctx = EntryExitScannerPage.canvasCtx;
-
-    if (canvas && ctx && video.videoWidth > 0 && video.videoHeight > 0) {
-      if (EntryExitScannerPage.barcodeDetector) {
-        EntryExitScannerPage.barcodeDetector.detect(video).then(barcodes => {
-          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-            EntryExitScannerPage.handleScannedCode(barcodes[0].rawValue);
-          }
-        }).catch(() => {});
-      } else if (window.jsQR) {
-        const targetW = Math.min(480, video.videoWidth);
-        const scale = targetW / video.videoWidth;
-        canvas.width = targetW;
-        canvas.height = Math.round(video.videoHeight * scale);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        try {
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
-          if (code && code.data) {
-            EntryExitScannerPage.handleScannedCode(code.data);
-          }
-        } catch {}
-      }
-    }
-
-    EntryExitScannerPage.animFrameId = requestAnimationFrame(() => EntryExitScannerPage.runScanLoop());
+    EntryExitScannerPage.cleanup();
+    EntryExitScannerPage.engine = new window.CampusRideScannerEngine({
+      videoId: 'gate-scanner-video',
+      pausedOverlayId: 'scanner-paused-overlay',
+      pauseBtnId: 'toggle-camera-pause-btn',
+      torchBtnId: 'gate-scanner-torch-btn',
+      zoomBtnId: 'gate-scanner-zoom-btn',
+      statusBadgeId: 'camera-status-indicator',
+      onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload)
+    });
+    await EntryExitScannerPage.engine.start();
   }
 
   static handleScannedCode(payload) {
@@ -434,34 +369,15 @@ class EntryExitScannerPage {
   }
 
   static toggleCameraPause() {
-    EntryExitScannerPage.isCameraPaused = !EntryExitScannerPage.isCameraPaused;
-    const overlay = document.getElementById('scanner-paused-overlay');
-    const pauseBtn = document.getElementById('toggle-camera-pause-btn');
-
-    if (EntryExitScannerPage.isCameraPaused) {
-      if (overlay) overlay.classList.remove('hidden');
-      if (pauseBtn) {
-        pauseBtn.textContent = '▶️ Turn On Camera';
-        pauseBtn.className = 'cr-btn cr-btn-primary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
-      }
-    } else {
-      if (overlay) overlay.classList.add('hidden');
-      if (pauseBtn) {
-        pauseBtn.textContent = '⏹️ Pause Camera';
-        pauseBtn.className = 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
-      }
+    if (EntryExitScannerPage.engine) {
+      EntryExitScannerPage.engine.togglePause();
     }
   }
 
   static cleanup() {
-    EntryExitScannerPage.isLoopRunning = false;
-    if (EntryExitScannerPage.animFrameId) {
-      cancelAnimationFrame(EntryExitScannerPage.animFrameId);
-      EntryExitScannerPage.animFrameId = null;
-    }
-    if (EntryExitScannerPage.mediaStream) {
-      EntryExitScannerPage.mediaStream.getTracks().forEach(t => t.stop());
-      EntryExitScannerPage.mediaStream = null;
+    if (EntryExitScannerPage.engine) {
+      EntryExitScannerPage.engine.cleanup();
+      EntryExitScannerPage.engine = null;
     }
   }
 }

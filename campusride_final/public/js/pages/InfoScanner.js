@@ -1,15 +1,9 @@
 // CampusRide — Driver Info & Campus Arrival Status Scanner (§Info QR)
 // Decodes Driver Info QRs and immediately tells teachers & staff if a child's van has arrived, left, or not yet entered today.
 class InfoScannerPage {
-  static mediaStream = null;
-  static isLoopRunning = false;
-  static isCameraPaused = false;
+  static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
-  static animFrameId = null;
-  static canvasElement = null;
-  static canvasCtx = null;
-  static barcodeDetector = null;
 
   static render() {
     return `
@@ -64,13 +58,18 @@ class InfoScannerPage {
             </div>
           </div>
 
-          <!-- Controls: Pause Camera -->
-          <div class="flex items-center justify-between pt-1">
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 text-left">
-              Camera automatically detects Driver Info QR codes.
-            </p>
+          <!-- Controls: Auto-Zoom, Auto-Flashlight, Pause Camera -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="info-scanner-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Cycle Zoom (Auto / Manual)">
+                🔍 1.0x Auto
+              </button>
+              <button type="button" id="info-scanner-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Auto turns on in dark, tap to override">
+                🔦 Auto
+              </button>
+            </div>
             <button type="button" id="toggle-info-camera-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none">
-              ⏹️ Pause Camera
+              ⏹️ Pause
             </button>
           </div>
 
@@ -104,6 +103,14 @@ class InfoScannerPage {
     if (resumeOverlayBtn) {
       resumeOverlayBtn.onclick = () => InfoScannerPage.toggleCameraPause();
     }
+    const zoomBtn = document.getElementById('info-scanner-zoom-btn');
+    if (zoomBtn) {
+      zoomBtn.onclick = () => { if (InfoScannerPage.engine) InfoScannerPage.engine.cycleZoom(); };
+    }
+    const torchBtn = document.getElementById('info-scanner-torch-btn');
+    if (torchBtn) {
+      torchBtn.onclick = () => { if (InfoScannerPage.engine) InfoScannerPage.engine.toggleTorch(); };
+    }
 
     if (searchForm) {
       searchForm.onsubmit = async (e) => {
@@ -126,87 +133,17 @@ class InfoScannerPage {
   }
 
   static async startContinuousCamera() {
-    const video = document.getElementById('info-scanner-video');
-    if (!video) return;
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      window.showToast('Camera not supported by this browser.', 'error');
-      return;
-    }
-
-    try {
-      if (!InfoScannerPage.mediaStream) {
-        InfoScannerPage.mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 640 } }
-        });
-      }
-      video.srcObject = InfoScannerPage.mediaStream;
-      await video.play();
-
-      InfoScannerPage.isLoopRunning = true;
-      InfoScannerPage.isCameraPaused = false;
-
-      if (!InfoScannerPage.canvasElement) {
-        InfoScannerPage.canvasElement = document.createElement('canvas');
-        InfoScannerPage.canvasCtx = InfoScannerPage.canvasElement.getContext('2d', { willReadFrequently: true });
-      }
-
-      if ('BarcodeDetector' in window) {
-        try {
-          InfoScannerPage.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        } catch {}
-      }
-
-      InfoScannerPage.runScanLoop();
-    } catch (err) {
-      console.warn('Camera start error:', err.message);
-      window.showToast('Camera access denied or unavailable: ' + err.message, 'error');
-    }
-  }
-
-  static runScanLoop() {
-    if (!InfoScannerPage.isLoopRunning) return;
-
-    const nowMs = Date.now();
-    if (InfoScannerPage._lastDecodeAt && (nowMs - InfoScannerPage._lastDecodeAt) < 160) {
-      InfoScannerPage.animFrameId = requestAnimationFrame(() => InfoScannerPage.runScanLoop());
-      return;
-    }
-
-    const video = document.getElementById('info-scanner-video');
-    if (!video || video.readyState < 2 || InfoScannerPage.isCameraPaused) {
-      InfoScannerPage.animFrameId = requestAnimationFrame(() => InfoScannerPage.runScanLoop());
-      return;
-    }
-
-    InfoScannerPage._lastDecodeAt = nowMs;
-    const canvas = InfoScannerPage.canvasElement;
-    const ctx = InfoScannerPage.canvasCtx;
-
-    if (canvas && ctx && video.videoWidth > 0 && video.videoHeight > 0) {
-      if (InfoScannerPage.barcodeDetector) {
-        InfoScannerPage.barcodeDetector.detect(video).then(barcodes => {
-          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-            InfoScannerPage.handleScannedCode(barcodes[0].rawValue);
-          }
-        }).catch(() => {});
-      } else if (window.jsQR) {
-        const targetW = Math.min(480, video.videoWidth);
-        const scale = targetW / video.videoWidth;
-        canvas.width = targetW;
-        canvas.height = Math.round(video.videoHeight * scale);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        try {
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
-          if (code && code.data) {
-            InfoScannerPage.handleScannedCode(code.data);
-          }
-        } catch {}
-      }
-    }
-
-    InfoScannerPage.animFrameId = requestAnimationFrame(() => InfoScannerPage.runScanLoop());
+    InfoScannerPage.cleanup();
+    InfoScannerPage.engine = new window.CampusRideScannerEngine({
+      videoId: 'info-scanner-video',
+      pausedOverlayId: 'info-scanner-paused-overlay',
+      pauseBtnId: 'toggle-info-camera-pause-btn',
+      torchBtnId: 'info-scanner-torch-btn',
+      zoomBtnId: 'info-scanner-zoom-btn',
+      statusBadgeId: 'info-camera-status-indicator',
+      onDecode: (payload) => InfoScannerPage.handleScannedCode(payload)
+    });
+    await InfoScannerPage.engine.start();
   }
 
   static handleScannedCode(payload) {
@@ -390,34 +327,15 @@ class InfoScannerPage {
   }
 
   static toggleCameraPause() {
-    InfoScannerPage.isCameraPaused = !InfoScannerPage.isCameraPaused;
-    const overlay = document.getElementById('info-scanner-paused-overlay');
-    const pauseBtn = document.getElementById('toggle-info-camera-pause-btn');
-
-    if (InfoScannerPage.isCameraPaused) {
-      if (overlay) overlay.classList.remove('hidden');
-      if (pauseBtn) {
-        pauseBtn.textContent = '▶️ Turn On Camera';
-        pauseBtn.className = 'cr-btn cr-btn-primary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
-      }
-    } else {
-      if (overlay) overlay.classList.add('hidden');
-      if (pauseBtn) {
-        pauseBtn.textContent = '⏹️ Pause Camera';
-        pauseBtn.className = 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
-      }
+    if (InfoScannerPage.engine) {
+      InfoScannerPage.engine.togglePause();
     }
   }
 
   static cleanup() {
-    InfoScannerPage.isLoopRunning = false;
-    if (InfoScannerPage.animFrameId) {
-      cancelAnimationFrame(InfoScannerPage.animFrameId);
-      InfoScannerPage.animFrameId = null;
-    }
-    if (InfoScannerPage.mediaStream) {
-      InfoScannerPage.mediaStream.getTracks().forEach(track => track.stop());
-      InfoScannerPage.mediaStream = null;
+    if (InfoScannerPage.engine) {
+      InfoScannerPage.engine.cleanup();
+      InfoScannerPage.engine = null;
     }
   }
 }
