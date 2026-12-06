@@ -68,8 +68,8 @@ class EntryExitScannerPage {
           <!-- Controls: Auto-Zoom, Auto-Flashlight, Pause Camera -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="flex items-center gap-1.5">
-              <button type="button" id="gate-scanner-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Cycle Zoom (Auto / Manual)">
-                🔍 1.0x Auto
+              <button type="button" id="gate-scanner-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Tap to toggle manual zoom (1.0x / 1.8x / 2.4x)">
+                🔍 1.0x
               </button>
               <button type="button" id="gate-scanner-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Auto turns on in dark, tap to override">
                 🔦 Auto

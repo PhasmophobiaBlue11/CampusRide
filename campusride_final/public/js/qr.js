@@ -898,7 +898,7 @@ class CampusRideScannerEngine {
       this.darkStreak = 0;
       this.manualTorchLock = false;
       this.torchOn = false;
-      this.zoomMode = 'auto';
+      this.zoomMode = 'manual';
       await this.setZoom(1, false);
       this.updateControlsUi();
       this.scheduleTick(50);
@@ -940,18 +940,7 @@ class CampusRideScannerEngine {
       }
     }
 
-    // 2. GPay-style smart Auto-Zoom when no QR decoded within 800ms
-    if (this.zoomMode === 'auto' && (now - this.lastMatchAt) >= 850 && (now - this.lastZoomStepAt) >= 850) {
-      this.lastZoomStepAt = now;
-      const maxAuto = this.hwZoomSupported ? Math.min(this.caps.zoom.max || 2.6, 2.6) : 2.0;
-      const nextZoom = this.currentZoom < 1.3 ? Math.min(1.5, maxAuto)
-        : this.currentZoom < 1.9 ? Math.min(2.0, maxAuto)
-        : this.currentZoom < 2.35 && maxAuto > 2.1 ? Math.min(2.5, maxAuto)
-        : 1.0;
-      await this.setZoom(nextZoom, false);
-    }
-
-    // 3. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
+    // 2. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
     if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
       this.detectBusy = true;
       try {
@@ -972,10 +961,6 @@ class CampusRideScannerEngine {
 
         if (decoded) {
           this.lastMatchAt = Date.now();
-          this.lastZoomStepAt = Date.now();
-          if (this.zoomMode === 'auto' && this.currentZoom > 1.05) {
-            this.setZoom(1.0, false);
-          }
           this.onDecode(decoded);
         }
       } finally {
@@ -1058,16 +1043,12 @@ class CampusRideScannerEngine {
   }
 
   async cycleZoom() {
-    if (this.zoomMode === 'auto') {
-      this.zoomMode = 'manual';
+    this.zoomMode = 'manual';
+    if (this.currentZoom < 1.3) {
       await this.setZoom(1.8, true);
     } else if (this.currentZoom < 2.2 && (!this.hwZoomSupported || (this.caps.zoom.max || 1) >= 2.2)) {
       await this.setZoom(2.4, true);
-    } else if (this.currentZoom > 1.2) {
-      await this.setZoom(1.0, true);
     } else {
-      this.zoomMode = 'auto';
-      this.lastMatchAt = Date.now();
       await this.setZoom(1.0, true);
     }
   }
@@ -1128,8 +1109,7 @@ class CampusRideScannerEngine {
       }
     }
     if (zoomBtn) {
-      const lbl = `${this.currentZoom.toFixed(1)}x`;
-      zoomBtn.textContent = this.zoomMode === 'auto' ? `🔍 ${lbl} Auto` : `🔍 ${lbl}`;
+      zoomBtn.textContent = `🔍 ${this.currentZoom.toFixed(1)}x`;
       zoomBtn.className = this.currentZoom > 1.15
         ? 'cr-btn bg-blue-600 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer'
         : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
