@@ -4,6 +4,26 @@ class VanRegisterPage {
   static activeCategory = 'entry_exit'; // 'entry_exit' | 'journey' | 'all'
   static allDrivers = [];
   static currentLogs = [];
+  static loadSeq = 0;
+
+  static renderPersonPickerHtml(entity, compact = false) {
+    const ph = entity === 'driver' ? 'Search driver, van or plate...' : 'Search staff name or pass...';
+    return `
+      <div class="relative w-full" id="filter-person-picker">
+        <input type="hidden" id="filter-person-select" value="" />
+        <div class="relative flex items-center">
+          <span class="absolute left-3 text-slate-400 text-xs pointer-events-none">🔍</span>
+          <input type="text" id="filter-person-search" autocomplete="off"
+            placeholder="${ph}"
+            class="cr-input ${compact ? 'text-xs' : 'py-2 text-xs'} pl-8 pr-8 w-full" />
+          <button type="button" id="filter-person-clear" class="hidden absolute right-2 p-1 text-xs font-bold text-slate-400 hover:text-rose-500 cursor-pointer" title="Clear selection">✕</button>
+        </div>
+        <div id="filter-person-dropdown" class="hidden absolute left-0 right-0 mt-1 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+          <div id="filter-person-list"></div>
+        </div>
+      </div>
+    `;
+  }
 
   static async render(user) {
     let drivers = [];
@@ -55,23 +75,18 @@ class VanRegisterPage {
 
           <!-- Ultra-Compact Filter Strip (4 stat boxes removed on mobile so logs stay at top) -->
           <div class="cr-card p-3 bg-white dark:bg-slate-900 space-y-2">
-            <div class="grid grid-cols-2 gap-2">
-              <select id="filter-person-select" class="cr-input w-full text-xs">
-                <option value="">All ${entity === 'driver' ? 'Drivers & Vans' : 'Staff'}</option>
-                ${(entity === 'driver' ? driverList : staffList).map(d => `
-                  <option value="${d.id}">${d.label} — ${d.driver_name} ${d.van_no ? `(${d.van_no})` : ''}</option>
-                `).join('')}
-              </select>
-              <div class="flex items-center gap-1">
-                <input type="date" id="filter-date-input" value="${today}" class="cr-input flex-1 min-w-0 text-xs" />
-                <button type="button" id="set-today-btn" class="px-2.5 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">Today</button>
-              </div>
+            <div class="grid grid-cols-1 gap-2">
+              ${VanRegisterPage.renderPersonPickerHtml(entity, true)}
             </div>
             <div class="flex items-center gap-1.5">
-              <input type="text" id="filter-search-input" placeholder="🔍 Search name or plate..." class="cr-input flex-1 min-w-0 text-xs" />
+              <input type="date" id="filter-date-input" value="${today}" class="cr-input flex-1 min-w-0 text-xs" />
+              <button type="button" id="set-today-btn" class="px-2.5 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">Today</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="filter-search-input" placeholder="Filter table results..." class="cr-input flex-1 min-w-0 text-xs" />
               <span class="text-[11px] text-slate-500 font-bold shrink-0 px-1"><span id="filtered-records-count" class="text-slate-900 dark:text-white font-mono">0</span></span>
               <button id="print-register-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0 flex items-center justify-center" title="Print">🖨️</button>
-              <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear">🗑️</button>
+              <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear">🗑️ </button>
             </div>
           </div>
 
@@ -230,17 +245,12 @@ class VanRegisterPage {
         <!-- SEARCH & FILTER CONTROLS BAR -->
         <div class="cr-card p-4 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
           <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto flex-1">
-            <!-- Individual Driver/Staff Dropdown -->
-            <div class="w-full sm:w-64">
+            <!-- Individual Searchable Driver/Staff Filter -->
+            <div class="w-full sm:w-72">
               <label id="dropdown-filter-label" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Filter ${entity === 'driver' ? 'Driver / Van' : 'Staff Member'}
               </label>
-              <select id="filter-person-select" class="cr-input py-2 px-3 text-xs w-full">
-                <option value="">All ${entity === 'driver' ? 'Drivers & Vans' : 'Staff Members'}</option>
-                ${(entity === 'driver' ? driverList : staffList).map(d => `
-                  <option value="${d.id}">${d.label} — ${d.driver_name} ${d.van_no ? `(${d.van_no})` : ''}</option>
-                `).join('')}
-              </select>
+              ${VanRegisterPage.renderPersonPickerHtml(entity, false)}
             </div>
 
             <!-- Date Selector -->
@@ -353,7 +363,8 @@ class VanRegisterPage {
       };
     }
 
-    // Person & Date filters
+    // Searchable Person Picker & Date filters
+    VanRegisterPage.bindPersonPicker();
     if (personSelect) personSelect.onchange = () => VanRegisterPage.loadLogs();
     if (dateInput) dateInput.onchange = () => VanRegisterPage.loadLogs();
 
@@ -440,14 +451,16 @@ class VanRegisterPage {
       filterLabel.textContent = `Filter ${entity === 'driver' ? 'Driver / Van' : 'Staff Member'}`;
     }
 
-    // Re-populate person dropdown based on active entity
-    if (personSelect) {
-      const list = (VanRegisterPage.allDrivers || []).filter(d => entity === 'driver' ? d.type === 'van' : d.type === 'staff');
-      personSelect.innerHTML = `
-        <option value="">All ${entity === 'driver' ? 'Drivers & Vans' : 'Staff Members'}</option>
-        ${list.map(d => `<option value="${d.id}">${d.label} — ${d.driver_name} ${d.van_no ? `(${d.van_no})` : ''}</option>`).join('')}
-      `;
+    // Reset searchable person picker for newly selected entity
+    if (personSelect) personSelect.value = '';
+    const pSearch = document.getElementById('filter-person-search');
+    const pClear = document.getElementById('filter-person-clear');
+    if (pSearch) {
+      pSearch.value = '';
+      pSearch.placeholder = entity === 'driver' ? 'Search driver, van or plate...' : 'Search staff name or pass...';
     }
+    if (pClear) pClear.classList.add('hidden');
+    VanRegisterPage.renderPersonPickerList('');
 
     if (modeText) {
       const cat = VanRegisterPage.activeCategory;
@@ -481,18 +494,149 @@ class VanRegisterPage {
     }
   }
 
+  static renderPersonPickerList(query = '') {
+    const listEl = document.getElementById('filter-person-list');
+    if (!listEl) return;
+    const entity = VanRegisterPage.activeEntity;
+    const allForEntity = (VanRegisterPage.allDrivers || []).filter(d => entity === 'driver' ? d.type === 'van' : d.type === 'staff');
+    const q = (query || '').trim().toLowerCase();
+    const matches = q
+      ? allForEntity.filter(d =>
+          (d.driver_name || '').toLowerCase().includes(q) ||
+          (d.label || '').toLowerCase().includes(q) ||
+          (d.van_no || '').toLowerCase().includes(q) ||
+          (d.phone || '').toLowerCase().includes(q)
+        )
+      : allForEntity;
+
+    const allLabel = entity === 'driver' ? 'All Drivers & Vans' : 'All Staff Members';
+    const selectedId = document.getElementById('filter-person-select')?.value || '';
+
+    let html = `
+      <button type="button" class="filter-person-opt w-full text-left px-3 py-2 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between ${!selectedId ? 'text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/30' : 'text-slate-700 dark:text-slate-200'}" data-id="" data-label="">
+        <span>👥 ${allLabel}</span>
+        <span class="text-[10px] text-slate-400 font-mono">${allForEntity.length}</span>
+      </button>
+    `;
+
+    if (matches.length === 0) {
+      html += `<div class="px-3 py-4 text-center text-xs text-slate-400">No matching ${entity === 'driver' ? 'drivers' : 'staff'} found</div>`;
+    } else {
+      html += matches.map(d => {
+        const isSel = selectedId === d.id;
+        return `
+          <button type="button" class="filter-person-opt w-full text-left px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 ${isSel ? 'bg-blue-50 dark:bg-blue-950/40 font-bold text-blue-700 dark:text-blue-300' : 'text-slate-800 dark:text-slate-200'}" data-id="${d.id}" data-label="${d.label} — ${d.driver_name}">
+            <div class="min-w-0">
+              <div class="font-bold truncate">${d.driver_name || d.label}</div>
+              <div class="text-[10px] text-slate-500 font-mono truncate">${d.label}${d.van_no && d.van_no !== 'STAFF PASS' && d.van_no !== 'Staff Pass' ? ` • ${d.van_no}` : ''}</div>
+            </div>
+            ${isSel ? '<span class="text-xs font-black text-blue-600">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    listEl.innerHTML = html;
+    listEl.querySelectorAll('.filter-person-opt').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-id') || '';
+        const lbl = btn.getAttribute('data-label') || '';
+        const hiddenEl = document.getElementById('filter-person-select');
+        const searchEl = document.getElementById('filter-person-search');
+        const clearEl = document.getElementById('filter-person-clear');
+        const dropEl = document.getElementById('filter-person-dropdown');
+        if (hiddenEl) hiddenEl.value = id;
+        if (searchEl) searchEl.value = lbl;
+        if (clearEl) clearEl.classList.toggle('hidden', !id);
+        if (dropEl) dropEl.classList.add('hidden');
+        VanRegisterPage.loadLogs();
+      };
+    });
+  }
+
+  static bindPersonPicker() {
+    const picker = document.getElementById('filter-person-picker');
+    const searchEl = document.getElementById('filter-person-search');
+    const clearEl = document.getElementById('filter-person-clear');
+    const dropEl = document.getElementById('filter-person-dropdown');
+    const hiddenEl = document.getElementById('filter-person-select');
+    if (!picker || !searchEl || !dropEl) return;
+
+    VanRegisterPage.renderPersonPickerList('');
+
+    searchEl.onfocus = () => {
+      VanRegisterPage.renderPersonPickerList(hiddenEl && hiddenEl.value ? '' : searchEl.value);
+      dropEl.classList.remove('hidden');
+    };
+
+    searchEl.oninput = () => {
+      if (hiddenEl && hiddenEl.value) {
+        hiddenEl.value = '';
+      }
+      if (clearEl) clearEl.classList.toggle('hidden', !searchEl.value.trim());
+      VanRegisterPage.renderPersonPickerList(searchEl.value);
+      dropEl.classList.remove('hidden');
+    };
+
+    if (clearEl) {
+      clearEl.onclick = () => {
+        if (hiddenEl) hiddenEl.value = '';
+        searchEl.value = '';
+        clearEl.classList.add('hidden');
+        dropEl.classList.add('hidden');
+        VanRegisterPage.renderPersonPickerList('');
+        VanRegisterPage.loadLogs();
+      };
+    }
+
+    if (!VanRegisterPage._outsidePickerBound) {
+      VanRegisterPage._outsidePickerBound = true;
+      document.addEventListener('click', (e) => {
+        const p = document.getElementById('filter-person-picker');
+        const d = document.getElementById('filter-person-dropdown');
+        if (p && d && !p.contains(e.target)) {
+          d.classList.add('hidden');
+        }
+      });
+    }
+  }
+
   static async loadLogs() {
+    const seq = ++VanRegisterPage.loadSeq;
     const entity = VanRegisterPage.activeEntity;
     const category = VanRegisterPage.activeCategory;
     const personId = document.getElementById('filter-person-select')?.value;
     const date = document.getElementById('filter-date-input')?.value || new Date().toISOString().slice(0, 10);
     const tbody = document.getElementById('logs-table-body');
+    const countBadge = document.getElementById('filtered-records-count');
+
+    if (countBadge) countBadge.textContent = '...';
+    if (tbody) {
+      if (window.CAMPUSRIDE_MOBILE_MODE) {
+        tbody.innerHTML = `
+          <div class="cr-card p-8 text-center text-slate-500 text-xs font-semibold flex flex-col items-center justify-center gap-2.5">
+            <span class="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></span>
+            <span>Loading logs...</span>
+          </div>
+        `;
+      } else {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-12 text-center text-slate-500 text-xs font-semibold">
+              <span class="inline-block w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
+              <span>Loading logs...</span>
+            </td>
+          </tr>
+        `;
+      }
+    }
 
     try {
       let url = `/api/logs?entityType=${entity}&category=${category}&date=${date}&limit=2500`;
       if (personId) url += `&driverId=${personId}`;
 
       const res = await window.api.request(url);
+      if (seq !== VanRegisterPage.loadSeq) return;
       const logs = res.logs || [];
       const stats = res.stats || {};
       VanRegisterPage.currentLogs = logs;
@@ -517,8 +661,14 @@ class VanRegisterPage {
       // Render Table Rows
       VanRegisterPage.renderTableRows(logs);
     } catch (err) {
+      if (seq !== VanRegisterPage.loadSeq) return;
+      if (countBadge) countBadge.textContent = '0';
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
+        if (window.CAMPUSRIDE_MOBILE_MODE) {
+          tbody.innerHTML = `<div class="cr-card p-8 text-center text-rose-500 text-xs font-semibold">Failed to load logs: ${err.message || 'Network error'}</div>`;
+        } else {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
+        }
       }
     }
   }

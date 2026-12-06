@@ -8,6 +8,8 @@ class AdminDashboardPage {
   static activeFilter = 'all'; // 'all' | 'driver' | 'staff'
   static activeCategory = 'all'; // 'all' | 'entry_exit' | 'journey'
   static selectedDate = new Date().toISOString().slice(0, 10);
+  static searchQuery = '';
+  static loadSeq = 0;
   static mobileTab = 'access'; // 'access' | 'logs'
 
   static async render(user) {
@@ -169,11 +171,16 @@ class AdminDashboardPage {
 
           <!-- MOBILE PANE 2: DAILY LOG FEED (COMPACT FILTER AT TOP + ZERO SCROLL BLOCKERS) -->
           <div id="admin-mobile-pane-logs" class="${mTab === 'logs' ? '' : 'hidden '}space-y-2.5">
-            <!-- Date & Filter Card Right at Top -->
+            <!-- Date, Search & Filter Card Right at Top -->
             <div class="cr-card p-3 space-y-2 bg-white dark:bg-slate-900">
               <div class="flex items-center gap-2">
                 <input type="date" id="admin-log-date-picker" class="cr-input flex-1 font-bold text-xs" value="${AdminDashboardPage.selectedDate}" />
                 <button type="button" id="admin-refresh-all-btn" class="cr-btn cr-btn-secondary px-3 shrink-0" title="Refresh">🔄</button>
+              </div>
+              <div class="relative flex items-center">
+                <span class="absolute left-3 text-slate-400 text-xs pointer-events-none">🔍</span>
+                <input type="text" id="admin-log-search-input" class="cr-input pl-8 pr-8 w-full text-xs" placeholder="Search driver, staff name, or plate..." value="${AdminDashboardPage.searchQuery || ''}" autocomplete="off" />
+                <button type="button" id="admin-log-search-clear" class="${AdminDashboardPage.searchQuery ? '' : 'hidden '}absolute right-2 p-1 text-xs font-bold text-slate-400 hover:text-rose-500">✕</button>
               </div>
               <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
                 <button type="button" id="admin-log-filter-all" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
@@ -410,8 +417,13 @@ class AdminDashboardPage {
               </div>
             </div>
 
-            <!-- Date Picker & Filter Controls -->
+            <!-- Date Picker, Search & Filter Controls -->
             <div class="flex flex-wrap items-center gap-2">
+              <div class="relative flex items-center min-w-[210px]">
+                <span class="absolute left-3 text-slate-400 text-xs pointer-events-none">🔍</span>
+                <input type="text" id="admin-log-search-input" class="cr-input text-xs py-1.5 pl-8 pr-7 w-full" placeholder="Search driver, staff, plate..." value="${AdminDashboardPage.searchQuery || ''}" autocomplete="off" />
+                <button type="button" id="admin-log-search-clear" class="${AdminDashboardPage.searchQuery ? '' : 'hidden '}absolute right-2 p-1 text-xs font-bold text-slate-400 hover:text-rose-500 cursor-pointer">✕</button>
+              </div>
               <input type="date" id="admin-log-date-picker" class="cr-input text-xs py-1.5 px-3 max-w-[150px] font-bold" value="${AdminDashboardPage.selectedDate}" />
               
               <!-- Entity Filter Tabs -->
@@ -470,12 +482,23 @@ class AdminDashboardPage {
     `;
   }
 
-  static renderLogRows(logs, filter) {
-    let filtered = logs;
+  static renderLogRows(logs, filter, searchQuery = AdminDashboardPage.searchQuery || '') {
+    let filtered = logs || [];
     if (filter === 'driver') {
-      filtered = logs.filter(l => l.entity_type === 'van' || (l.driver_label && !l.driver_label.startsWith('Staff')));
+      filtered = filtered.filter(l => l.entity_type === 'van' || (l.driver_label && !l.driver_label.startsWith('Staff')));
     } else if (filter === 'staff') {
-      filtered = logs.filter(l => l.entity_type === 'staff' || (l.driver_label && l.driver_label.startsWith('Staff')));
+      filtered = filtered.filter(l => l.entity_type === 'staff' || (l.driver_label && l.driver_label.startsWith('Staff')));
+    }
+
+    const q = (searchQuery || '').trim().toLowerCase();
+    if (q) {
+      filtered = filtered.filter(l =>
+        (l.driver_name && l.driver_name.toLowerCase().includes(q)) ||
+        (l.driver_label && l.driver_label.toLowerCase().includes(q)) ||
+        (l.van_no && l.van_no.toLowerCase().includes(q)) ||
+        (l.scanned_by && l.scanned_by.toLowerCase().includes(q)) ||
+        (l.event_type && l.event_type.toLowerCase().includes(q))
+      );
     }
 
     if (!filtered || filtered.length === 0) {
@@ -687,19 +710,71 @@ class AdminDashboardPage {
       refreshAllBtn.onclick = () => window.location.reload();
     }
 
-    // 7. Date picker for logs
+    // 7. Date picker & live search for logs
     const datePicker = document.getElementById('admin-log-date-picker');
+    const searchInput = document.getElementById('admin-log-search-input');
+    const searchClearBtn = document.getElementById('admin-log-search-clear');
+
+    if (searchInput) {
+      searchInput.oninput = () => {
+        AdminDashboardPage.searchQuery = searchInput.value;
+        if (searchClearBtn) searchClearBtn.classList.toggle('hidden', !searchInput.value.trim());
+        const tb = document.getElementById('admin-logs-tbody');
+        if (tb) tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+      };
+    }
+    if (searchClearBtn && searchInput) {
+      searchClearBtn.onclick = () => {
+        searchInput.value = '';
+        AdminDashboardPage.searchQuery = '';
+        searchClearBtn.classList.add('hidden');
+        const tb = document.getElementById('admin-logs-tbody');
+        if (tb) tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, '');
+      };
+    }
+
     if (datePicker) {
       datePicker.onchange = async () => {
+        const seq = ++AdminDashboardPage.loadSeq;
         AdminDashboardPage.selectedDate = datePicker.value;
+        const tb = document.getElementById('admin-logs-tbody');
+        const filterAllEl = document.getElementById('admin-log-filter-all');
+        if (tb) {
+          if (window.CAMPUSRIDE_MOBILE_MODE) {
+            tb.innerHTML = `
+              <div class="cr-card p-8 text-center text-slate-500 text-xs font-semibold flex flex-col items-center justify-center gap-2.5">
+                <span class="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin"></span>
+                <span>Loading logs...</span>
+              </div>
+            `;
+          } else {
+            tb.innerHTML = `
+              <tr>
+                <td colspan="6" class="py-10 text-center text-slate-500 text-xs font-semibold">
+                  <span class="inline-block w-4 h-4 border-2 border-purple-600 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
+                  <span>Loading logs...</span>
+                </td>
+              </tr>
+            `;
+          }
+        }
         try {
           const logsRes = await window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`);
+          if (seq !== AdminDashboardPage.loadSeq) return;
           AdminDashboardPage.currentLogs = logsRes.logs || [];
-          const tbody = document.getElementById('admin-logs-tbody');
-          if (tbody) {
-            tbody.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter);
+          if (filterAllEl) filterAllEl.textContent = `All (${AdminDashboardPage.currentLogs.length})`;
+          if (tb) {
+            tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
           }
         } catch (err) {
+          if (seq !== AdminDashboardPage.loadSeq) return;
+          if (tb) {
+            if (window.CAMPUSRIDE_MOBILE_MODE) {
+              tb.innerHTML = `<div class="cr-card p-8 text-center text-rose-500 text-xs font-semibold">Failed to load logs: ${err.message || 'Network error'}</div>`;
+            } else {
+              tb.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
+            }
+          }
           window.showToast(err.message, 'error');
         }
       };
@@ -720,7 +795,7 @@ class AdminDashboardPage {
       ];
       buttons.forEach(b => {
         if (!b.el) return;
-        const basePad = window.CAMPUSRIDE_MOBILE_MODE ? 'py-2 rounded-lg' : 'px-2.5 py-1 rounded-lg';
+        const basePad = window.CAMPUSRIDE_MOBILE_MODE ? 'py-1.5 rounded-lg' : 'px-2.5 py-1 rounded-lg';
         if (b.key === active) {
           b.el.className = `${basePad} bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm`;
         } else {

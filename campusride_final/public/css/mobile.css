@@ -260,10 +260,13 @@ html.cr-mobile-mode .upi-key-btn {
 }
 
 html.cr-mobile-mode #app > .min-h-screen {
-  align-items: flex-start !important;
   padding: 0.75rem !important;
   padding-top: max(1rem, env(safe-area-inset-top)) !important;
   padding-bottom: max(2rem, env(safe-area-inset-bottom)) !important;
+}
+
+html.cr-mobile-mode #app > .min-h-screen:not(.flex-col) {
+  align-items: flex-start !important;
 }
 
 html.cr-mobile-mode #app > .min-h-screen > .cr-card {
