@@ -2,6 +2,7 @@
 // Always-on embedded camera with continuous scanning and zero-glitch mode toggling
 class EntryExitScannerPage {
   static currentMode = 'entry'; // 'entry' | 'exit'
+  static allPasses = [];
   static mediaStream = null;
   static isLoopRunning = false;
   static isCameraPaused = false;
@@ -85,6 +86,21 @@ class EntryExitScannerPage {
 
         </div>
 
+        <!-- Manual Entry / Exit Fallback Option -->
+        <div class="cr-card p-4 space-y-2.5 text-left">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-700 dark:text-slate-300">⌨️ Manual Entry / Exit (No Camera Needed)</div>
+            <span class="text-[10px] font-semibold text-slate-400">Van 1, Staff 2, Name, Plate</span>
+          </div>
+          <form id="scanner-manual-form" class="flex flex-col sm:flex-row gap-2" autocomplete="off">
+            <input type="text" id="scanner-manual-input" required class="cr-input flex-1 text-xs" placeholder="Enter Van 1, Staff 2, vehicle plate, or name..." />
+            <button type="submit" id="scanner-manual-submit-btn" class="cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}">
+              ${isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit'}
+            </button>
+          </form>
+          <div id="scanner-manual-suggestions" class="hidden max-h-48 overflow-y-auto space-y-1.5 pt-1"></div>
+        </div>
+
       </div>
     `;
   }
@@ -108,6 +124,9 @@ class EntryExitScannerPage {
     if (resumeOverlayBtn) {
       resumeOverlayBtn.onclick = () => EntryExitScannerPage.toggleCameraPause();
     }
+
+    // Bind Manual Entry/Exit Form & Live Suggestions
+    EntryExitScannerPage.bindManualControls();
 
     // Auto-start camera immediately when page opens
     await EntryExitScannerPage.startContinuousCamera();
@@ -139,7 +158,126 @@ class EntryExitScannerPage {
       currentBadge.innerHTML = `<span>${isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>`;
     }
 
+    const manualBtn = document.getElementById('scanner-manual-submit-btn');
+    if (manualBtn) {
+      manualBtn.className = `cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`;
+      manualBtn.textContent = isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit';
+    }
+    const mInput = document.getElementById('scanner-manual-input');
+    const mSug = document.getElementById('scanner-manual-suggestions');
+    if (mSug && !mSug.classList.contains('hidden') && mInput && mInput.value.trim() && typeof mInput.oninput === 'function') {
+      mInput.oninput();
+    }
+
     window.showToast(`Switched to ${isEntry ? 'Campus Entry' : 'Campus Exit'} mode. Camera active.`, 'info');
+  }
+
+  static async bindManualControls() {
+    const form = document.getElementById('scanner-manual-form');
+    const input = document.getElementById('scanner-manual-input');
+    const sugBox = document.getElementById('scanner-manual-suggestions');
+
+    try {
+      const res = await window.api.request('/api/drivers');
+      EntryExitScannerPage.allPasses = res.drivers || [];
+    } catch {}
+
+    const findMatches = (rawQuery) => {
+      const q = (rawQuery || '').trim().toLowerCase();
+      if (!q) return [];
+      const qCompact = q.replace(/\s+/g, '');
+      const list = EntryExitScannerPage.allPasses || [];
+
+      const exact = list.filter(d => {
+        const lbl = (d.label || '').toLowerCase();
+        const plate = (d.van_no || '').toLowerCase();
+        return lbl === q || lbl.replace(/\s+/g, '') === qCompact || (plate && (plate === q || plate.replace(/\s+/g, '') === qCompact));
+      });
+      if (exact.length === 1) return exact;
+
+      return list.filter(d =>
+        (d.label || '').toLowerCase().includes(q) ||
+        (d.label || '').toLowerCase().replace(/\s+/g, '').includes(qCompact) ||
+        (d.driver_name || '').toLowerCase().includes(q) ||
+        (d.van_no || '').toLowerCase().includes(q) ||
+        (d.van_no || '').toLowerCase().replace(/\s+/g, '').includes(qCompact)
+      );
+    };
+
+    const renderSuggestions = (matches) => {
+      if (!sugBox) return;
+      if (!matches || matches.length === 0) {
+        sugBox.classList.add('hidden');
+        sugBox.innerHTML = '';
+        return;
+      }
+      sugBox.classList.remove('hidden');
+      sugBox.innerHTML = matches.slice(0, 12).map(d => {
+        const isStaff = d.type === 'staff';
+        return `
+          <button type="button" class="scanner-manual-pick-btn w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 hover:border-blue-500 text-left flex items-center justify-between gap-2 transition cursor-pointer" data-id="${d.id}" data-label="${d.label}">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${d.label} — ${d.driver_name || ''}</div>
+              <div class="text-[10px] font-mono text-slate-500 truncate">${isStaff ? 'Staff Pass' : 'Van'}${d.van_no && d.van_no !== 'STAFF PASS' && d.van_no !== 'Staff Pass' ? ` • ${d.van_no}` : ''}</div>
+            </div>
+            <span class="px-2 py-1 rounded-lg text-[10px] font-black shrink-0 ${EntryExitScannerPage.currentMode === 'entry' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'}">
+              ${EntryExitScannerPage.currentMode === 'entry' ? 'Mark Entry' : 'Mark Exit'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      sugBox.querySelectorAll('.scanner-manual-pick-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-id');
+          if (!id) return;
+          sugBox.classList.add('hidden');
+          if (input) input.value = btn.getAttribute('data-label') || '';
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`);
+        };
+      });
+    };
+
+    if (input) {
+      input.oninput = () => {
+        const q = input.value.trim();
+        if (!q) {
+          if (sugBox) { sugBox.classList.add('hidden'); sugBox.innerHTML = ''; }
+          return;
+        }
+        renderSuggestions(findMatches(q));
+      };
+    }
+
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const q = (input?.value || '').trim();
+        if (!q) return;
+
+        if (!EntryExitScannerPage.allPasses || EntryExitScannerPage.allPasses.length === 0) {
+          try {
+            const res = await window.api.request('/api/drivers');
+            EntryExitScannerPage.allPasses = res.drivers || [];
+          } catch {}
+        }
+
+        const matches = findMatches(q);
+        if (matches.length === 1) {
+          if (sugBox) sugBox.classList.add('hidden');
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`);
+          return;
+        }
+        if (matches.length > 1) {
+          renderSuggestions(matches);
+          window.showToast('Multiple matches found — tap the exact Van or Staff below.', 'info');
+          return;
+        }
+
+        // Direct fallback to backend lookup (e.g., if list wasn't loaded)
+        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`);
+      };
+    }
   }
 
   static async startContinuousCamera() {
@@ -270,6 +408,7 @@ class EntryExitScannerPage {
             ${mode === 'entry' ? 'Van marked inside campus. Parents notified.' : 'Van marked outside campus. Alternation rule enforced.'}
           </div>
         `;
+        try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
     } catch (err) {
       window.showToast(err.message, 'error');
@@ -281,6 +420,7 @@ class EntryExitScannerPage {
           </div>
           <div>${err.message}</div>
         `;
+        try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
     }
   }

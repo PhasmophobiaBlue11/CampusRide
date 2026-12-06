@@ -2270,7 +2270,10 @@ const server = http.createServer(async (req, res) => {
         }
 
         const driverId = qrPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
-        const driver = db.prepare('SELECT * FROM drivers WHERE id = ? OR label = ?').get(driverId, driverId);
+        const driver = db.prepare(`
+          SELECT * FROM drivers
+          WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
+        `).get(driverId, driverId, driverId);
         if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
 
         // Alternation enforcement:
