@@ -19543,5 +19543,16 @@
     }
   ],
   "student_logs": [],
-  "push_subscriptions": []
+  "push_subscriptions": [
+    {
+      "auth": "android-fcm",
+      "created_at": "2026-12-07T17:05:31.484Z",
+      "endpoint": "fcm://db0ta0xDQ6y3LQTPZzjC4c:APA91bGhGXYfu93lApAqxH5pThQBhc74rcI5YX55tLUPmlPCsd1F6XNvbNo0xV6hqtKfTcvdX0USz8IvfVBOiB5qs9J11UuOEvcBj9lqaWpXOP_KB1gBqLM",
+      "id": "fcm_56b8b984eeb4d83b",
+      "p256dh": "fcm",
+      "role": "user",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; SM-M305F Build/QP1A.190711.020) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.92 Mobile Safari/537.36",
+      "user_id": "usr_par_ac686ce3be8215ce"
+    }
+  ]
 }

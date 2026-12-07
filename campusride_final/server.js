@@ -324,15 +324,27 @@ function dispatchWebPushToUsers(userIds, payloadObj) {
     const subs = db.prepare(`SELECT * FROM push_subscriptions WHERE user_id IN (${placeholders})`).all(...uniqueUsers);
     if (!subs || subs.length === 0) return;
 
+    // Group by user: if user has native APK FCM token(s), send ONLY to APK and skip Chrome web-push
+    const subsByUser = new Map();
+    for (const s of subs) {
+      if (!s || !s.endpoint) continue;
+      if (!subsByUser.has(s.user_id)) subsByUser.set(s.user_id, []);
+      subsByUser.get(s.user_id).push(s);
+    }
+
     const seenEndpoints = new Set();
     const tasks = [];
-    for (const s of subs) {
-      if (s && s.endpoint && !seenEndpoints.has(s.endpoint)) {
-        seenEndpoints.add(s.endpoint);
-        if (s.endpoint.startsWith('fcm://')) {
-          tasks.push(sendSingleFcmPush(s, payloadObj));
-        } else {
-          tasks.push(sendSingleWebPush(s, payloadObj));
+    for (const userSubs of subsByUser.values()) {
+      const fcmSubs = userSubs.filter(s => s.endpoint.startsWith('fcm://'));
+      const targets = fcmSubs.length > 0 ? fcmSubs : userSubs;
+      for (const s of targets) {
+        if (!seenEndpoints.has(s.endpoint)) {
+          seenEndpoints.add(s.endpoint);
+          if (s.endpoint.startsWith('fcm://')) {
+            tasks.push(sendSingleFcmPush(s, payloadObj));
+          } else {
+            tasks.push(sendSingleWebPush(s, payloadObj));
+          }
         }
       }
     }
@@ -3213,6 +3225,16 @@ const server = http.createServer(async (req, res) => {
           created_at: now
         };
         pushToFirebase(`push_subscriptions/${subId}`, pushRecord);
+
+        // Remove older browser Web Push subscriptions for this user so Chrome doesn't send duplicate alerts
+        const oldWebSubs = db.prepare("SELECT id FROM push_subscriptions WHERE user_id = ? AND endpoint NOT LIKE 'fcm://%'").all(user.id);
+        if (oldWebSubs && oldWebSubs.length > 0) {
+          db.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint NOT LIKE 'fcm://%'").run(user.id);
+          for (const ws of oldWebSubs) {
+            if (ws && ws.id) deleteFromFirebase(`push_subscriptions/${ws.id}`);
+          }
+        }
+
         firebaseHydrated = true;
         saveBackupJson();
 
@@ -3238,10 +3260,12 @@ const server = http.createServer(async (req, res) => {
       // WEB PUSH: Send Test Notification to current user's subscribed devices
       if (pathname === '/api/push/test' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        const subs = db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(user.id);
-        if (!subs || subs.length === 0) {
+        const allSubs = db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(user.id);
+        if (!allSubs || allSubs.length === 0) {
           return sendError(res, 400, 'No active push subscription or FCM token found for this device yet.');
         }
+        const fcmSubs = allSubs.filter(s => s.endpoint && s.endpoint.startsWith('fcm://'));
+        const subs = fcmSubs.length > 0 ? fcmSubs : allSubs;
         const testPayload = {
           title: '🔔 CampusRide Alerts Active',
           body: 'You will now receive instant pickup, drop-off & campus gate notifications even when the app is closed.',
