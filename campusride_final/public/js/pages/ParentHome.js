@@ -572,43 +572,12 @@ class ParentHomePage {
     if (!container) return;
 
     const ua = navigator.userAgent || '';
-    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const isAndroid = /Android/i.test(ua);
     const isWebView = isAndroid && /\bwv\b/i.test(ua);
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     const supportsPush = !isWebView && ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
 
     if (!supportsPush) {
-      if (isIOS && !isStandalone) {
-        container.innerHTML = `
-          <div class="p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 flex items-center gap-2.5 text-xs">
-            <span class="text-lg shrink-0">📱</span>
-            <div>
-              <b>Enable iPhone Notifications:</b> Tap <b>Share</b> → <b>Add to Home Screen</b>, then open CampusRide from your Home Screen icon.
-            </div>
-          </div>
-        `;
-      } else {
-        const chromeIntentUrl = `intent://campusride-1-nt84.onrender.com${window.CAMPUSRIDE_MOBILE_MODE ? '/parent/mobile' : '/parent'}#Intent;scheme=https;package=com.android.chrome;end`;
-        container.innerHTML = `
-          <div class="p-3.5 rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200 space-y-2.5">
-            <div class="flex items-start gap-2.5 text-xs">
-              <span class="text-lg shrink-0">⚠️</span>
-              <div>
-                <div class="font-black">App-Closed Notifications Need Chrome / PWA Install</div>
-                <p class="text-[11px] opacity-90 mt-0.5 leading-snug">
-                  Android WebView apps allow OS notification toggles in Settings, but cannot wake up when closed for browser push. Open in <b>Chrome</b> and tap <b>Install App / Add to Home Screen</b> for full lock-screen alerts.
-                </p>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <a href="${chromeIntentUrl}" id="open-chrome-push-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs no-underline shadow-sm">
-                <span>🌐</span><span>Open in Chrome to Enable Alerts</span>
-              </a>
-            </div>
-          </div>
-        `;
-      }
+      container.innerHTML = '';
       return;
     }
 
