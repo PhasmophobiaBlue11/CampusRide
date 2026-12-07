@@ -170,13 +170,40 @@ let cachedFcmToken = { token: null, expiresAt: 0 };
 
 function normalizePemPrivateKey(rawKey) {
   let k = String(rawKey || '').trim().replace(/\\\\n/g, '\n').replace(/\\n/g, '\n');
-  const b64 = k
+  let b64 = k
     .replace(/-----BEGIN [A-Z ]+-----/g, '')
     .replace(/-----END [A-Z ]+-----/g, '')
     .replace(/[^A-Za-z0-9+/=]/g, '');
-  if (!b64) return k;
+  if (!b64) return { pem: k, b64Len: 0, keyHead: '' };
+  // Repair accidental '\n' -> 'n' paste corruption where 'n' precedes 64-char base64 lines (e.g. 'nMIIEvw...')
+  if (b64.startsWith('nMIIE') && b64.length > 1630) {
+    const parts = [];
+    let pos = 0;
+    while (pos < b64.length) {
+      if (b64[pos] === 'n') pos += 1;
+      const eqIdx = b64.indexOf('=', pos);
+      if (eqIdx !== -1 && eqIdx - pos < 64) {
+        let endEq = eqIdx + 1;
+        while (endEq < b64.length && b64[endEq] === '=') endEq += 1;
+        parts.push(b64.slice(pos, endEq));
+        break;
+      }
+      const chunk = b64.slice(pos, pos + 64);
+      if (!chunk) break;
+      parts.push(chunk);
+      pos += chunk.length;
+    }
+    const candidate = parts.join('');
+    if (candidate.startsWith('MIIE') && candidate.length % 4 === 0) {
+      b64 = candidate;
+    }
+  }
   const wrapped = b64.match(/.{1,64}/g).join('\n');
-  return `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----\n`;
+  return {
+    pem: `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----\n`,
+    b64Len: b64.length,
+    keyHead: b64.slice(0, 6)
+  };
 }
 
 function getFcmCredentials() {
@@ -191,8 +218,10 @@ function getFcmCredentials() {
         } catch {}
       }
       let parsed = null;
+      let jsonParseOk = false;
       try {
         parsed = JSON.parse(s);
+        jsonParseOk = true;
       } catch {
         const emailMatch = s.match(/"client_email"\s*:\s*"([^"]+)"/);
         const projMatch = s.match(/"project_id"\s*:\s*"([^"]+)"/);
@@ -206,18 +235,28 @@ function getFcmCredentials() {
         }
       }
       if (parsed && parsed.client_email && parsed.private_key) {
+        const norm = normalizePemPrivateKey(parsed.private_key);
         return {
           projectId: String(parsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc').trim(),
           clientEmail: String(parsed.client_email).trim(),
-          privateKey: normalizePemPrivateKey(parsed.private_key)
+          privateKey: norm.pem,
+          credSource: 'FIREBASE_SERVICE_ACCOUNT_JSON',
+          jsonParseOk,
+          b64Len: norm.b64Len,
+          keyHead: norm.keyHead
         };
       }
     }
     if (process.env.FCM_CLIENT_EMAIL && process.env.FCM_PRIVATE_KEY) {
+      const norm = normalizePemPrivateKey(process.env.FCM_PRIVATE_KEY);
       return {
         projectId: String(process.env.FCM_PROJECT_ID || 'campusride-425bc').trim(),
         clientEmail: process.env.FCM_CLIENT_EMAIL.trim(),
-        privateKey: normalizePemPrivateKey(process.env.FCM_PRIVATE_KEY)
+        privateKey: norm.pem,
+        credSource: 'FCM_ENV',
+        jsonParseOk: true,
+        b64Len: norm.b64Len,
+        keyHead: norm.keyHead
       };
     }
   } catch (err) {
@@ -1427,6 +1466,7 @@ const server = http.createServer(async (req, res) => {
         const fcmCheck = urlObj.searchParams.get('fcmCheck') === '1';
         let diag = null;
         if (fcmCheck) {
+          const creds = getFcmCredentials();
           const auth = await getFcmAccessToken();
           let fcmCount = 0;
           let webCount = 0;
@@ -1437,6 +1477,10 @@ const server = http.createServer(async (req, res) => {
           diag = {
             fcmOAuthOk: Boolean(auth && auth.accessToken),
             fcmOAuthError: (auth && auth.error) || null,
+            credSource: creds ? creds.credSource : null,
+            jsonParseOk: creds ? creds.jsonParseOk : false,
+            b64Len: creds ? creds.b64Len : 0,
+            keyHead: creds ? creds.keyHead : '',
             fcmCount,
             webCount,
             lastPushDiag
