@@ -168,6 +168,17 @@ function sendSingleWebPush(subRow, payloadObj) {
 // Firebase Cloud Messaging (FCM HTTP v1) Native Android APK Push (Zero npm dependencies)
 let cachedFcmToken = { token: null, expiresAt: 0 };
 
+function normalizePemPrivateKey(rawKey) {
+  let k = String(rawKey || '').trim().replace(/\\\\n/g, '\n').replace(/\\n/g, '\n');
+  const b64 = k
+    .replace(/-----BEGIN [A-Z ]+-----/g, '')
+    .replace(/-----END [A-Z ]+-----/g, '')
+    .replace(/[^A-Za-z0-9+/=]/g, '');
+  if (!b64) return k;
+  const wrapped = b64.match(/.{1,64}/g).join('\n');
+  return `-----BEGIN PRIVATE KEY-----\n${wrapped}\n-----END PRIVATE KEY-----\n`;
+}
+
 function getFcmCredentials() {
   try {
     let rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -179,12 +190,10 @@ function getFcmCredentials() {
           if (typeof unwrapped === 'string') s = unwrapped.trim();
         } catch {}
       }
-      // Escape literal newlines inside quoted strings if pasted into single-line UI with raw breaks
       let parsed = null;
       try {
         parsed = JSON.parse(s);
       } catch {
-        // Fallback: extract client_email, project_id, private_key via regex if JSON formatting was mangled by copy-paste
         const emailMatch = s.match(/"client_email"\s*:\s*"([^"]+)"/);
         const projMatch = s.match(/"project_id"\s*:\s*"([^"]+)"/);
         const keyMatch = s.match(/"private_key"\s*:\s*"([\s\S]+?)"/);
@@ -198,17 +207,17 @@ function getFcmCredentials() {
       }
       if (parsed && parsed.client_email && parsed.private_key) {
         return {
-          projectId: parsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc',
+          projectId: String(parsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc').trim(),
           clientEmail: String(parsed.client_email).trim(),
-          privateKey: String(parsed.private_key).replace(/\\n/g, '\n')
+          privateKey: normalizePemPrivateKey(parsed.private_key)
         };
       }
     }
     if (process.env.FCM_CLIENT_EMAIL && process.env.FCM_PRIVATE_KEY) {
       return {
-        projectId: process.env.FCM_PROJECT_ID || 'campusride-425bc',
+        projectId: String(process.env.FCM_PROJECT_ID || 'campusride-425bc').trim(),
         clientEmail: process.env.FCM_CLIENT_EMAIL.trim(),
-        privateKey: process.env.FCM_PRIVATE_KEY.replace(/\\n/g, '\n')
+        privateKey: normalizePemPrivateKey(process.env.FCM_PRIVATE_KEY)
       };
     }
   } catch (err) {
@@ -220,7 +229,7 @@ function getFcmCredentials() {
 function getFcmAccessToken() {
   return new Promise((resolve) => {
     const creds = getFcmCredentials();
-    if (!creds) return resolve(null);
+    if (!creds) return resolve({ error: 'fcm_not_configured' });
 
     if (cachedFcmToken.token && Date.now() < cachedFcmToken.expiresAt - 60000) {
       return resolve({ accessToken: cachedFcmToken.token, projectId: creds.projectId });
@@ -259,17 +268,19 @@ function getFcmAccessToken() {
               };
               return resolve({ accessToken: parsed.access_token, projectId: creds.projectId });
             }
-          } catch {}
-          resolve(null);
+            return resolve({ error: `oauth_error_${res.statusCode}: ${data.slice(0, 180)}` });
+          } catch (e) {
+            return resolve({ error: `oauth_parse_error: ${e.message}` });
+          }
         });
       });
-      req.on('error', () => resolve(null));
-      req.setTimeout(6000, () => { try { req.destroy(); } catch {} resolve(null); });
+      req.on('error', (err) => resolve({ error: `oauth_net_error: ${err.message}` }));
+      req.setTimeout(6000, () => { try { req.destroy(); } catch {} resolve({ error: 'oauth_timeout' }); });
       req.write(postBody);
       req.end();
     } catch (err) {
       console.warn('[FCM] OAuth2 token error:', err.message);
-      resolve(null);
+      resolve({ error: `jwt_sign_error: ${err.message}` });
     }
   });
 }
@@ -277,10 +288,12 @@ function getFcmAccessToken() {
 async function sendSingleFcmPush(subRow, payloadObj) {
   try {
     const fcmToken = String(subRow && subRow.endpoint || '').replace(/^fcm:\/\//, '').trim();
-    if (!fcmToken) return { ok: false, skipped: true };
+    if (!fcmToken) return { ok: false, skipped: true, reason: 'missing_token' };
 
     const auth = await getFcmAccessToken();
-    if (!auth || !auth.accessToken) return { ok: false, skipped: true, reason: 'fcm_not_configured' };
+    if (!auth || !auth.accessToken) {
+      return { ok: false, skipped: true, reason: (auth && auth.error) || 'fcm_not_configured' };
+    }
 
     const bodyStr = JSON.stringify({
       message: {
@@ -3308,9 +3321,10 @@ const server = http.createServer(async (req, res) => {
         if (delivered === 0) {
           const notConfigured = results.some(r => r && r.reason === 'fcm_not_configured');
           if (notConfigured) {
-            return sendError(res, 503, 'FCM server key is not configured on Render yet (add FCM_CLIENT_EMAIL & FCM_PRIVATE_KEY env vars).');
+            return sendError(res, 503, 'FCM server key is not configured on Render yet (add FIREBASE_SERVICE_ACCOUNT_JSON env var).');
           }
-          return sendError(res, 502, 'Push endpoint rejected or timed out. Please re-enable notifications.');
+          const firstErr = results.map(r => (r && (r.reason || r.detail || r.error)) || '').filter(Boolean)[0];
+          return sendError(res, 502, `Push delivery failed: ${firstErr || 'Please re-enable notifications.'}`);
         }
         return sendJson(res, 200, { success: true, delivered });
       }

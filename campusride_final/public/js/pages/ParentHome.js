@@ -600,6 +600,16 @@ class ParentHomePage {
             renderNativeBanner();
           } catch {}
         });
+        Cap.addListener('PushNotifications', 'pushNotificationReceived', (notif) => {
+          try {
+            const title = (notif && notif.title) || 'CampusRide Update';
+            const body = (notif && notif.body) || 'New pickup, drop, or gate update.';
+            window.showToast(`${title}: ${body}`, 'info');
+            if (W && typeof W.notify === 'function') {
+              try { W.notify(title, body); } catch {}
+            }
+          } catch {}
+        });
       }
       const chk = await Cap.nativePromise('PushNotifications', 'checkPermissions').catch(() => null);
       if (chk && chk.receive !== 'granted') {
