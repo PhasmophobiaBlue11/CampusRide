@@ -523,13 +523,60 @@ class ParentHomePage {
     return sub;
   }
 
+  static showPushPromptModal(onAllow) {
+    if (document.getElementById('parent-push-prompt-modal')) return;
+    const modal = document.createElement('div');
+    modal.id = 'parent-push-prompt-modal';
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in';
+    modal.innerHTML = `
+      <div class="cr-card w-full max-w-sm p-6 space-y-4 animate-scale-up text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-3xl shadow-sm">🔔</div>
+        <div class="space-y-1.5">
+          <h3 class="font-black text-base text-slate-900 dark:text-white">Enable Live Phone Notifications?</h3>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Get instant lock-screen alerts even when the app is closed whenever your child is <b>Picked Up</b>, <b>Dropped Off</b>, or the van <b>Enters / Leaves Campus</b>.
+          </p>
+        </div>
+        <div class="space-y-2 pt-1">
+          <button type="button" id="push-modal-allow-btn" class="cr-btn cr-btn-primary w-full py-2.5 text-xs font-black cursor-pointer shadow-md">
+            🔔 Allow Notifications Now
+          </button>
+          <button type="button" id="push-modal-later-btn" class="w-full py-2 text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer">
+            Maybe Later
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.querySelector('#push-modal-allow-btn').onclick = async () => {
+      const btn = modal.querySelector('#push-modal-allow-btn');
+      btn.disabled = true;
+      btn.textContent = 'Allowing...';
+      try {
+        await onAllow();
+        modal.remove();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '🔔 Allow Notifications Now';
+      }
+    };
+    modal.querySelector('#push-modal-later-btn').onclick = () => {
+      try { sessionStorage.setItem('campusride_push_prompt_dismissed', '1'); } catch {}
+      modal.remove();
+    };
+  }
+
   static async initPushBanner() {
     const container = document.getElementById('parent-push-banner');
     if (!container) return;
 
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isWebView = isAndroid && /\bwv\b/i.test(ua);
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    const supportsPush = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+    const supportsPush = !isWebView && ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
 
     if (!supportsPush) {
       if (isIOS && !isStandalone) {
@@ -541,36 +588,70 @@ class ParentHomePage {
             </div>
           </div>
         `;
+      } else {
+        const chromeIntentUrl = `intent://campusride-1-nt84.onrender.com${window.CAMPUSRIDE_MOBILE_MODE ? '/parent/mobile' : '/parent'}#Intent;scheme=https;package=com.android.chrome;end`;
+        container.innerHTML = `
+          <div class="p-3.5 rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-950 dark:text-amber-200 space-y-2.5">
+            <div class="flex items-start gap-2.5 text-xs">
+              <span class="text-lg shrink-0">⚠️</span>
+              <div>
+                <div class="font-black">App-Closed Notifications Need Chrome / PWA Install</div>
+                <p class="text-[11px] opacity-90 mt-0.5 leading-snug">
+                  Android WebView apps allow OS notification toggles in Settings, but cannot wake up when closed for browser push. Open in <b>Chrome</b> and tap <b>Install App / Add to Home Screen</b> for full lock-screen alerts.
+                </p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a href="${chromeIntentUrl}" id="open-chrome-push-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs no-underline shadow-sm">
+                <span>🌐</span><span>Open in Chrome to Enable Alerts</span>
+              </a>
+            </div>
+          </div>
+        `;
       }
       return;
     }
+
+    const requestAndSubscribe = async () => {
+      const permResult = await Notification.requestPermission();
+      if (permResult !== 'granted') {
+        window.showToast('Please tap Allow when prompted by your browser.', 'warning');
+        await renderBannerState();
+        return;
+      }
+      await ParentHomePage.subscribeDevicePush(true);
+      window.showToast('🔔 Phone notifications enabled! Check your notification tray.', 'success');
+      await renderBannerState();
+    };
 
     const renderBannerState = async () => {
       const perm = Notification.permission;
       if (perm === 'granted') {
         let isSub = false;
+        let syncErrMsg = '';
         try {
           await ParentHomePage.subscribeDevicePush(false);
           isSub = true;
         } catch (err) {
-          console.warn('[Push Sync]', err.message);
+          syncErrMsg = err.message || 'Sync error';
+          console.warn('[Push Sync]', syncErrMsg);
         }
 
         container.innerHTML = `
-          <div class="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 flex items-center justify-between gap-2.5">
+          <div class="p-3 rounded-2xl border ${isSub ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25' : 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30'} flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-base shrink-0">🔔</span>
+              <span class="w-8 h-8 rounded-xl ${isSub ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 text-amber-700'} flex items-center justify-center text-base shrink-0">🔔</span>
               <div class="min-w-0">
-                <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 truncate">
-                  ${isSub ? 'Phone Lock-Screen Alerts Active' : 'Notifications Allowed (Syncing...)'}
+                <div class="text-xs font-extrabold ${isSub ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'} truncate">
+                  ${isSub ? 'Phone Lock-Screen Alerts Active' : `Notification Sync Failed (${ParentHomePage.escapeHtml(syncErrMsg)})`}
                 </div>
-                <div class="text-[10px] text-emerald-700/80 dark:text-emerald-400 truncate">
-                  You will get notified on Picked Up, Dropped & Campus Entry/Exit.
+                <div class="text-[10px] ${isSub ? 'text-emerald-700/80 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'} truncate">
+                  ${isSub ? 'Alerts active for Picked Up, Dropped & Campus Entry/Exit.' : 'Tap Retry to connect push alerts to this phone.'}
                 </div>
               </div>
             </div>
-            <button type="button" id="parent-test-push-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shrink-0 cursor-pointer shadow-sm">
-              Test Alert
+            <button type="button" id="parent-test-push-btn" class="px-3 py-1.5 rounded-xl ${isSub ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-600 hover:bg-amber-500'} text-white font-bold text-[11px] shrink-0 cursor-pointer shadow-sm">
+              ${isSub ? 'Test Alert' : 'Retry'}
             </button>
           </div>
         `;
@@ -582,11 +663,11 @@ class ParentHomePage {
             try {
               await ParentHomePage.subscribeDevicePush(true);
               window.showToast('Test notification sent to this phone!', 'success');
+              await renderBannerState();
             } catch (err) {
               window.showToast(err.message || 'Could not send test push', 'error');
-            } finally {
               testBtn.disabled = false;
-              testBtn.textContent = 'Test Alert';
+              testBtn.textContent = isSub ? 'Test Alert' : 'Retry';
             }
           };
         }
@@ -595,7 +676,7 @@ class ParentHomePage {
           <div class="p-3 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/25 flex items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
             <span class="text-lg shrink-0">🔕</span>
             <div>
-              <b>Notifications Blocked:</b> Open your browser site settings and allow <b>Notifications</b> to receive alerts when the app is closed.
+              <b>Notifications Blocked:</b> Open Chrome site settings and allow <b>Notifications</b> to receive alerts when the app is closed.
             </div>
           </div>
         `;
@@ -620,15 +701,7 @@ class ParentHomePage {
             enableBtn.disabled = true;
             enableBtn.textContent = 'Enabling...';
             try {
-              const permResult = await Notification.requestPermission();
-              if (permResult !== 'granted') {
-                window.showToast('Please allow notifications when prompted by your browser.', 'warning');
-                await renderBannerState();
-                return;
-              }
-              await ParentHomePage.subscribeDevicePush(true);
-              window.showToast('🔔 Phone notifications enabled! Check your notification tray.', 'success');
-              await renderBannerState();
+              await requestAndSubscribe();
             } catch (err) {
               window.showToast(err.message || 'Could not enable notifications', 'error');
               enableBtn.disabled = false;
@@ -636,6 +709,17 @@ class ParentHomePage {
             }
           };
         }
+
+        // Automatically show an in-app popup prompt once per session when permission is still 'default'
+        try {
+          if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
+            setTimeout(() => {
+              if (Notification.permission === 'default') {
+                ParentHomePage.showPushPromptModal(requestAndSubscribe);
+              }
+            }, 600);
+          }
+        } catch {}
       }
     };
 
@@ -670,9 +754,13 @@ class ParentHomePage {
     // Real-Time SSE Listener via window.api.on()
     if (!ParentHomePage.hasAttachedSSE && window.api && typeof window.api.on === 'function') {
       ParentHomePage.hasAttachedSSE = true;
+      window.api.connectSSE();
 
       window.api.on('student_transit', (payload) => {
         try {
+          if (ParentHomePage.currentVanId && payload && payload.van_id && payload.van_id !== ParentHomePage.currentVanId) {
+            return;
+          }
           const name = payload && payload.child_name ? payload.child_name : 'Student';
           if (payload && payload.event_type === 'picked_up') {
             window.showToast(`🎒 ${name} was Picked Up by ${payload.van_label || 'Van'}!`, 'success');
@@ -685,11 +773,31 @@ class ParentHomePage {
 
       window.api.on('scan_recorded', (data) => {
         try {
-          const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Exited Campus';
+          if (ParentHomePage.currentVanId && data && data.driver && data.driver.id !== ParentHomePage.currentVanId) {
+            return;
+          }
+          const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Left Campus';
           window.showToast(`🛂 Security Gate: ${data.driver?.label || 'Van'} ${typeStr}`, 'info');
           setTimeout(() => window.location.reload(), 800);
         } catch {}
       });
+
+      // Lightweight fallback poll every 15s while dashboard is open so mobile background wakeups still stay synced
+      let lastKnownSignature = '';
+      setInterval(async () => {
+        if (document.hidden || !window.location.hash.includes('/') && window.location.hash !== '') return;
+        try {
+          const b = await window.api.request('/api/parent/boards');
+          const sig = `${(b.pickupDropLogs || []).length}:${(b.pickupDropLogs?.[0]?.id) || ''}:${(b.gateLogs || []).length}:${(b.gateLogs?.[0]?.id) || ''}`;
+          if (!lastKnownSignature) {
+            lastKnownSignature = sig;
+          } else if (sig !== lastKnownSignature) {
+            lastKnownSignature = sig;
+            window.showToast('🔔 New transit update received!', 'info');
+            setTimeout(() => window.location.reload(), 600);
+          }
+        } catch {}
+      }, 15000);
     }
   }
 

@@ -7,6 +7,9 @@ class ApiClient {
     this.user = null;
     this.sse = null;
     this.listeners = new Map();
+    if (this.token) {
+      this.connectSSE();
+    }
   }
 
   getTokenKey() {
@@ -79,8 +82,12 @@ class ApiClient {
 
   // Connect to Server-Sent Events for real-time live map & alerts
   connectSSE() {
-    if (this.sse) return;
+    if (this.sse && this.sse.readyState !== 2) return;
     try {
+      if (this.sse) {
+        try { this.sse.close(); } catch {}
+        this.sse = null;
+      }
       const url = `${API_BASE}/api/events?token=${this.token || ''}`;
       this.sse = new EventSource(url);
 
