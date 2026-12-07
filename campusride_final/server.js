@@ -165,6 +165,156 @@ function sendSingleWebPush(subRow, payloadObj) {
   });
 }
 
+// Firebase Cloud Messaging (FCM HTTP v1) Native Android APK Push (Zero npm dependencies)
+let cachedFcmToken = { token: null, expiresAt: 0 };
+
+function getFcmCredentials() {
+  try {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      if (parsed && parsed.client_email && parsed.private_key) {
+        return {
+          projectId: parsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc',
+          clientEmail: parsed.client_email,
+          privateKey: String(parsed.private_key).replace(/\\n/g, '\n')
+        };
+      }
+    }
+    if (process.env.FCM_CLIENT_EMAIL && process.env.FCM_PRIVATE_KEY) {
+      return {
+        projectId: process.env.FCM_PROJECT_ID || 'campusride-425bc',
+        clientEmail: process.env.FCM_CLIENT_EMAIL.trim(),
+        privateKey: process.env.FCM_PRIVATE_KEY.replace(/\\n/g, '\n')
+      };
+    }
+  } catch (err) {
+    console.warn('[FCM] Invalid service account configuration:', err.message);
+  }
+  return null;
+}
+
+function getFcmAccessToken() {
+  return new Promise((resolve) => {
+    const creds = getFcmCredentials();
+    if (!creds) return resolve(null);
+
+    if (cachedFcmToken.token && Date.now() < cachedFcmToken.expiresAt - 60000) {
+      return resolve({ accessToken: cachedFcmToken.token, projectId: creds.projectId });
+    }
+
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const header = toBase64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+      const claims = toBase64Url(JSON.stringify({
+        iss: creds.clientEmail,
+        scope: 'https://www.googleapis.com/auth/firebase.messaging',
+        aud: 'https://oauth2.googleapis.com/token',
+        iat: now,
+        exp: now + 3600
+      }));
+      const unsigned = `${header}.${claims}`;
+      const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(creds.privateKey);
+      const postBody = `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${unsigned}.${toBase64Url(sig)}`;
+
+      const req = https.request('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(postBody)
+        }
+      }, (res) => {
+        let data = '';
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed && parsed.access_token) {
+              cachedFcmToken = {
+                token: parsed.access_token,
+                expiresAt: Date.now() + ((parsed.expires_in || 3600) * 1000)
+              };
+              return resolve({ accessToken: parsed.access_token, projectId: creds.projectId });
+            }
+          } catch {}
+          resolve(null);
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.setTimeout(6000, () => { try { req.destroy(); } catch {} resolve(null); });
+      req.write(postBody);
+      req.end();
+    } catch (err) {
+      console.warn('[FCM] OAuth2 token error:', err.message);
+      resolve(null);
+    }
+  });
+}
+
+async function sendSingleFcmPush(subRow, payloadObj) {
+  try {
+    const fcmToken = String(subRow && subRow.endpoint || '').replace(/^fcm:\/\//, '').trim();
+    if (!fcmToken) return { ok: false, skipped: true };
+
+    const auth = await getFcmAccessToken();
+    if (!auth || !auth.accessToken) return { ok: false, skipped: true, reason: 'fcm_not_configured' };
+
+    const bodyStr = JSON.stringify({
+      message: {
+        token: fcmToken,
+        notification: {
+          title: payloadObj.title || 'CampusRide Update',
+          body: payloadObj.body || 'New transit update'
+        },
+        data: {
+          url: String(payloadObj.url || '/parent/mobile'),
+          eventType: String(payloadObj.eventType || 'alert'),
+          tag: String(payloadObj.tag || 'campusride-alert')
+        },
+        android: {
+          priority: 'HIGH',
+          notification: {
+            sound: 'default'
+          }
+        }
+      }
+    });
+
+    return await new Promise((resolve) => {
+      const req = https.request(
+        `https://fcm.googleapis.com/v1/projects/${auth.projectId}/messages:send`,
+        {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${auth.accessToken}`,
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(bodyStr)
+          }
+        },
+        (res) => {
+          let respBody = '';
+          res.on('data', c => { respBody += c; });
+          res.on('end', () => {
+            if (res.statusCode === 404 || (res.statusCode === 400 && respBody.includes('UNREGISTERED'))) {
+              try {
+                db.prepare('DELETE FROM push_subscriptions WHERE id = ? OR endpoint = ?').run(subRow.id, subRow.endpoint);
+                if (subRow.id) deleteFromFirebase(`push_subscriptions/${subRow.id}`);
+                saveBackupJson();
+              } catch {}
+            }
+            resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, detail: respBody.slice(0, 200) });
+          });
+        }
+      );
+      req.on('error', (err) => resolve({ ok: false, error: err.message }));
+      req.setTimeout(6000, () => { try { req.destroy(); } catch {} resolve({ ok: false, timeout: true }); });
+      req.write(bodyStr);
+      req.end();
+    });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 function dispatchWebPushToUsers(userIds, payloadObj) {
   try {
     const uniqueUsers = [...new Set((userIds || []).filter(Boolean))];
@@ -179,7 +329,11 @@ function dispatchWebPushToUsers(userIds, payloadObj) {
     for (const s of subs) {
       if (s && s.endpoint && !seenEndpoints.has(s.endpoint)) {
         seenEndpoints.add(s.endpoint);
-        tasks.push(sendSingleWebPush(s, payloadObj));
+        if (s.endpoint.startsWith('fcm://')) {
+          tasks.push(sendSingleFcmPush(s, payloadObj));
+        } else {
+          tasks.push(sendSingleWebPush(s, payloadObj));
+        }
       }
     }
     if (tasks.length > 0) {
@@ -3022,23 +3176,91 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true });
       }
 
+      // WEB PUSH / FCM: Subscribe native Android APK FCM device token
+      if (pathname === '/api/push/fcm-subscribe' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req);
+        const fcmToken = body && typeof body.token === 'string' ? body.token.trim() : '';
+        const platform = body && typeof body.platform === 'string' ? body.platform.trim() : 'android-fcm';
+        if (!fcmToken || fcmToken.length < 16) {
+          return sendError(res, 400, 'Valid FCM device token is required');
+        }
+
+        const endpoint = `fcm://${fcmToken}`;
+        const existing = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
+        const subId = existing ? existing.id : generateId('fcm');
+        const now = new Date().toISOString();
+        const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+
+        db.prepare(`
+          INSERT INTO push_subscriptions (id, user_id, role, endpoint, p256dh, auth, user_agent, created_at)
+          VALUES (?, ?, ?, ?, 'fcm', ?, ?, ?)
+          ON CONFLICT(endpoint) DO UPDATE SET
+            user_id = excluded.user_id,
+            role = excluded.role,
+            auth = excluded.auth,
+            user_agent = excluded.user_agent
+        `).run(subId, user.id, user.role || 'parent', endpoint, platform, ua, now);
+
+        const pushRecord = {
+          id: subId,
+          user_id: user.id,
+          role: user.role || 'parent',
+          endpoint,
+          p256dh: 'fcm',
+          auth: platform,
+          user_agent: ua,
+          created_at: now
+        };
+        pushToFirebase(`push_subscriptions/${subId}`, pushRecord);
+        firebaseHydrated = true;
+        saveBackupJson();
+
+        return sendJson(res, 200, {
+          success: true,
+          id: subId,
+          fcmConfigured: Boolean(getFcmCredentials())
+        });
+      }
+
+      // WEB PUSH / FCM: Check current subscription & server configuration status
+      if (pathname === '/api/push/status' && req.method === 'GET') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const subs = db.prepare('SELECT endpoint FROM push_subscriptions WHERE user_id = ?').all(user.id);
+        return sendJson(res, 200, {
+          fcmConfigured: Boolean(getFcmCredentials()),
+          subscriptionCount: subs.length,
+          hasFcmToken: subs.some(s => s.endpoint && s.endpoint.startsWith('fcm://')),
+          hasWebPush: subs.some(s => s.endpoint && s.endpoint.startsWith('https://'))
+        });
+      }
+
       // WEB PUSH: Send Test Notification to current user's subscribed devices
       if (pathname === '/api/push/test' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const subs = db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(user.id);
         if (!subs || subs.length === 0) {
-          return sendError(res, 400, 'No active push subscription found for this device yet.');
+          return sendError(res, 400, 'No active push subscription or FCM token found for this device yet.');
         }
-        const results = await Promise.all(subs.map(s => sendSingleWebPush(s, {
+        const testPayload = {
           title: '🔔 CampusRide Alerts Active',
           body: 'You will now receive instant pickup, drop-off & campus gate notifications even when the app is closed.',
           tag: 'campusride-test',
           url: '/parent/mobile',
           eventType: 'test',
           timestamp: new Date().toISOString()
-        })));
+        };
+        const results = await Promise.all(subs.map(s =>
+          (s.endpoint && s.endpoint.startsWith('fcm://'))
+            ? sendSingleFcmPush(s, testPayload)
+            : sendSingleWebPush(s, testPayload)
+        ));
         const delivered = results.filter(r => r && r.ok).length;
         if (delivered === 0) {
+          const notConfigured = results.some(r => r && r.reason === 'fcm_not_configured');
+          if (notConfigured) {
+            return sendError(res, 503, 'FCM server key is not configured on Render yet (add FCM_CLIENT_EMAIL & FCM_PRIVATE_KEY env vars).');
+          }
           return sendError(res, 502, 'Push endpoint rejected or timed out. Please re-enable notifications.');
         }
         return sendJson(res, 200, { success: true, delivered });

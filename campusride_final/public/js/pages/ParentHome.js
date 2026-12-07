@@ -5,6 +5,7 @@
 class ParentHomePage {
   static currentVanId = null;
   static hasAttachedSSE = false;
+  static hasAttachedFcmListener = false;
 
   static formatDateTime(isoString) {
     if (!isoString) return { date: '--', time: '--', full: '--' };
@@ -567,9 +568,170 @@ class ParentHomePage {
     };
   }
 
-  static async initPushBanner() {
+  static async initNativeApkPush(container, user) {
+    const W = window.WebToApk;
+    const A = window.AppMint;
+    const Cap = window.Capacitor;
+
+    const uid = (user && user.id) || (window.currentUser && window.currentUser.id) || '';
+    if (uid) {
+      try { if (A && typeof A.setPushUser === 'function') A.setPushUser(uid); } catch {}
+      try { if (W && typeof W.setPushUser === 'function') W.setPushUser(uid); } catch {}
+      try { if (W && typeof W.setPushTag === 'function') W.setPushTag('parent_id', uid); } catch {}
+    }
+
+    const syncFcmToken = async (rawToken) => {
+      const token = rawToken && (rawToken.value || rawToken.token || (typeof rawToken === 'string' ? rawToken : ''));
+      if (!token || token.length < 16) return null;
+      try { localStorage.setItem('campusride_native_fcm_token', token); } catch {}
+      return await window.api.request('/api/push/fcm-subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ token, platform: 'android-fcm' })
+      });
+    };
+
+    const registerCapacitorPush = async () => {
+      if (!Cap || typeof Cap.nativePromise !== 'function') return { supported: false };
+      if (!ParentHomePage.hasAttachedFcmListener && typeof Cap.addListener === 'function') {
+        ParentHomePage.hasAttachedFcmListener = true;
+        Cap.addListener('PushNotifications', 'registration', async (tok) => {
+          try {
+            await syncFcmToken(tok);
+            renderNativeBanner();
+          } catch {}
+        });
+      }
+      const chk = await Cap.nativePromise('PushNotifications', 'checkPermissions').catch(() => null);
+      if (chk && chk.receive !== 'granted') {
+        await Cap.nativePromise('PushNotifications', 'requestPermissions').catch(() => null);
+      }
+      await Cap.nativePromise('PushNotifications', 'register').catch(() => null);
+      return { supported: true };
+    };
+
+    const enableAllNativePush = async () => {
+      try {
+        if (A && typeof A.enableNotifications === 'function') {
+          await A.enableNotifications();
+        } else if (W && typeof W.requestNotificationPermission === 'function') {
+          W.requestNotificationPermission();
+        }
+      } catch {}
+      await registerCapacitorPush();
+      renderNativeBanner();
+    };
+
+    const renderNativeBanner = async () => {
+      let state = 'unknown';
+      try {
+        if (A && typeof A.getNotificationState === 'function') {
+          state = await A.getNotificationState();
+        } else if (W && typeof W.getNotificationState === 'function') {
+          state = String(W.getNotificationState());
+        } else if (Cap && typeof Cap.nativePromise === 'function') {
+          const perm = await Cap.nativePromise('PushNotifications', 'checkPermissions').catch(() => null);
+          if (perm && perm.receive) state = perm.receive;
+        }
+      } catch {}
+
+      let serverStatus = { fcmConfigured: false, hasFcmToken: false };
+      try {
+        serverStatus = await window.api.request('/api/push/status');
+      } catch {}
+
+      const cachedToken = (() => { try { return localStorage.getItem('campusride_native_fcm_token'); } catch { return ''; } })();
+      if (cachedToken && !serverStatus.hasFcmToken) {
+        try { await syncFcmToken(cachedToken); serverStatus.hasFcmToken = true; } catch {}
+      }
+
+      const isAllowed = state === 'granted' || state === 'allowed' || serverStatus.hasFcmToken;
+      if (isAllowed && !serverStatus.hasFcmToken) {
+        registerCapacitorPush().catch(() => {});
+      }
+
+      if (isAllowed) {
+        container.innerHTML = `
+          <div class="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-base shrink-0">🔔</span>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 truncate">
+                  ${serverStatus.hasFcmToken ? 'Android Push Alerts Connected' : 'App Notifications Enabled'}
+                </div>
+                <div class="text-[10px] text-emerald-700/80 dark:text-emerald-400 truncate">
+                  ${serverStatus.hasFcmToken
+                    ? (serverStatus.fcmConfigured ? 'Ready for Picked Up, Dropped & Gate alerts.' : 'Token saved. Waiting for Firebase key on Render.')
+                    : 'Tap Sync / Test to verify Firebase push on this device.'}
+                </div>
+              </div>
+            </div>
+            <button type="button" id="parent-native-test-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shrink-0 cursor-pointer shadow-sm">
+              Test Alert
+            </button>
+          </div>
+        `;
+        const btn = document.getElementById('parent-native-test-btn');
+        if (btn) {
+          btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = 'Testing...';
+            try {
+              await registerCapacitorPush();
+              await window.api.request('/api/push/test', { method: 'POST', body: '{}' });
+              window.showToast('Push notification sent via Firebase!', 'success');
+            } catch (err) {
+              if (W && typeof W.notify === 'function') {
+                try {
+                  W.notify('🔔 CampusRide Alerts Ready', 'You will receive Picked Up, Dropped & Campus Gate updates.');
+                } catch {}
+              }
+              window.showToast(err.message || 'Check FCM configuration on Render', 'warning');
+            } finally {
+              btn.disabled = false;
+              btn.textContent = 'Test Alert';
+              renderNativeBanner();
+            }
+          };
+        }
+      } else {
+        container.innerHTML = `
+          <div class="p-3.5 rounded-2xl border-2 border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg shrink-0 shadow-sm">🔔</span>
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 dark:text-white">Allow Phone Alerts for Your Child</div>
+                <div class="text-[11px] text-slate-600 dark:text-slate-300">Get instant alerts for Picked Up, Dropped & Campus Entry/Exit.</div>
+              </div>
+            </div>
+            <button type="button" id="parent-native-enable-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-black text-xs shrink-0 cursor-pointer shadow-md">
+              🔔 Enable Alerts
+            </button>
+          </div>
+        `;
+        const enBtn = document.getElementById('parent-native-enable-btn');
+        if (enBtn) {
+          enBtn.onclick = enableAllNativePush;
+        }
+        try {
+          if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
+            setTimeout(() => ParentHomePage.showPushPromptModal(enableAllNativePush), 600);
+          }
+        } catch {}
+      }
+    };
+
+    registerCapacitorPush().catch(() => {});
+    renderNativeBanner();
+  }
+
+  static async initPushBanner(user) {
     const container = document.getElementById('parent-push-banner');
     if (!container) return;
+
+    // 1. Native Android APK mode (FreeWebToApk / AppMint / Capacitor FCM)
+    if (window.WebToApk || window.AppMint || window.Capacitor) {
+      return ParentHomePage.initNativeApkPush(container, user);
+    }
 
     const ua = navigator.userAgent || '';
     const isAndroid = /Android/i.test(ua);
@@ -695,9 +857,9 @@ class ParentHomePage {
     renderBannerState();
   }
 
-  static attachEvents() {
-    // Initialize Phone Push Notification Banner & Sync
-    ParentHomePage.initPushBanner();
+  static attachEvents(user) {
+    // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
+    ParentHomePage.initPushBanner(user);
 
     // Add child modal
     const addBtn = document.getElementById('add-child-modal-btn');
@@ -733,8 +895,14 @@ class ParentHomePage {
           const name = payload && payload.child_name ? payload.child_name : 'Student';
           if (payload && payload.event_type === 'picked_up') {
             window.showToast(`🎒 ${name} was Picked Up by ${payload.van_label || 'Van'}!`, 'success');
+            if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
+              try { window.WebToApk.notify(`🎒 ${name} Picked Up`, `${name} was picked up by ${payload.van_label || 'Van'}.`); } catch {}
+            }
           } else if (payload && payload.event_type === 'dropped') {
             window.showToast(`🏠 ${name} was Dropped Off safely!`, 'info');
+            if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
+              try { window.WebToApk.notify(`🏠 ${name} Dropped Off`, `${name} was dropped off safely by ${payload.van_label || 'Van'}.`); } catch {}
+            }
           }
           setTimeout(() => window.location.reload(), 800);
         } catch {}
@@ -747,6 +915,9 @@ class ParentHomePage {
           }
           const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Left Campus';
           window.showToast(`🛂 Security Gate: ${data.driver?.label || 'Van'} ${typeStr}`, 'info');
+          if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
+            try { window.WebToApk.notify(`🛂 ${data.driver?.label || 'Van'} ${typeStr}`, `${data.driver?.label || 'Van'} ${typeStr.toLowerCase()} safely.`); } catch {}
+          }
           setTimeout(() => window.location.reload(), 800);
         } catch {}
       });
