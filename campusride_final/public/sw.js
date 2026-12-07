@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v9.2';
+const CACHE_NAME = 'campusride-app-v9.3';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -137,6 +137,55 @@ self.addEventListener('fetch', (e) => {
         return networkRes;
       }).catch(() => cached);
       return cached || fetchPromise;
+    })
+  );
+});
+
+// 5. Background Push Notifications (Fires even when browser or app is completely closed)
+self.addEventListener('push', (e) => {
+  let payload = {};
+  try {
+    payload = e.data ? e.data.json() : {};
+  } catch {
+    payload = { body: e.data ? e.data.text() : 'New CampusRide transit update' };
+  }
+
+  const title = payload.title || 'CampusRide Update';
+  const options = {
+    body: payload.body || 'Tap to view latest pickup, drop, or gate update.',
+    icon: '/assets/icon-192.png?v=logo-van-2026',
+    badge: '/assets/favicon-32x32.png?v=logo-van-2026',
+    vibrate: [200, 100, 200],
+    tag: payload.tag || 'campusride-alert',
+    renotify: true,
+    data: {
+      url: payload.url || '/parent',
+      timestamp: payload.timestamp || Date.now()
+    }
+  };
+
+  e.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const targetPath = (e.notification && e.notification.data && e.notification.data.url) || '/parent';
+
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url && (client.url.includes('/parent') || client.url.endsWith('/'))) {
+          return client.focus().then((focused) => {
+            if (focused && 'navigate' in focused) {
+              return focused.navigate(client.url).catch(() => focused);
+            }
+            return focused;
+          });
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetPath);
+      }
     })
   );
 });

@@ -118,6 +118,9 @@ class ParentHomePage {
             </div>
           </div>
 
+          <!-- Background Phone Push Notifications Banner -->
+          <div id="parent-push-banner"></div>
+
           <!-- 2. Student Picked Up & Dropped Notification Board -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -291,6 +294,9 @@ class ParentHomePage {
             </div>
           </div>
         </div>
+
+        <!-- Background Phone Push Notifications Banner -->
+        <div id="parent-push-banner"></div>
 
         <!-- TWO DEDICATED NOTIFICATION BOARDS -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -472,7 +478,174 @@ class ParentHomePage {
     `;
   }
 
+  static urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  static async subscribeDevicePush(sendTest = false) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      throw new Error('Background push notifications are not supported in this browser.');
+    }
+
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+      reg = await navigator.serviceWorker.register('/sw.js');
+    }
+    await navigator.serviceWorker.ready;
+
+    const keyRes = await window.api.request('/api/push/vapid-public-key');
+    const publicKey = keyRes && keyRes.publicKey;
+    if (!publicKey) throw new Error('Missing VAPID public key from server');
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: ParentHomePage.urlBase64ToUint8Array(publicKey)
+      });
+    }
+
+    await window.api.request('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription: sub.toJSON ? sub.toJSON() : sub })
+    });
+
+    if (sendTest) {
+      await window.api.request('/api/push/test', { method: 'POST', body: '{}' });
+    }
+    return sub;
+  }
+
+  static async initPushBanner() {
+    const container = document.getElementById('parent-push-banner');
+    if (!container) return;
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const supportsPush = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+
+    if (!supportsPush) {
+      if (isIOS && !isStandalone) {
+        container.innerHTML = `
+          <div class="p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 flex items-center gap-2.5 text-xs">
+            <span class="text-lg shrink-0">📱</span>
+            <div>
+              <b>Enable iPhone Notifications:</b> Tap <b>Share</b> → <b>Add to Home Screen</b>, then open CampusRide from your Home Screen icon.
+            </div>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    const renderBannerState = async () => {
+      const perm = Notification.permission;
+      if (perm === 'granted') {
+        let isSub = false;
+        try {
+          await ParentHomePage.subscribeDevicePush(false);
+          isSub = true;
+        } catch (err) {
+          console.warn('[Push Sync]', err.message);
+        }
+
+        container.innerHTML = `
+          <div class="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-base shrink-0">🔔</span>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 truncate">
+                  ${isSub ? 'Phone Lock-Screen Alerts Active' : 'Notifications Allowed (Syncing...)'}
+                </div>
+                <div class="text-[10px] text-emerald-700/80 dark:text-emerald-400 truncate">
+                  You will get notified on Picked Up, Dropped & Campus Entry/Exit.
+                </div>
+              </div>
+            </div>
+            <button type="button" id="parent-test-push-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shrink-0 cursor-pointer shadow-sm">
+              Test Alert
+            </button>
+          </div>
+        `;
+        const testBtn = document.getElementById('parent-test-push-btn');
+        if (testBtn) {
+          testBtn.onclick = async () => {
+            testBtn.disabled = true;
+            testBtn.textContent = 'Sending...';
+            try {
+              await ParentHomePage.subscribeDevicePush(true);
+              window.showToast('Test notification sent to this phone!', 'success');
+            } catch (err) {
+              window.showToast(err.message || 'Could not send test push', 'error');
+            } finally {
+              testBtn.disabled = false;
+              testBtn.textContent = 'Test Alert';
+            }
+          };
+        }
+      } else if (perm === 'denied') {
+        container.innerHTML = `
+          <div class="p-3 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/25 flex items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+            <span class="text-lg shrink-0">🔕</span>
+            <div>
+              <b>Notifications Blocked:</b> Open your browser site settings and allow <b>Notifications</b> to receive alerts when the app is closed.
+            </div>
+          </div>
+        `;
+      } else {
+        container.innerHTML = `
+          <div class="p-3.5 rounded-2xl border-2 border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg shrink-0 shadow-sm">🔔</span>
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 dark:text-white">Turn On Phone Alerts (Even When App Is Closed)</div>
+                <div class="text-[11px] text-slate-600 dark:text-slate-300">Get instant lock-screen alerts when your child is Picked Up, Dropped, or Van Enters/Leaves Campus.</div>
+              </div>
+            </div>
+            <button type="button" id="parent-enable-push-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-black text-xs shrink-0 cursor-pointer shadow-md">
+              🔔 Enable Notifications
+            </button>
+          </div>
+        `;
+        const enableBtn = document.getElementById('parent-enable-push-btn');
+        if (enableBtn) {
+          enableBtn.onclick = async () => {
+            enableBtn.disabled = true;
+            enableBtn.textContent = 'Enabling...';
+            try {
+              const permResult = await Notification.requestPermission();
+              if (permResult !== 'granted') {
+                window.showToast('Please allow notifications when prompted by your browser.', 'warning');
+                await renderBannerState();
+                return;
+              }
+              await ParentHomePage.subscribeDevicePush(true);
+              window.showToast('🔔 Phone notifications enabled! Check your notification tray.', 'success');
+              await renderBannerState();
+            } catch (err) {
+              window.showToast(err.message || 'Could not enable notifications', 'error');
+              enableBtn.disabled = false;
+              enableBtn.textContent = '🔔 Enable Notifications';
+            }
+          };
+        }
+      }
+    };
+
+    renderBannerState();
+  }
+
   static attachEvents() {
+    // Initialize Phone Push Notification Banner & Sync
+    ParentHomePage.initPushBanner();
+
     // Add child modal
     const addBtn = document.getElementById('add-child-modal-btn');
     if (addBtn) {

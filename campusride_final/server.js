@@ -47,6 +47,149 @@ const BACKUP_JSON_PATH = path.join(__dirname, 'campusride_backup.json');
 // Google Firebase Realtime Database Cloud Sync (§Indestructible Cloud Architecture)
 const FIREBASE_DB_URL = 'https://campusride-425bc-default-rtdb.firebaseio.com';
 
+// Native RFC 8291 (aes128gcm) & RFC 8292 (VAPID) Web Push Notifications (Zero npm dependencies)
+const DEFAULT_VAPID_PUBLIC_KEY = 'BDJaunZtt9jzaNNLRVvc22SkUvBNfizZX0d2IUkBuj8qcOnHh_KZSoUYzXaYMLmxL2c2g7WqjKdIAm_EPrnEXxg';
+const DEFAULT_VAPID_PRIVATE_JWK = {
+  kty: 'EC',
+  x: 'Mlq6dm232PNo00tFW9zbZKRS8E1-LNlfR3YhSQG6Pyo',
+  y: 'cOnHh_KZSoUYzXaYMLmxL2c2g7WqjKdIAm_EPrnEXxg',
+  crv: 'P-256',
+  d: 'fvUgtU-8dBGHlhzxq5lFcXN_YKfAGAMxduQGIC67uzE'
+};
+const VAPID_PUBLIC_KEY = (process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY).trim();
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:admin@campusride.edu';
+let VAPID_PRIVATE_KEY_OBJ = null;
+try {
+  const jwk = process.env.VAPID_PRIVATE_JWK ? JSON.parse(process.env.VAPID_PRIVATE_JWK) : DEFAULT_VAPID_PRIVATE_JWK;
+  VAPID_PRIVATE_KEY_OBJ = crypto.createPrivateKey({ key: jwk, format: 'jwk' });
+} catch (err) {
+  console.warn('[WebPush] Failed to initialize VAPID private key:', err.message);
+}
+
+function toBase64Url(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(str) {
+  let s = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Buffer.from(s, 'base64');
+}
+
+function buildVapidAuthHeader(endpoint) {
+  if (!VAPID_PRIVATE_KEY_OBJ) return null;
+  const audience = new URL(endpoint).origin;
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const headerB64 = toBase64Url(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claimsB64 = toBase64Url(JSON.stringify({ aud: audience, exp, sub: VAPID_SUBJECT }));
+  const unsignedToken = `${headerB64}.${claimsB64}`;
+  const signature = crypto.createSign('SHA256').update(unsignedToken).sign({
+    key: VAPID_PRIVATE_KEY_OBJ,
+    dsaEncoding: 'ieee-p1363'
+  });
+  return `vapid t=${unsignedToken}.${toBase64Url(signature)}, k=${VAPID_PUBLIC_KEY}`;
+}
+
+function encryptWebPushPayload(subscription, payloadObj) {
+  const uaPublic = fromBase64Url(subscription.p256dh);
+  const authSecret = fromBase64Url(subscription.auth);
+  const serverECDH = crypto.createECDH('prime256v1');
+  const asPublic = serverECDH.generateKeys();
+  const sharedSecret = serverECDH.computeSecret(uaPublic);
+  const salt = crypto.randomBytes(16);
+
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0', 'utf8'), uaPublic, asPublic]);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', sharedSecret, authSecret, keyInfo, 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0', 'utf8'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0', 'utf8'), 12));
+
+  const payloadBuf = Buffer.from(JSON.stringify(payloadObj), 'utf8');
+  const padded = Buffer.concat([payloadBuf, Buffer.from([0x02])]);
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const encrypted = Buffer.concat([cipher.update(padded), cipher.final(), cipher.getAuthTag()]);
+
+  const rsBuf = Buffer.alloc(4);
+  rsBuf.writeUInt32BE(4096, 0);
+  return Buffer.concat([salt, rsBuf, Buffer.from([asPublic.length]), asPublic, encrypted]);
+}
+
+function sendSingleWebPush(subRow, payloadObj) {
+  return new Promise((resolve) => {
+    try {
+      if (!subRow || !subRow.endpoint || !subRow.p256dh || !subRow.auth || !VAPID_PRIVATE_KEY_OBJ) {
+        return resolve({ ok: false, skipped: true });
+      }
+      const authHeader = buildVapidAuthHeader(subRow.endpoint);
+      const body = encryptWebPushPayload(subRow, payloadObj);
+      const parsed = new URL(subRow.endpoint);
+      const options = {
+        method: 'POST',
+        hostname: parsed.hostname,
+        port: parsed.port || 443,
+        path: parsed.pathname + parsed.search,
+        headers: {
+          'Authorization': authHeader,
+          'Content-Encoding': 'aes128gcm',
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': body.length,
+          'TTL': '86400',
+          'Urgency': 'high'
+        }
+      };
+
+      const req = https.request(options, (res) => {
+        res.resume();
+        res.on('end', () => {
+          if (res.statusCode === 404 || res.statusCode === 410) {
+            // Remove expired/uninstalled browser subscription
+            try {
+              db.prepare('DELETE FROM push_subscriptions WHERE id = ? OR endpoint = ?').run(subRow.id, subRow.endpoint);
+              if (subRow.id) deleteFromFirebase(`push_subscriptions/${subRow.id}`);
+              saveBackupJson();
+            } catch {}
+          }
+          resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode });
+        });
+      });
+      req.on('error', (err) => {
+        console.warn('[WebPush] Send error:', err.message);
+        resolve({ ok: false, error: err.message });
+      });
+      req.setTimeout(6000, () => { try { req.destroy(); } catch {} resolve({ ok: false, timeout: true }); });
+      req.write(body);
+      req.end();
+    } catch (err) {
+      console.warn('[WebPush] Exception sending notification:', err.message);
+      resolve({ ok: false, error: err.message });
+    }
+  });
+}
+
+function dispatchWebPushToUsers(userIds, payloadObj) {
+  try {
+    const uniqueUsers = [...new Set((userIds || []).filter(Boolean))];
+    if (uniqueUsers.length === 0) return;
+
+    const placeholders = uniqueUsers.map(() => '?').join(',');
+    const subs = db.prepare(`SELECT * FROM push_subscriptions WHERE user_id IN (${placeholders})`).all(...uniqueUsers);
+    if (!subs || subs.length === 0) return;
+
+    const seenEndpoints = new Set();
+    const tasks = [];
+    for (const s of subs) {
+      if (s && s.endpoint && !seenEndpoints.has(s.endpoint)) {
+        seenEndpoints.add(s.endpoint);
+        tasks.push(sendSingleWebPush(s, payloadObj));
+      }
+    }
+    if (tasks.length > 0) {
+      Promise.allSettled(tasks).catch(() => {});
+    }
+  } catch (err) {
+    console.warn('[WebPush] Dispatch notice:', err.message);
+  }
+}
+
 function pushToFirebase(subpath, data, method = 'PUT') {
   try {
     const payload = JSON.stringify(data);
@@ -128,6 +271,11 @@ function syncBackupToFirebase(backup) {
       backup.staff_requests.forEach(sr => { if (sr && sr.id) srMap[sr.id] = sr; });
       pushToFirebase('staff_requests', srMap, 'PATCH');
     }
+    if (Array.isArray(backup.push_subscriptions) && backup.push_subscriptions.length > 0) {
+      const psMap = {};
+      backup.push_subscriptions.forEach(ps => { if (ps && ps.id) psMap[ps.id] = ps; });
+      pushToFirebase('push_subscriptions', psMap, 'PATCH');
+    }
     // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
     // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
   } catch (e) {}
@@ -146,6 +294,7 @@ function saveBackupJson() {
       children: db.prepare('SELECT * FROM children').all(),
       staff_requests: db.prepare('SELECT * FROM staff_requests').all(),
       sessions: db.prepare('SELECT * FROM sessions').all(),
+      push_subscriptions: db.prepare('SELECT * FROM push_subscriptions').all(),
       van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       student_logs: db.prepare('SELECT * FROM student_transit_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
@@ -295,6 +444,19 @@ function restoreBackupJson() {
       }
     }
 
+    // Restore web push subscriptions
+    if (Array.isArray(data.push_subscriptions)) {
+      const insertPush = db.prepare(`
+        INSERT OR IGNORE INTO push_subscriptions (id, user_id, role, endpoint, p256dh, auth, user_agent, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const ps of data.push_subscriptions) {
+        if (ps && ps.id && ps.user_id && ps.endpoint && ps.p256dh && ps.auth && !isDeleted(ps.user_id)) {
+          insertPush.run(ps.id, ps.user_id, ps.role || 'parent', ps.endpoint, ps.p256dh, ps.auth, ps.user_agent || '', ps.created_at || new Date().toISOString());
+        }
+      }
+    }
+
     console.log('[CampusRide] Verified and synchronized backup data from campusride_backup.json');
   } catch (err) {
     console.warn('[CampusRide] Notice restoring backup JSON:', err.message);
@@ -348,9 +510,10 @@ async function restoreFromFirebase() {
   }
 
   // 2. Fetch remaining collections in parallel
-  const [logsMap, studentLogsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap] = await Promise.all([
+  const [logsMap, studentLogsMap, pushSubsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap] = await Promise.all([
     fetchEndpoint('van_logs'),
     fetchEndpoint('student_logs'),
+    fetchEndpoint('push_subscriptions'),
     fetchEndpoint('users'),
     fetchEndpoint('driver_profiles'),
     fetchEndpoint('parents'),
@@ -486,6 +649,24 @@ async function restoreFromFirebase() {
     for (const c of Object.values(childrenMap)) {
       if (c && c.id && !isDeleted(c.parent_id)) {
         insertChild.run(c.id, c.parent_id, c.name, c.van_id || null, c.van_label || null, c.created_at || new Date().toISOString());
+      }
+    }
+  }
+
+  if (pushSubsMap) {
+    const upsertPush = db.prepare(`
+      INSERT INTO push_subscriptions (id, user_id, role, endpoint, p256dh, auth, user_agent, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET
+        user_id = excluded.user_id,
+        role = excluded.role,
+        p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        user_agent = excluded.user_agent
+    `);
+    for (const ps of Object.values(pushSubsMap)) {
+      if (ps && ps.id && ps.user_id && ps.endpoint && ps.p256dh && ps.auth && !isDeleted(ps.user_id)) {
+        upsertPush.run(ps.id, ps.user_id, ps.role || 'parent', ps.endpoint, ps.p256dh, ps.auth, ps.user_agent || '', ps.created_at || new Date().toISOString());
       }
     }
   }
@@ -710,12 +891,23 @@ function initDatabase() {
       marked_by TEXT,
       timestamp TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      role TEXT,
+      endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT,
+      created_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_van_logs_ts ON van_logs(timestamp);
     CREATE INDEX IF NOT EXISTS idx_van_logs_drv ON van_logs(driver_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_stl_child_ts ON student_transit_logs(child_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_stl_parent_ts ON student_transit_logs(parent_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_stl_van_ts ON student_transit_logs(van_id, timestamp);
+    CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 
 
   `);
@@ -2328,28 +2520,30 @@ const server = http.createServer(async (req, res) => {
           timestamp: now
         });
 
-        // Notify parents tracking this van
+        // Notify parents tracking this van (in-app history + lock-screen Web Push)
         const trackingChildren = db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id);
-        const eventTitle = scanType === 'entry' ? 'Entered Campus' : 'Exited Campus';
-        const formattedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const formattedTime = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
 
         for (const child of trackingChildren) {
           const notifId = generateId('notif');
-          const msg = `${driver.label} (${driver.van_no}) ${scanType === 'entry' ? 'entered campus safely' : 'exited campus'} at ${formattedTime}.`;
+          const msg = `${driver.label} (${driver.van_no}) ${scanType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
           db.prepare(`
             INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
           `).run(notifId, child.parent_id, driver.id, driver.label, scanType, now, msg, now);
         }
 
-        // Exit clears pending alerts for this van
-        if (scanType === 'exit') {
-          db.prepare('DELETE FROM ride_alerts WHERE van_id = ? AND alert_type = \'entry_no_journey\'').run(driver.id);
-        }
-
-        // Entry triggers pending-journey safety net check
-        if (scanType === 'entry') {
-          setTimeout(runPendingJourneysSafetyCheck, 100);
+        const parentIdsForPush = trackingChildren.map(c => c.parent_id).filter(Boolean);
+        if (parentIdsForPush.length > 0) {
+          const isEntryScan = scanType === 'entry';
+          dispatchWebPushToUsers(parentIdsForPush, {
+            title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
+            body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
+            tag: `campusride-gate-${driver.id}-${scanType}`,
+            url: '/parent/mobile',
+            eventType: scanType,
+            timestamp: now
+          });
         }
 
         const scanResult = {
@@ -2730,9 +2924,9 @@ const server = http.createServer(async (req, res) => {
 
         pushToFirebase(`student_logs/${logId}`, logEntry);
 
-        // Notify parent in notification history
+        // Notify parent in notification history + background Web Push
         if (child.parent_id) {
-          const timeStr = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const timeStr = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
           const msg = action === 'picked_up'
             ? `${child.name} was picked up by ${vanLabel} (${driverName}) at ${timeStr}.`
             : `${child.name} was dropped off safely by ${vanLabel} (${driverName}) at ${timeStr}.`;
@@ -2740,6 +2934,15 @@ const server = http.createServer(async (req, res) => {
             INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
           `).run(generateId('notif'), child.parent_id, logEntry.van_id, vanLabel, action, now, msg, now);
+
+          dispatchWebPushToUsers([child.parent_id], {
+            title: action === 'picked_up' ? `🎒 ${child.name} Picked Up` : `🏠 ${child.name} Dropped Off`,
+            body: msg,
+            tag: `campusride-student-${child.id}-${action}`,
+            url: '/parent/mobile',
+            eventType: action,
+            timestamp: now
+          });
         }
 
         firebaseHydrated = true;
@@ -2753,6 +2956,92 @@ const server = http.createServer(async (req, res) => {
           action,
           timestamp: now
         });
+      }
+
+      // WEB PUSH: Public VAPID Key
+      if (pathname === '/api/push/vapid-public-key' && req.method === 'GET') {
+        return sendJson(res, 200, { publicKey: VAPID_PUBLIC_KEY });
+      }
+
+      // WEB PUSH: Subscribe device for lock-screen / closed-app notifications
+      if (pathname === '/api/push/subscribe' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req);
+        const sub = body && body.subscription ? body.subscription : body;
+        const endpoint = sub && typeof sub.endpoint === 'string' ? sub.endpoint.trim() : '';
+        const p256dh = sub && sub.keys && typeof sub.keys.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
+        const auth = sub && sub.keys && typeof sub.keys.auth === 'string' ? sub.keys.auth.trim() : '';
+
+        if (!endpoint || !p256dh || !auth) {
+          return sendError(res, 400, 'Valid Web Push subscription (endpoint, keys.p256dh, keys.auth) is required');
+        }
+
+        const existing = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
+        const subId = existing ? existing.id : generateId('push');
+        const now = new Date().toISOString();
+        const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+
+        db.prepare(`
+          INSERT INTO push_subscriptions (id, user_id, role, endpoint, p256dh, auth, user_agent, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(endpoint) DO UPDATE SET
+            user_id = excluded.user_id,
+            role = excluded.role,
+            p256dh = excluded.p256dh,
+            auth = excluded.auth,
+            user_agent = excluded.user_agent
+        `).run(subId, user.id, user.role || 'parent', endpoint, p256dh, auth, ua, now);
+
+        const pushRecord = {
+          id: subId,
+          user_id: user.id,
+          role: user.role || 'parent',
+          endpoint,
+          p256dh,
+          auth,
+          user_agent: ua,
+          created_at: now
+        };
+        pushToFirebase(`push_subscriptions/${subId}`, pushRecord);
+        firebaseHydrated = true;
+        saveBackupJson();
+
+        return sendJson(res, 200, { success: true, id: subId });
+      }
+
+      // WEB PUSH: Unsubscribe device
+      if (pathname === '/api/push/unsubscribe' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const { endpoint } = await readJsonBody(req);
+        if (endpoint) {
+          const existing = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').get(endpoint, user.id);
+          db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').run(endpoint, user.id);
+          if (existing && existing.id) deleteFromFirebase(`push_subscriptions/${existing.id}`);
+          saveBackupJson();
+        }
+        return sendJson(res, 200, { success: true });
+      }
+
+      // WEB PUSH: Send Test Notification to current user's subscribed devices
+      if (pathname === '/api/push/test' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const subs = db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(user.id);
+        if (!subs || subs.length === 0) {
+          return sendError(res, 400, 'No active push subscription found for this device yet.');
+        }
+        const results = await Promise.all(subs.map(s => sendSingleWebPush(s, {
+          title: '🔔 CampusRide Alerts Active',
+          body: 'You will now receive instant pickup, drop-off & campus gate notifications even when the app is closed.',
+          tag: 'campusride-test',
+          url: '/parent/mobile',
+          eventType: 'test',
+          timestamp: new Date().toISOString()
+        })));
+        const delivered = results.filter(r => r && r.ok).length;
+        if (delivered === 0) {
+          return sendError(res, 502, 'Push endpoint rejected or timed out. Please re-enable notifications.');
+        }
+        return sendJson(res, 200, { success: true, delivered });
       }
 
       // PARENT DASHBOARD: Dedicated Notification Boards (Student Picked Up & Dropped + Campus Gate Entry/Exit)
