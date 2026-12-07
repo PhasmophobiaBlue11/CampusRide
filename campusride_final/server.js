@@ -285,6 +285,8 @@ function getFcmAccessToken() {
   });
 }
 
+let lastPushDiag = null;
+
 async function sendSingleFcmPush(subRow, payloadObj) {
   try {
     const fcmToken = String(subRow && subRow.endpoint || '').replace(/^fcm:\/\//, '').trim();
@@ -301,11 +303,6 @@ async function sendSingleFcmPush(subRow, payloadObj) {
         notification: {
           title: payloadObj.title || 'CampusRide Update',
           body: payloadObj.body || 'New transit update'
-        },
-        data: {
-          url: String(payloadObj.url || '/parent/mobile'),
-          eventType: String(payloadObj.eventType || 'alert'),
-          tag: String(payloadObj.tag || 'campusride-alert')
         },
         android: {
           priority: 'HIGH',
@@ -352,14 +349,17 @@ async function sendSingleFcmPush(subRow, payloadObj) {
   }
 }
 
-function dispatchWebPushToUsers(userIds, payloadObj) {
+async function dispatchWebPushToUsers(userIds, payloadObj) {
   try {
     const uniqueUsers = [...new Set((userIds || []).filter(Boolean))];
-    if (uniqueUsers.length === 0) return;
+    if (uniqueUsers.length === 0) return [];
 
     const placeholders = uniqueUsers.map(() => '?').join(',');
     const subs = db.prepare(`SELECT * FROM push_subscriptions WHERE user_id IN (${placeholders})`).all(...uniqueUsers);
-    if (!subs || subs.length === 0) return;
+    if (!subs || subs.length === 0) {
+      lastPushDiag = { time: new Date().toISOString(), users: uniqueUsers.length, matchedSubs: 0, results: [] };
+      return [];
+    }
 
     // Group by user: if user has native APK FCM token(s), send ONLY to APK and skip Chrome web-push
     const subsByUser = new Map();
@@ -385,11 +385,21 @@ function dispatchWebPushToUsers(userIds, payloadObj) {
         }
       }
     }
-    if (tasks.length > 0) {
-      Promise.allSettled(tasks).catch(() => {});
-    }
+    if (tasks.length === 0) return [];
+    const settled = await Promise.allSettled(tasks);
+    const results = settled.map(r => r.status === 'fulfilled' ? r.value : { ok: false, error: String(r.reason) });
+    lastPushDiag = {
+      time: new Date().toISOString(),
+      event: payloadObj && payloadObj.eventType || 'alert',
+      matchedSubs: subs.length,
+      sentCount: results.length,
+      results
+    };
+    return results;
   } catch (err) {
+    lastPushDiag = { time: new Date().toISOString(), error: err.message };
     console.warn('[WebPush] Dispatch notice:', err.message);
+    return [];
   }
 }
 
@@ -1414,10 +1424,29 @@ const server = http.createServer(async (req, res) => {
           });
           return res.end();
         }
+        const fcmCheck = urlObj.searchParams.get('fcmCheck') === '1';
+        let diag = null;
+        if (fcmCheck) {
+          const auth = await getFcmAccessToken();
+          let fcmCount = 0;
+          let webCount = 0;
+          try {
+            fcmCount = db.prepare("SELECT count(*) as c FROM push_subscriptions WHERE endpoint LIKE 'fcm://%'").get().c;
+            webCount = db.prepare("SELECT count(*) as c FROM push_subscriptions WHERE endpoint NOT LIKE 'fcm://%'").get().c;
+          } catch {}
+          diag = {
+            fcmOAuthOk: Boolean(auth && auth.accessToken),
+            fcmOAuthError: (auth && auth.error) || null,
+            fcmCount,
+            webCount,
+            lastPushDiag
+          };
+        }
         return sendJson(res, 200, {
           status: 'ok',
           service: 'CampusRide',
           fcmConfigured: Boolean(getFcmCredentials()),
+          ...(diag ? { diag } : {}),
           uptime: Math.floor(process.uptime()),
           timestamp: new Date().toISOString()
         });
@@ -2740,7 +2769,7 @@ const server = http.createServer(async (req, res) => {
         const parentIdsForPush = trackingChildren.map(c => c.parent_id).filter(Boolean);
         if (parentIdsForPush.length > 0) {
           const isEntryScan = scanType === 'entry';
-          dispatchWebPushToUsers(parentIdsForPush, {
+          await dispatchWebPushToUsers(parentIdsForPush, {
             title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
             body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
             tag: `campusride-gate-${driver.id}-${scanType}`,
@@ -3139,7 +3168,7 @@ const server = http.createServer(async (req, res) => {
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
           `).run(generateId('notif'), child.parent_id, logEntry.van_id, vanLabel, action, now, msg, now);
 
-          dispatchWebPushToUsers([child.parent_id], {
+          await dispatchWebPushToUsers([child.parent_id], {
             title: action === 'picked_up' ? `🎒 ${child.name} Picked Up` : `🏠 ${child.name} Dropped Off`,
             body: msg,
             tag: `campusride-student-${child.id}-${action}`,
