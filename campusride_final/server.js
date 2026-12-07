@@ -170,12 +170,36 @@ let cachedFcmToken = { token: null, expiresAt: 0 };
 
 function getFcmCredentials() {
   try {
-    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    let rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if (rawJson) {
+      let s = String(rawJson).trim();
+      if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"'))) {
+        try {
+          const unwrapped = JSON.parse(s);
+          if (typeof unwrapped === 'string') s = unwrapped.trim();
+        } catch {}
+      }
+      // Escape literal newlines inside quoted strings if pasted into single-line UI with raw breaks
+      let parsed = null;
+      try {
+        parsed = JSON.parse(s);
+      } catch {
+        // Fallback: extract client_email, project_id, private_key via regex if JSON formatting was mangled by copy-paste
+        const emailMatch = s.match(/"client_email"\s*:\s*"([^"]+)"/);
+        const projMatch = s.match(/"project_id"\s*:\s*"([^"]+)"/);
+        const keyMatch = s.match(/"private_key"\s*:\s*"([\s\S]+?)"/);
+        if (emailMatch && keyMatch) {
+          parsed = {
+            project_id: projMatch ? projMatch[1] : 'campusride-425bc',
+            client_email: emailMatch[1],
+            private_key: keyMatch[1]
+          };
+        }
+      }
       if (parsed && parsed.client_email && parsed.private_key) {
         return {
           projectId: parsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc',
-          clientEmail: parsed.client_email,
+          clientEmail: String(parsed.client_email).trim(),
           privateKey: String(parsed.private_key).replace(/\\n/g, '\n')
         };
       }
@@ -1380,6 +1404,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           status: 'ok',
           service: 'CampusRide',
+          fcmConfigured: Boolean(getFcmCredentials()),
           uptime: Math.floor(process.uptime()),
           timestamp: new Date().toISOString()
         });
