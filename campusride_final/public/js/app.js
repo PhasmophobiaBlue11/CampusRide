@@ -128,7 +128,7 @@
                     <span class="text-2xl">🚌</span>
                     <div>
                       <div class="text-xs font-bold text-slate-900 dark:text-white">Driver Portal</div>
-                      <div class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Van console & journeys</div>
+                      <div class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Students pickup & drop console</div>
                     </div>
                   </div>
                   <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/60 px-2 py-0.5 rounded-md">/driver</span>

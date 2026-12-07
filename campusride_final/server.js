@@ -147,6 +147,7 @@ function saveBackupJson() {
       staff_requests: db.prepare('SELECT * FROM staff_requests').all(),
       sessions: db.prepare('SELECT * FROM sessions').all(),
       van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
+      student_logs: db.prepare('SELECT * FROM student_transit_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
     fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
@@ -281,6 +282,19 @@ function restoreBackupJson() {
       }
     }
 
+    // Restore student pickup/drop transit logs
+    if (Array.isArray(data.student_logs)) {
+      const insertStl = db.prepare(`
+        INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const sl of data.student_logs) {
+        if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
+          insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.marked_by || '', sl.timestamp);
+        }
+      }
+    }
+
     console.log('[CampusRide] Verified and synchronized backup data from campusride_backup.json');
   } catch (err) {
     console.warn('[CampusRide] Notice restoring backup JSON:', err.message);
@@ -334,8 +348,9 @@ async function restoreFromFirebase() {
   }
 
   // 2. Fetch remaining collections in parallel
-  const [logsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap] = await Promise.all([
+  const [logsMap, studentLogsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap] = await Promise.all([
     fetchEndpoint('van_logs'),
+    fetchEndpoint('student_logs'),
     fetchEndpoint('users'),
     fetchEndpoint('driver_profiles'),
     fetchEndpoint('parents'),
@@ -351,6 +366,18 @@ async function restoreFromFirebase() {
     for (const l of Object.values(logsMap)) {
       if (l && l.id && !isDeleted(l.driver_id)) {
         insertLog.run(l.id, l.qr_identifier || '', l.driver_id, l.driver_name || '', l.driver_label || '', l.event_type, l.scanned_by || '', l.timestamp);
+      }
+    }
+  }
+
+  if (studentLogsMap) {
+    const insertStl = db.prepare(`
+      INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const sl of Object.values(studentLogsMap)) {
+      if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
+        insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.marked_by || '', sl.timestamp);
       }
     }
   }
@@ -482,15 +509,25 @@ function pruneOldLogs(retentionDays = 180) {
     if (!firebaseHydrated) return 0;
     const cutoffIso = new Date(Date.now() - retentionDays * 86400000).toISOString();
     const oldRows = db.prepare('SELECT id FROM van_logs WHERE timestamp < ?').all(cutoffIso);
-    if (!oldRows || oldRows.length === 0) return 0;
+    const oldStudentRows = db.prepare('SELECT id FROM student_transit_logs WHERE timestamp < ?').all(cutoffIso);
+    if ((!oldRows || oldRows.length === 0) && (!oldStudentRows || oldStudentRows.length === 0)) return 0;
 
-    db.prepare('DELETE FROM van_logs WHERE timestamp < ?').run(cutoffIso);
-    for (const row of oldRows) {
-      if (row && row.id) deleteFromFirebase(`van_logs/${row.id}`);
+    if (oldRows && oldRows.length > 0) {
+      db.prepare('DELETE FROM van_logs WHERE timestamp < ?').run(cutoffIso);
+      for (const row of oldRows) {
+        if (row && row.id) deleteFromFirebase(`van_logs/${row.id}`);
+      }
+    }
+    if (oldStudentRows && oldStudentRows.length > 0) {
+      db.prepare('DELETE FROM student_transit_logs WHERE timestamp < ?').run(cutoffIso);
+      for (const row of oldStudentRows) {
+        if (row && row.id) deleteFromFirebase(`student_logs/${row.id}`);
+      }
     }
     saveBackupJson();
-    console.log(`[CampusRide Auto-Prune] Automatically deleted ${oldRows.length} log(s) older than ${retentionDays} days.`);
-    return oldRows.length;
+    const totalPruned = (oldRows ? oldRows.length : 0) + (oldStudentRows ? oldStudentRows.length : 0);
+    console.log(`[CampusRide Auto-Prune] Automatically deleted ${totalPruned} log(s) older than ${retentionDays} days.`);
+    return totalPruned;
   } catch (err) {
     console.warn('[CampusRide Auto-Prune] Notice pruning old logs:', err.message);
     return 0;
@@ -661,9 +698,24 @@ function initDatabase() {
       created_at INTEGER NOT NULL,
       last_active INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS student_transit_logs (
+      id TEXT PRIMARY KEY,
+      child_id TEXT NOT NULL,
+      child_name TEXT NOT NULL,
+      parent_id TEXT,
+      van_id TEXT NOT NULL,
+      van_label TEXT,
+      driver_name TEXT,
+      event_type TEXT NOT NULL, -- 'picked_up' | 'dropped'
+      marked_by TEXT,
+      timestamp TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_van_logs_ts ON van_logs(timestamp);
     CREATE INDEX IF NOT EXISTS idx_van_logs_drv ON van_logs(driver_id, timestamp);
+    CREATE INDEX IF NOT EXISTS idx_stl_child_ts ON student_transit_logs(child_id, timestamp);
+    CREATE INDEX IF NOT EXISTS idx_stl_parent_ts ON student_transit_logs(parent_id, timestamp);
+    CREATE INDEX IF NOT EXISTS idx_stl_van_ts ON student_transit_logs(van_id, timestamp);
 
 
   `);
@@ -861,52 +913,11 @@ function renumberAllDrivers(type) {
   });
 }
 
-// Safety net check: Van entered campus in last 12h without a journey start or exit
+// Legacy safety-check stub: journey requirement removed in favor of per-student Picked Up / Dropped tracking
 function runPendingJourneysSafetyCheck() {
-  const cutoff = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
-  // Find entries in the last 12h
-  const entries = db.prepare(`
-    SELECT * FROM van_logs 
-    WHERE event_type = 'entry' AND timestamp >= ? 
-    ORDER BY timestamp DESC
-  `).all(cutoff);
-
-  let newAlertsCount = 0;
-  for (const entry of entries) {
-    // Check if there is an exit or journey_start after this entry for the same driver
-    const nextEvent = db.prepare(`
-      SELECT event_type FROM van_logs 
-      WHERE driver_id = ? AND timestamp > ? 
-      AND (event_type = 'journey_start' OR event_type = 'exit')
-      LIMIT 1
-    `).get(entry.driver_id, entry.timestamp);
-
-    if (!nextEvent) {
-      const sourceId = `entry_alert_${entry.id}`;
-      const existing = db.prepare('SELECT id FROM ride_alerts WHERE source_id = ?').get(sourceId);
-      if (!existing) {
-        const timeFormatted = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const alertId = generateId('alt');
-        db.prepare(`
-          INSERT INTO ride_alerts (id, van_id, van_label, driver_name, alert_type, severity, message, audience, target_user_id, source_id, read, created_at)
-          VALUES (?, ?, ?, ?, 'entry_no_journey', 'warning', ?, 'all', NULL, ?, 0, ?)
-        `).run(
-          alertId,
-          entry.driver_id,
-          entry.driver_label || 'Van',
-          entry.driver_name || 'Driver',
-          `Safety Alert: ${entry.driver_label || 'Van'} entered campus at ${timeFormatted} but has not started journey.`,
-          sourceId,
-          new Date().toISOString()
-        );
-        newAlertsCount++;
-      }
-    }
-  }
-
-  if (newAlertsCount > 0) {
-    broadcastEvent('alert_updated', { newAlertsCount });
-  }
+  try {
+    db.prepare("DELETE FROM ride_alerts WHERE alert_type = 'entry_no_journey'").run();
+  } catch (e) {}
 }
 
 // Parse JSON body helper
@@ -2657,149 +2668,94 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, deletedCount: toDeleteRows.length });
       }
 
-      // DRIVER JOURNEY: Start Journey (§7.8)
-      if (pathname === '/api/journey/start' && req.method === 'POST') {
+      // DRIVER: Mark Student Picked Up or Dropped (Strict prerequisite: must be Picked Up before marking Dropped)
+      if (pathname === '/api/student-status' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        let { vanId, lat, lng } = await readJsonBody(req);
-        
-        // Auto-resolve van if not directly provided
-        if (!vanId && user.driverProfile && user.driverProfile.selected_van_id) {
-          vanId = user.driverProfile.selected_van_id;
+        const body = await readJsonBody(req);
+        const childId = (body.childId || '').trim();
+        const action = (body.action || '').trim().toLowerCase();
+        let vanId = (body.vanId || '').trim();
+
+        if (!childId) return sendError(res, 400, 'childId is required');
+        if (action !== 'picked_up' && action !== 'dropped') {
+          return sendError(res, 400, 'Invalid action. Expected picked_up or dropped.');
         }
 
-        let van = vanId ? db.prepare('SELECT * FROM drivers WHERE id = ?').get(vanId) : null;
-        if (!van) {
-          van = db.prepare("SELECT * FROM drivers WHERE type = 'van' AND (phone = ? OR driver_name = ?)").get(user.phone || '', user.display_name || '');
-        }
-        if (!van) {
-          van = db.prepare("SELECT * FROM drivers WHERE type = 'van' ORDER BY created_at ASC LIMIT 1").get();
-        }
-        if (!van) return sendError(res, 404, 'No transport van found. Please have gate staff register your van first.');
+        const child = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE id = ?').get(childId);
+        if (!child) return sendError(res, 404, 'Student record not found');
 
-        vanId = van.id;
+        const resolvedVanId = vanId || child.van_id || (user.driverProfile && user.driverProfile.selected_van_id);
+        const van = resolvedVanId ? db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(resolvedVanId) : null;
+        const vanLabel = (van && van.label) || child.van_label || 'Van';
+        const driverName = (van && van.driver_name) || user.display_name || user.username || 'Driver';
+
+        // Enforce strict Picked Up -> Dropped alternation
+        const latest = db.prepare(`
+          SELECT event_type, timestamp 
+          FROM student_transit_logs 
+          WHERE child_id = ? 
+          ORDER BY timestamp DESC LIMIT 1
+        `).get(child.id);
+
+        if (action === 'picked_up') {
+          if (latest && latest.event_type === 'picked_up') {
+            return sendError(res, 400, `${child.name} is already marked Picked Up. Please mark Dropped when dropped off.`);
+          }
+        } else if (action === 'dropped') {
+          if (!latest || latest.event_type !== 'picked_up') {
+            return sendError(res, 400, `Cannot mark ${child.name} as Dropped before marking Picked Up first.`);
+          }
+        }
+
         const now = new Date().toISOString();
-
-        // Update driver profile with this resolved van
-        if (user.driverProfile) {
-          db.prepare('UPDATE driver_profiles SET selected_van_id = ?, selected_van_label = ? WHERE user_id = ?').run(van.id, van.label, user.id);
-        }
-
-        // Record journey_start log
-        const startLogId = generateId('log');
-        db.prepare(`
-          INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
-          VALUES (?, '', ?, ?, ?, 'journey_start', ?, ?)
-        `).run(startLogId, van.id, van.driver_name, van.label, user.display_name || user.email, now);
-
-        pushToFirebase(`van_logs/${startLogId}`, {
-          id: startLogId,
-          qr_identifier: '',
-          driver_id: van.id,
-          driver_name: van.driver_name,
-          driver_label: van.label,
-          event_type: 'journey_start',
-          scanned_by: user.display_name || user.email,
+        const logId = generateId('stl');
+        const markedBy = user.display_name || user.username || driverName;
+        const logEntry = {
+          id: logId,
+          child_id: child.id,
+          child_name: child.name,
+          parent_id: child.parent_id || null,
+          van_id: resolvedVanId || '',
+          van_label: vanLabel,
+          driver_name: driverName,
+          event_type: action,
+          marked_by: markedBy,
           timestamp: now
-        });
+        };
 
-        // Clear pending entry alerts
-        db.prepare('DELETE FROM ride_alerts WHERE van_id = ? AND alert_type = \'entry_no_journey\'').run(van.id);
+        db.prepare(`
+          INSERT INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(logId, logEntry.child_id, logEntry.child_name, logEntry.parent_id, logEntry.van_id, logEntry.van_label, logEntry.driver_name, logEntry.event_type, logEntry.marked_by, logEntry.timestamp);
 
-        // Mark location live with real hardware coordinates (no dummy city coordinates)
-        const realLat = (lat !== undefined && lat !== null && !isNaN(Number(lat)) && Number(lat) !== 0) ? Number(lat) : null;
-        const realLng = (lng !== undefined && lng !== null && !isNaN(Number(lng)) && Number(lng) !== 0) ? Number(lng) : null;
+        pushToFirebase(`student_logs/${logId}`, logEntry);
 
-        if (realLat !== null && realLng !== null) {
-          db.prepare(`
-            INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at)
-            VALUES (?, ?, ?, ?, 1, ?)
-            ON CONFLICT(van_id) DO UPDATE SET lat = excluded.lat, lng = excluded.lng, live = 1, updated_at = excluded.updated_at
-          `).run(van.id, van.label, realLat, realLng, now);
-        } else {
-          db.prepare(`
-            INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at)
-            VALUES (?, ?, 0, 0, 1, ?)
-            ON CONFLICT(van_id) DO UPDATE SET live = 1, updated_at = excluded.updated_at
-          `).run(van.id, van.label, now);
-        }
-
-        // Notify tracking parents
-        const formattedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const trackingChildren = db.prepare('SELECT parent_id FROM children WHERE van_id = ?').all(van.id);
-        for (const child of trackingChildren) {
+        // Notify parent in notification history
+        if (child.parent_id) {
+          const timeStr = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const msg = action === 'picked_up'
+            ? `${child.name} was picked up by ${vanLabel} (${driverName}) at ${timeStr}.`
+            : `${child.name} was dropped off safely by ${vanLabel} (${driverName}) at ${timeStr}.`;
           db.prepare(`
             INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
-            VALUES (?, ?, ?, ?, 'journey_start', ?, ?, 0, ?)
-          `).run(generateId('notif'), child.parent_id, van.id, van.label, now, `${van.label} has started its journey at ${formattedTime}! Live GPS tracking is now active.`, now);
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+          `).run(generateId('notif'), child.parent_id, logEntry.van_id, vanLabel, action, now, msg, now);
         }
 
-        const locRow = db.prepare('SELECT lat, lng FROM van_locations WHERE van_id = ?').get(van.id);
-        const finalLat = realLat !== null ? realLat : (locRow ? locRow.lat : 0);
-        const finalLng = realLng !== null ? realLng : (locRow ? locRow.lng : 0);
+        firebaseHydrated = true;
+        saveBackupJson();
+        broadcastEvent('student_transit', logEntry);
 
-        broadcastEvent('journey_started', { vanId: van.id, label: van.label, lat: finalLat, lng: finalLng });
-        return sendJson(res, 200, { success: true, vanId: van.id, label: van.label, live: true, lat: finalLat, lng: finalLng });
-      }
-
-      // DRIVER JOURNEY: Get Status
-      if (pathname === '/api/journey/status' && req.method === 'GET') {
-        const vanId = urlObj.searchParams.get('vanId');
-        if (!vanId) return sendJson(res, 200, { live: false });
-        const loc = db.prepare('SELECT live, lat, lng FROM van_locations WHERE van_id = ?').get(vanId);
         return sendJson(res, 200, {
-          live: Boolean(loc && loc.live),
-          lat: loc ? loc.lat : null,
-          lng: loc ? loc.lng : null
+          success: true,
+          log: logEntry,
+          childId: child.id,
+          action,
+          timestamp: now
         });
       }
 
-      // DRIVER JOURNEY: End Journey
-      if (pathname === '/api/journey/end' && req.method === 'POST') {
-        if (!user) return sendError(res, 401, 'Unauthorized');
-        let { vanId } = await readJsonBody(req);
-        if (!vanId && user.driverProfile && user.driverProfile.selected_van_id) {
-          vanId = user.driverProfile.selected_van_id;
-        }
-        const now = new Date().toISOString();
-        if (vanId) {
-          db.prepare('UPDATE van_locations SET live = 0, updated_at = ? WHERE van_id = ?').run(now, vanId);
-          pushToFirebase(`van_locations/${vanId}/live`, 0);
-          const van = db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId);
-          if (van) {
-            const endLogId = generateId('log');
-            db.prepare(`
-              INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
-              VALUES (?, '', ?, ?, ?, 'journey_end', ?, ?)
-            `).run(endLogId, van.id, van.driver_name, van.label, user.display_name || user.username || user.email, now);
-
-            pushToFirebase(`van_logs/${endLogId}`, {
-              id: endLogId,
-              qr_identifier: '',
-              driver_id: van.id,
-              driver_name: van.driver_name,
-              driver_label: van.label,
-              event_type: 'journey_end',
-              scanned_by: user.display_name || user.username || user.email,
-              timestamp: now
-            });
-
-            // Notify parents that journey completed
-            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const trackingChildren = db.prepare('SELECT parent_id FROM children WHERE van_id = ?').all(van.id);
-            for (const child of trackingChildren) {
-              db.prepare(`
-                INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
-                VALUES (?, ?, ?, ?, 'journey_end', ?, ?, 0, ?)
-              `).run(generateId('notif'), child.parent_id, van.id, van.label, now, `${van.label} completed its transit journey at ${timeStr}.`, now);
-            }
-          }
-          broadcastEvent('journey_ended', { vanId, label: van?.label, timestamp: now });
-          saveBackupJson();
-        }
-        return sendJson(res, 200, { success: true, live: false });
-      }
-
-      // PARENT DASHBOARD: Dedicated Notification Boards (Journey Activity + Campus Gate Entry/Exit)
+      // PARENT DASHBOARD: Dedicated Notification Boards (Student Picked Up & Dropped + Campus Gate Entry/Exit)
       if (pathname === '/api/parent/boards' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         
@@ -2814,24 +2770,39 @@ const server = http.createServer(async (req, res) => {
           van = db.prepare('SELECT id, label, driver_name, van_no, phone, vehicle_type FROM drivers WHERE id = ?').get(targetVanId);
         }
 
+        const childrenRows = db.prepare(`
+          SELECT id, name, van_id, van_label, created_at 
+          FROM children 
+          WHERE parent_id = ? 
+          ORDER BY created_at ASC
+        `).all(user.id);
+
+        const enrichedChildren = childrenRows.map(ch => {
+          const lastLog = db.prepare(`
+            SELECT event_type, timestamp 
+            FROM student_transit_logs 
+            WHERE child_id = ? 
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(ch.id);
+          return {
+            ...ch,
+            last_event: lastLog ? lastLog.event_type : null,
+            last_event_time: lastLog ? lastLog.timestamp : null
+          };
+        });
+
+        const pickupDropLogs = db.prepare(`
+          SELECT id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp
+          FROM student_transit_logs
+          WHERE parent_id = ? OR child_id IN (SELECT id FROM children WHERE parent_id = ?)
+          ORDER BY timestamp DESC LIMIT 50
+        `).all(user.id, user.id);
+
         const vanId = van ? van.id : null;
-        let isJourneyActive = false;
         let isCampusPresent = false;
-        let journeyLogs = [];
         let gateLogs = [];
 
         if (vanId) {
-          const loc = db.prepare('SELECT live FROM van_locations WHERE van_id = ?').get(vanId);
-          isJourneyActive = Boolean(loc && loc.live);
-
-          // Journey Activity Board: 'journey_start' and 'journey_end'
-          journeyLogs = db.prepare(`
-            SELECT id, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp 
-            FROM van_logs 
-            WHERE driver_id = ? AND (event_type = 'journey_start' OR event_type = 'journey_end')
-            ORDER BY timestamp DESC LIMIT 30
-          `).all(vanId);
-
           // Campus Gate Security Board: 'entry' and 'exit'
           gateLogs = db.prepare(`
             SELECT id, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp 
@@ -2847,9 +2818,9 @@ const server = http.createServer(async (req, res) => {
 
         return sendJson(res, 200, {
           van,
-          isJourneyActive,
+          children: enrichedChildren,
           isCampusPresent,
-          journeyLogs,
+          pickupDropLogs,
           gateLogs
         });
       }
@@ -2964,6 +2935,11 @@ const server = http.createServer(async (req, res) => {
         const childId = pathname.split('/')[3];
         db.prepare('DELETE FROM children WHERE id = ? AND parent_id = ?').run(childId, user.id);
         deleteFromFirebase(`children/${childId}`);
+        const oldChildLogs = db.prepare('SELECT id FROM student_transit_logs WHERE child_id = ?').all(childId);
+        db.prepare('DELETE FROM student_transit_logs WHERE child_id = ?').run(childId);
+        for (const row of oldChildLogs) {
+          if (row && row.id) deleteFromFirebase(`student_logs/${row.id}`);
+        }
 
         const remChild = db.prepare('SELECT van_id, van_label FROM children WHERE parent_id = ? AND van_id IS NOT NULL LIMIT 1').get(user.id);
         if (remChild) {
@@ -2976,18 +2952,47 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true });
       }
 
-      // DRIVER: "View My Students" (child names + addresses + coordinates, NO parent phone, §7.8 & §10)
+      // DRIVER: "View My Students" (child names + addresses + coordinates + Picked Up / Dropped state, NO parent phone)
       if (pathname === '/api/my-students' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const vanId = urlObj.searchParams.get('vanId') || (user.driverProfile && user.driverProfile.selected_van_id);
         if (!vanId) return sendJson(res, 200, { students: [] });
 
-        const students = db.prepare(`
+        const rows = db.prepare(`
           SELECT c.id, c.name, p.address, p.address_lat, p.address_lng
           FROM children c
-          JOIN parents p ON c.parent_id = p.user_id
+          LEFT JOIN parents p ON c.parent_id = p.user_id
           WHERE c.van_id = ?
+          ORDER BY c.name ASC
         `).all(vanId);
+
+        const students = rows.map(st => {
+          const latest = db.prepare(`
+            SELECT event_type, timestamp
+            FROM student_transit_logs
+            WHERE child_id = ?
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(st.id);
+          const lastPicked = db.prepare(`
+            SELECT timestamp FROM student_transit_logs
+            WHERE child_id = ? AND event_type = 'picked_up'
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(st.id);
+          const lastDropped = db.prepare(`
+            SELECT timestamp FROM student_transit_logs
+            WHERE child_id = ? AND event_type = 'dropped'
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(st.id);
+
+          return {
+            ...st,
+            address: st.address || '',
+            last_event: latest ? latest.event_type : null,
+            last_event_time: latest ? latest.timestamp : null,
+            picked_up_at: lastPicked ? lastPicked.timestamp : null,
+            dropped_at: lastDropped ? lastDropped.timestamp : null
+          };
+        });
 
         return sendJson(res, 200, { students });
       }

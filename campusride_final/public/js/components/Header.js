@@ -290,7 +290,7 @@ class HeaderComponent {
 
         <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex justify-between items-center">
           <button id="mark-all-alerts-read-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3">Mark All Read</button>
-          <button id="run-safety-check-btn" class="cr-btn cr-btn-primary text-xs py-1.5 px-3">Check Journeys</button>
+          <button id="run-safety-check-btn" class="cr-btn cr-btn-primary text-xs py-1.5 px-3">Refresh Alerts</button>
         </div>
       </div>
     `;

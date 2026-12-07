@@ -1,18 +1,27 @@
 // CampusRide — Parent Dashboard with Dedicated Notification Boards
-// Board 1: Van Journey Activity (Started & Ended with date/time)
+// Board 1: Student Picked Up & Dropped Notification Board (with child name, driver, date & time)
 // Board 2: Campus Security Gate Activity (Entered & Exited campus with date/time)
-// Zero Maps / GPS dependency
+// Section 3: Assigned Students (Always visible below notification boards, zero tabs)
 class ParentHomePage {
   static currentVanId = null;
   static hasAttachedSSE = false;
 
   static formatDateTime(isoString) {
-    if (!isoString) return '--';
+    if (!isoString) return { date: '--', time: '--', full: '--' };
     const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
+    if (isNaN(d.getTime())) return { date: isoString, time: '--', full: isoString };
     const datePart = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
     const timePart = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return { date: datePart, time: timePart, full: `${datePart} at ${timePart}` };
+  }
+
+  static escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // --- DEVICE-FIRST STORAGE & SYNC ---
@@ -38,9 +47,9 @@ class ParentHomePage {
     let vans = [];
     let boards = {
       van: null,
-      isJourneyActive: false,
+      children: [],
       isCampusPresent: false,
-      journeyLogs: [],
+      pickupDropLogs: [],
       gateLogs: []
     };
 
@@ -63,7 +72,15 @@ class ParentHomePage {
       vans = vRes.drivers || [];
       boards = bRes || boards;
 
-      // Save to device storage
+      // Enrich children with last_event from boards if present
+      if (Array.isArray(boards.children) && boards.children.length > 0) {
+        const statusById = new Map(boards.children.map(ch => [ch.id, ch]));
+        children = children.map(c => {
+          const match = statusById.get(c.id);
+          return match ? { ...c, last_event: match.last_event, last_event_time: match.last_event_time } : c;
+        });
+      }
+
       ParentHomePage.saveDeviceParentData(user.id, { children, vans, boards });
     } catch (e) {
       console.warn('Network sync notice:', e.message);
@@ -71,14 +88,15 @@ class ParentHomePage {
 
     const van = (children.length > 0 && boards.van) ? boards.van : null;
     ParentHomePage.currentVanId = van ? van.id : null;
-    const isLive = Boolean(van && boards.isJourneyActive);
     const isInside = Boolean(van && boards.isCampusPresent);
+
+    const pickupDropLogs = boards.pickupDropLogs || [];
+    const gateLogs = boards.gateLogs || [];
+    const pickedUpChildren = children.filter(c => c.last_event === 'picked_up');
+    const anyPickedUp = pickedUpChildren.length > 0;
 
     const vanName = van ? `${van.label} (${van.van_no || 'Campus Transit'})` : 'No Van Selected';
     const driverName = van ? (van.driver_name || 'Assigned Driver') : '';
-
-    const journeyLogs = boards.journeyLogs || [];
-    const gateLogs = boards.gateLogs || [];
 
     if (window.CAMPUSRIDE_MOBILE_MODE) {
       return `
@@ -87,59 +105,63 @@ class ParentHomePage {
           <div class="bg-gradient-to-r from-indigo-700 via-blue-700 to-indigo-900 text-white p-3.5 rounded-2xl shadow-md space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
-                <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : isLive ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
-                <span id="parent-hero-badge">${!van ? 'No Van Assigned' : isLive ? 'En Route Now' : isInside ? 'Inside Campus' : 'Van At Rest'}</span>
+                <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : anyPickedUp ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
+                <span id="parent-hero-badge">${!van ? 'No Van Assigned' : anyPickedUp ? 'Child Picked Up' : isInside ? 'Van Inside Campus' : 'Waiting / Safe'}</span>
               </span>
               <span class="text-[10px] font-semibold text-indigo-100">🔒 Safe Transit</span>
             </div>
             <div>
-              <h1 class="text-lg font-black leading-tight">${vanName}</h1>
+              <h1 class="text-lg font-black leading-tight">${ParentHomePage.escapeHtml(vanName)}</h1>
               <p class="text-[11px] text-indigo-100 mt-0.5 truncate">
-                ${van ? `Driver: <b>${driverName}</b> • ${children.map(c => c.name).join(', ')}` : 'Tap + Add Student below to search and select your campus van.'}
+                ${van ? `Driver: <b>${ParentHomePage.escapeHtml(driverName)}</b> • ${children.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')}` : 'Tap + Add Student below to search and select your campus van.'}
               </p>
             </div>
           </div>
 
-          <!-- 2. Journey Activity Notification Board -->
+          <!-- 2. Student Picked Up & Dropped Notification Board -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div class="flex items-center gap-2">
-                <span class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-base">🚌</span>
+                <span class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-base">🎒</span>
                 <div>
-                  <h2 class="font-bold text-xs text-slate-900 dark:text-white leading-tight">Journey Activity Board</h2>
-                  <p class="text-[10px] text-slate-500">Transit start & completion timeline</p>
+                  <h2 class="font-bold text-xs text-slate-900 dark:text-white leading-tight">Pickup & Drop Notifications</h2>
+                  <p class="text-[10px] text-slate-500">Child picked up & dropped updates</p>
                 </div>
               </div>
-              <span class="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg">${journeyLogs.length} events</span>
+              <span class="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg">${pickupDropLogs.length} events</span>
             </div>
 
-            ${isLive ? `
+            ${anyPickedUp ? `
               <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                <span class="text-lg">🚀</span>
-                <div class="text-[11px]"><div class="font-bold">Trip Currently In Progress</div><div class="opacity-80">Van is actively on its route.</div></div>
+                <span class="text-lg">🎒</span>
+                <div class="text-[11px]">
+                  <div class="font-bold">Currently Picked Up (${pickedUpChildren.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')})</div>
+                  <div class="opacity-80">Driver has marked pickup; drop-off confirmation will appear next.</div>
+                </div>
               </div>
             ` : ''}
 
-            <div id="journey-logs-list" class="space-y-2 max-h-52 overflow-y-auto pr-0.5">
-              ${journeyLogs.length === 0 ? `
+            <div id="pickup-drop-logs-list" class="space-y-2 max-h-52 overflow-y-auto pr-0.5">
+              ${pickupDropLogs.length === 0 ? `
                 <div class="text-center py-4 text-slate-400 text-xs">
-                  <span>⏳ No journey activity recorded yet.</span>
+                  <span>⏳ No pickup or drop updates recorded yet.</span>
                 </div>
-              ` : journeyLogs.map(log => {
-                const isStart = log.event_type === 'journey_start';
+              ` : pickupDropLogs.map(log => {
+                const isPickup = log.event_type === 'picked_up';
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
-                  <div class="p-2.5 rounded-xl border ${isStart ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20'} space-y-1">
+                  <div class="p-2.5 rounded-xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} space-y-1">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${isStart ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">
-                        <span>${isStart ? '🚀' : '🏁'}</span>
-                        <span>${isStart ? 'JOURNEY STARTED' : 'JOURNEY COMPLETED'}</span>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${isPickup ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'}">
+                        <span>${isPickup ? '🎒' : '🏠'}</span>
+                        <span>${isPickup ? 'PICKED UP' : 'DROPPED OFF'}</span>
                       </span>
                       <span class="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-200">${formatted.time}</span>
                     </div>
+                    <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${ParentHomePage.escapeHtml(log.child_name || 'Student')}</div>
                     <div class="text-[10px] text-slate-500 flex items-center justify-between">
                       <span>${formatted.date}</span>
-                      <span>Driver: ${log.driver_name || driverName}</span>
+                      <span>${ParentHomePage.escapeHtml(log.van_label || 'Van')} • ${ParentHomePage.escapeHtml(log.driver_name || driverName)}</span>
                     </div>
                   </div>
                 `;
@@ -187,7 +209,7 @@ class ParentHomePage {
                     </div>
                     <div class="text-[10px] text-slate-500 flex items-center justify-between">
                       <span>${formatted.date}</span>
-                      <span>By: ${log.scanned_by || 'Gate Staff'}</span>
+                      <span>By: ${ParentHomePage.escapeHtml(log.scanned_by || 'Gate Staff')}</span>
                     </div>
                   </div>
                 `;
@@ -217,20 +239,28 @@ class ParentHomePage {
                 <div class="text-center py-4 text-slate-400 text-xs">
                   No children added yet. Tap <b>+ Add Student</b> above to link your child with a van.
                 </div>
-              ` : children.map(c => `
-                <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-800/40">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center shrink-0">🎒</div>
-                    <div class="min-w-0">
-                      <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${c.name}</div>
-                      <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate">${c.van_label || 'Van'}</div>
+              ` : children.map(c => {
+                const isPicked = c.last_event === 'picked_up';
+                const isDropped = c.last_event === 'dropped';
+                return `
+                  <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
+                        ${isPicked ? '🎒' : isDropped ? '🏠' : '🧒'}
+                      </div>
+                      <div class="min-w-0">
+                        <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${ParentHomePage.escapeHtml(c.name)}</div>
+                        <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate">
+                          ${ParentHomePage.escapeHtml(c.van_label || 'Van')} • ${isPicked ? 'Picked Up' : isDropped ? 'Dropped Off' : 'Waiting Pickup'}
+                        </div>
+                      </div>
                     </div>
+                    <button class="delete-child-btn w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Student">
+                      🗑️
+                    </button>
                   </div>
-                  <button class="delete-child-btn w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0" data-id="${c.id}" title="Remove Student">
-                    🗑️
-                  </button>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
           </div>
         </div>
@@ -245,18 +275,18 @@ class ParentHomePage {
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold mb-2">
-                <span class="w-2.5 h-2.5 rounded-full ${!van ? 'bg-amber-300' : isLive ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-400'}"></span>
-                <span id="parent-hero-badge">${!van ? 'NO VAN ASSIGNED YET' : isLive ? 'VAN CURRENTLY EN ROUTE' : isInside ? 'VAN INSIDE CAMPUS' : 'VAN AT REST / IDLE'}</span>
+                <span class="w-2.5 h-2.5 rounded-full ${!van ? 'bg-amber-300' : anyPickedUp ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
+                <span id="parent-hero-badge">${!van ? 'NO VAN ASSIGNED YET' : anyPickedUp ? 'CHILD PICKED UP • IN TRANSIT' : isInside ? 'VAN INSIDE CAMPUS' : 'SAFE & WAITING'}</span>
               </div>
-              <h1 class="text-2xl sm:text-3xl font-black">${vanName}</h1>
+              <h1 class="text-2xl sm:text-3xl font-black">${ParentHomePage.escapeHtml(vanName)}</h1>
               <p class="text-xs sm:text-sm text-indigo-100 mt-1">
-                ${van ? `Driver: <b>${driverName}</b> • Student: <b>${children.map(c => c.name).join(', ')}</b>` : 'Tap <b>+ Add Student</b> below to search and select your campus van.'}
+                ${van ? `Driver: <b>${ParentHomePage.escapeHtml(driverName)}</b> • Student: <b>${children.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')}</b>` : 'Tap <b>+ Add Student</b> below to search and select your campus van.'}
               </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
               <span class="px-3 py-1.5 rounded-xl bg-white/10 text-white text-xs font-semibold border border-white/20">
-                🔒 Safe Transit Monitoring
+                🔒 Student Pickup & Drop Monitor
               </span>
             </div>
           </div>
@@ -265,57 +295,65 @@ class ParentHomePage {
         <!-- TWO DEDICATED NOTIFICATION BOARDS -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-          <!-- BOARD 1: Van Journey Activity (Started & Ended) -->
+          <!-- BOARD 1: Student Picked Up & Dropped Notifications -->
           <div class="cr-card p-5 sm:p-6 space-y-4 border-2 border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div class="flex items-center gap-2.5">
                 <div class="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-xl shadow-sm">
-                  🚌
+                  🎒
                 </div>
                 <div>
-                  <h2 class="font-bold text-base text-slate-900 dark:text-white leading-tight">Journey Activity Board</h2>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Transit start and completion timeline</p>
+                  <h2 class="font-bold text-base text-slate-900 dark:text-white leading-tight">Pickup & Drop Notification Board</h2>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Morning pickup & afternoon drop-off logs</p>
                 </div>
               </div>
               <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">
-                ${journeyLogs.length} events
+                ${pickupDropLogs.length} events
               </span>
             </div>
 
-            <!-- Active Journey Pulse Banner -->
-            ${isLive ? `
-              <div class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-3 animate-smooth-pulse">
-                <span class="text-2xl">🚀</span>
+            ${anyPickedUp ? `
+              <div class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-3">
+                <span class="text-2xl">🎒</span>
                 <div class="text-xs">
-                  <div class="font-bold">Trip Currently In Progress</div>
-                  <div class="text-[11px] opacity-80">Van is actively on its route. Parents will see completion when driver ends trip.</div>
+                  <div class="font-bold">Picked Up: ${pickedUpChildren.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')}</div>
+                  <div class="text-[11px] opacity-80">Driver marked pickup. Drop-off notification will appear once dropped off.</div>
                 </div>
               </div>
-            ` : ''}
+            ` : `
+              <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center gap-3">
+                <span class="text-2xl">🏠</span>
+                <div class="text-xs">
+                  <div class="font-bold">Waiting for Next Pickup / Drop</div>
+                  <div class="text-[11px] opacity-80">You will see instant updates here when the driver marks your child Picked Up or Dropped.</div>
+                </div>
+              </div>
+            `}
 
-            <!-- Journey Log Entries -->
-            <div id="journey-logs-list" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-              ${journeyLogs.length === 0 ? `
+            <!-- Pickup & Drop Log Entries -->
+            <div id="pickup-drop-logs-list" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+              ${pickupDropLogs.length === 0 ? `
                 <div class="text-center py-10 text-slate-400 text-xs space-y-1">
                   <div class="text-2xl">⏳</div>
-                  <div>No journey activity recorded yet.</div>
-                  <div class="text-[10px] text-slate-500">Events appear when the driver starts or ends transit.</div>
+                  <div>No pickup or drop notifications yet.</div>
+                  <div class="text-[10px] text-slate-500">Updates appear here as soon as the van driver marks your child Picked Up or Dropped.</div>
                 </div>
-              ` : journeyLogs.map(log => {
-                const isStart = log.event_type === 'journey_start';
+              ` : pickupDropLogs.map(log => {
+                const isPickup = log.event_type === 'picked_up';
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
-                  <div class="p-3.5 rounded-2xl border ${isStart ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20'} board-item-enter space-y-1.5">
+                  <div class="p-3.5 rounded-2xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} board-item-enter space-y-1.5">
                     <div class="flex items-center justify-between">
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isStart ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800' : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-800'}">
-                        <span>${isStart ? '🚀' : '🏁'}</span>
-                        <span>${isStart ? 'JOURNEY STARTED' : 'JOURNEY COMPLETED'}</span>
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPickup ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800' : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800'}">
+                        <span>${isPickup ? '🎒' : '🏠'}</span>
+                        <span>${isPickup ? 'PICKED UP' : 'DROPPED OFF'}</span>
                       </span>
                       <span class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">${formatted.time}</span>
                     </div>
+                    <div class="text-xs font-extrabold text-slate-900 dark:text-white">${ParentHomePage.escapeHtml(log.child_name || 'Student')}</div>
                     <div class="text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between pt-0.5">
                       <span>${formatted.date}</span>
-                      <span class="text-[11px] text-slate-500">Driver: ${log.driver_name || driverName}</span>
+                      <span class="text-[11px] text-slate-500 font-medium">${ParentHomePage.escapeHtml(log.van_label || 'Van')} • ${ParentHomePage.escapeHtml(log.driver_name || driverName)}</span>
                     </div>
                   </div>
                 `;
@@ -371,7 +409,7 @@ class ParentHomePage {
                     </div>
                     <div class="text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between pt-0.5">
                       <span>${formatted.date}</span>
-                      <span class="text-[11px] text-slate-500 font-medium">Checked by: ${log.scanned_by || 'Gate Staff'}</span>
+                      <span class="text-[11px] text-slate-500 font-medium">Checked by: ${ParentHomePage.escapeHtml(log.scanned_by || 'Gate Staff')}</span>
                     </div>
                   </div>
                 `;
@@ -405,22 +443,28 @@ class ParentHomePage {
               <div class="text-center py-8 text-slate-400 text-xs">
                 No children added yet. Tap "+ Add Student" to link your child with their campus van.
               </div>
-            ` : children.map(c => `
-              <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
-                <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center">
-                    🎒
+            ` : children.map(c => {
+              const isPicked = c.last_event === 'picked_up';
+              const isDropped = c.last_event === 'dropped';
+              return `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
+                  <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center">
+                      ${isPicked ? '🎒' : isDropped ? '🏠' : '🧒'}
+                    </div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900 dark:text-white">${ParentHomePage.escapeHtml(c.name)}</div>
+                      <div class="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
+                        Assigned Van: ${ParentHomePage.escapeHtml(c.van_label)} • ${isPicked ? '🟢 Picked Up' : isDropped ? '🏁 Dropped Off' : '⏳ Waiting'}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div class="font-bold text-sm text-slate-900 dark:text-white">${c.name}</div>
-                    <div class="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">Assigned Van: ${c.van_label}</div>
-                  </div>
+                  <button class="delete-child-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Child">
+                    🗑️
+                  </button>
                 </div>
-                <button class="delete-child-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" data-id="${c.id}" title="Remove Child">
-                  🗑️
-                </button>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
 
@@ -450,23 +494,24 @@ class ParentHomePage {
       };
     });
 
-    // Real-Time SSE Listener
-    if (!ParentHomePage.hasAttachedSSE && window.api.events) {
+    // Real-Time SSE Listener via window.api.on()
+    if (!ParentHomePage.hasAttachedSSE && window.api && typeof window.api.on === 'function') {
       ParentHomePage.hasAttachedSSE = true;
 
-      window.api.events.addEventListener('journey_started', () => {
-        window.showToast('🚀 Journey started! Van is now en route.', 'info');
-        setTimeout(() => window.location.reload(), 800);
-      });
-
-      window.api.events.addEventListener('journey_ended', () => {
-        window.showToast('🏁 Journey completed! Van reached destination.', 'info');
-        setTimeout(() => window.location.reload(), 800);
-      });
-
-      window.api.events.addEventListener('scan_recorded', (e) => {
+      window.api.on('student_transit', (payload) => {
         try {
-          const data = JSON.parse(e.data);
+          const name = payload && payload.child_name ? payload.child_name : 'Student';
+          if (payload && payload.event_type === 'picked_up') {
+            window.showToast(`🎒 ${name} was Picked Up by ${payload.van_label || 'Van'}!`, 'success');
+          } else if (payload && payload.event_type === 'dropped') {
+            window.showToast(`🏠 ${name} was Dropped Off safely!`, 'info');
+          }
+          setTimeout(() => window.location.reload(), 800);
+        } catch {}
+      });
+
+      window.api.on('scan_recorded', (data) => {
+        try {
           const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Exited Campus';
           window.showToast(`🛂 Security Gate: ${data.driver?.label || 'Van'} ${typeStr}`, 'info');
           setTimeout(() => window.location.reload(), 800);
@@ -642,7 +687,6 @@ class ParentHomePage {
       const name = modal.querySelector('#modal-child-name').value.trim();
       const vanId = hiddenVanInput.value.trim();
 
-      // Student Full Name Validation
       const nameParts = name.split(/\s+/).filter(Boolean);
       if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[1].length < 2) {
         return window.showToast('Please enter the student\'s full name (both first and last name, e.g. Rahul Sharma)', 'error');
