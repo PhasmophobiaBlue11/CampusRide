@@ -208,6 +208,28 @@ function normalizePemPrivateKey(rawKey) {
 
 function getFcmCredentials() {
   try {
+    // 1. Check Render Secret Files (/etc/secrets/firebase-sa.json or ./firebase-sa.json)
+    for (const secretPath of ['/etc/secrets/firebase-sa.json', path.join(__dirname, 'firebase-sa.json')]) {
+      try {
+        if (fs.existsSync(secretPath)) {
+          const fileParsed = JSON.parse(fs.readFileSync(secretPath, 'utf-8'));
+          if (fileParsed && fileParsed.client_email && fileParsed.private_key) {
+            const norm = normalizePemPrivateKey(fileParsed.private_key);
+            return {
+              projectId: String(fileParsed.project_id || process.env.FCM_PROJECT_ID || 'campusride-425bc').trim(),
+              clientEmail: String(fileParsed.client_email).trim(),
+              privateKey: norm.pem,
+              credSource: 'SECRET_FILE',
+              jsonParseOk: true,
+              b64Len: norm.b64Len,
+              keyHead: norm.keyHead
+            };
+          }
+        }
+      } catch {}
+    }
+
+    // 2. Check FIREBASE_SERVICE_ACCOUNT_JSON environment variable
     let rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
     if (rawJson) {
       let s = String(rawJson).trim();
