@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <title>Download CampusRide Android Apps</title>
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=logo-van-2026" />
+  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=logo-van-2026" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=logo-van-2026" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/assets/icon-192.png?v=logo-van-2026" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+    if (localStorage.getItem('campusride-dark') === 'true') {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
+</head>
+<body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+  <div class="max-w-4xl mx-auto px-4 py-6 sm:py-10 space-y-6">
+
+    <!-- Top Bar: Brand Logo & Language / Theme Controls -->
+    <header class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-700 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-600/25 shrink-0">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6v6"></path><path d="M15 6v6"></path><path d="M2 12h19.6"></path>
+            <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 7.3 19.6 7 19 7H5c-.6 0-1.1.3-1.4.8L2.2 12.8c-.1.4-.2.8-.2 1.2 0 .4.1.8.2 1.2.3 1.1.8 2.8.8 2.8h3"></path>
+            <circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="18" r="2"></circle>
+          </svg>
+        </div>
+        <div>
+          <div class="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">CampusRide</div>
+          <div id="apk-brand-sub" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Official Android App Downloads</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <select id="apk-lang-select" class="text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2 outline-none cursor-pointer shadow-sm">
+          <option value="en">EN</option>
+          <option value="mr">मराठी</option>
+          <option value="hi">हिन्दी</option>
+        </select>
+        <button type="button" id="apk-dark-btn" class="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-sm shadow-sm cursor-pointer" title="Toggle Dark Mode">
+          🌙
+        </button>
+      </div>
+    </header>
+
+    <!-- Hero Banner -->
+    <section class="rounded-3xl bg-gradient-to-br from-blue-900 via-indigo-900 to-slate-900 text-white p-6 sm:p-8 shadow-xl relative overflow-hidden">
+      <div class="relative z-10 flex flex-col sm:flex-row sm:items-center gap-5">
+        <img src="/assets/icon-192.png?v=logo-van-2026" alt="CampusRide Logo" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/10 p-1.5 border border-white/20 shadow-lg shrink-0" />
+        <div class="space-y-1.5">
+          <span id="apk-hero-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-blue-100">
+            🤖 Android APK Installer
+          </span>
+          <h1 id="apk-hero-title" class="text-2xl sm:text-3xl font-black tracking-tight">Download CampusRide App</h1>
+          <p id="apk-hero-desc" class="text-xs sm:text-sm text-blue-100/90 max-w-2xl leading-relaxed">
+            Select your role below to download the official Android APK and install it directly on your phone.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Role APK Download Cards (Parent, Driver, Gate Staff) -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+      <!-- 1. Parent APK -->
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900/60 p-5 shadow-sm hover:shadow-lg transition flex flex-col justify-between space-y-5">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-2xl">
+              👨‍👩‍👧
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-mono font-bold border border-indigo-200/70 dark:border-indigo-800/50">
+              9.84 MB
+            </span>
+          </div>
+          <div>
+            <h2 id="apk-parent-title" class="text-lg font-black text-slate-900 dark:text-white">Parent App</h2>
+            <p id="apk-parent-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              Live child pickup & drop alerts, campus gate entry/exit updates, and lock-screen push notifications.
+            </p>
+          </div>
+          <ul id="apk-parent-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
+            <li>✓ Instant Home & School notifications</li>
+            <li>✓ Gate arrival & departure tracking</li>
+            <li>✓ Works even when app is closed</li>
+          </ul>
+        </div>
+        <a href="/downloads/campusride__parent.apk" download="campusride__parent.apk" class="w-full py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-black text-sm text-center shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 transition no-underline">
+          <span>⬇️</span>
+          <span class="apk-dl-btn-label" data-role="parent">Download Parent APK</span>
+        </a>
+      </div>
+
+      <!-- 2. Driver APK -->
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-200 dark:border-amber-900/60 p-5 shadow-sm hover:shadow-lg transition flex flex-col justify-between space-y-5">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl">
+              🚌
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[11px] font-mono font-bold border border-amber-200/70 dark:border-amber-800/50">
+              9.82 MB
+            </span>
+          </div>
+          <div>
+            <h2 id="apk-driver-title" class="text-lg font-black text-slate-900 dark:text-white">Driver App</h2>
+            <p id="apk-driver-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              Morning & Afternoon student pickup/drop tracker, 1-tap school actions, and vehicle Gate Pass QR.
+            </p>
+          </div>
+          <ul id="apk-driver-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
+            <li>✓ Morning (Home → School) & Afternoon</li>
+            <li>✓ 1-tap Pick Up All / Drop All</li>
+            <li>✓ Built-in Digital Gate QR Pass</li>
+          </ul>
+        </div>
+        <a href="/downloads/campusride__driver.apk" download="campusride__driver.apk" class="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-black text-sm text-center shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 transition no-underline">
+          <span>⬇️</span>
+          <span class="apk-dl-btn-label" data-role="driver">Download Driver APK</span>
+        </a>
+      </div>
+
+      <!-- 3. Staff APK -->
+      <div class="rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-200 dark:border-emerald-900/60 p-5 shadow-sm hover:shadow-lg transition flex flex-col justify-between space-y-5">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl">
+              👔
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 text-[11px] font-mono font-bold border border-emerald-200/70 dark:border-emerald-800/50">
+              9.82 MB
+            </span>
+          </div>
+          <div>
+            <h2 id="apk-staff-title" class="text-lg font-black text-slate-900 dark:text-white">Gate Staff App</h2>
+            <p id="apk-staff-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              Scan Driver & Staff QR passes at the gate, view daily logs, and check campus vehicle directory.
+            </p>
+          </div>
+          <ul id="apk-staff-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
+            <li>✓ Fast camera QR Entry & Exit scan</li>
+            <li>✓ Driver & Staff Daily Log Register</li>
+            <li>✓ Complete Campus Directory access</li>
+          </ul>
+        </div>
+        <a href="/downloads/campusride__staff.apk" download="campusride__staff.apk" class="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-black text-sm text-center shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition no-underline">
+          <span>⬇️</span>
+          <span class="apk-dl-btn-label" data-role="staff">Download Staff APK</span>
+        </a>
+      </div>
+
+    </section>
+
+    <!-- Step-by-Step Installation Instructions -->
+    <section class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <span class="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg">📲</span>
+        <div>
+          <h3 id="apk-guide-title" class="text-base font-black text-slate-900 dark:text-white">How to Install the APK on Android</h3>
+          <p id="apk-guide-sub" class="text-xs text-slate-500 dark:text-slate-400">Follow these quick steps after downloading</p>
+        </div>
+      </div>
+
+      <ol id="apk-steps-list" class="space-y-3 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div><b>Download your role APK:</b> Tap the download button above for <b>Parent</b>, <b>Driver</b>, or <b>Gate Staff</b>. If Chrome asks <i>"File might be harmful"</i>, tap <b>Download anyway</b>.</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div><b>Open the downloaded file:</b> Tap <b>Open</b> when download finishes (or open Chrome menu <b>⋮ → Downloads</b> and tap the <code>.apk</code> file).</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <div><b>Allow app installation:</b> If Android asks to allow installing unknown apps from Chrome, tap <b>Settings → Allow from this source</b>, then go back and tap <b>Install</b>.</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-blue-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+          <div><b>Play Protect prompt (if shown):</b> Tap <b>More details → Install anyway</b> (or <b>Install without scanning</b>) so installation completes.</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">5</span>
+          <div><b>Open &amp; Sign In:</b> Launch the CampusRide icon from your home screen, choose your preferred language (<b>English / मराठी / हिन्दी</b>), and sign in!</div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Bottom Link -->
+    <footer class="text-center pt-1 pb-4">
+      <a href="/" id="apk-back-browser-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition no-underline">
+        <span>←</span>
+        <span id="apk-back-text">Continue in Web Browser</span>
+      </a>
+    </footer>
+  </div>
+
+  <script>
+    (function() {
+      const darkBtn = document.getElementById('apk-dark-btn');
+      const syncDarkIcon = () => {
+        darkBtn.textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+      };
+      syncDarkIcon();
+      darkBtn.onclick = () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('campusride-dark', isDark ? 'true' : 'false');
+        syncDarkIcon();
+      };
+
+      const COPY = {
+        mr: {
+          brandSub: 'अधिकृत अँड्रॉइड अॅप डाउनलोड्स',
+          heroBadge: '🤖 अँड्रॉइड APK इंस्टॉलर',
+          heroTitle: 'कॅम्पसराईड अॅप डाउनलोड करा',
+          heroDesc: 'तुमच्या फोनवर थेट अधिकृत अँड्रॉइड अॅप डाउनलोड आणि इंस्टॉल करण्यासाठी खालील तुमची भूमिका निवडा.',
+          parentTitle: 'पालक अॅप (Parent)',
+          parentDesc: 'मुलांचे पिकअप व ड्रॉप अलर्ट, कॅम्पस गेट प्रवेश/निर्गमन नोंदी आणि फोन सूचना.',
+          parentList: ['✓ घर आणि शाळेच्या त्वरित सूचना', '✓ गेट प्रवेश आणि निर्गमन ट्रॅकिंग', '✓ अॅप बंद असतानाही सूचना मिळतात'],
+          parentBtn: 'पालक APK डाउनलोड करा',
+          driverTitle: 'चालक अॅप (Driver)',
+          driverDesc: 'सकाळ व दुपारचे विद्यार्थी पिकअप/ड्रॉप, १-टॅप शाळा बटणे आणि डिजिटल गेट QR पास.',
+          driverList: ['✓ सकाळ (घर → शाळा) आणि दुपार', '✓ १-टॅप पिकअप व ड्रॉप पर्याय', '✓ डिजिटल गेट QR पास उपलब्ध'],
+          driverBtn: 'चालक APK डाउनलोड करा',
+          staffTitle: 'गेट कर्मचारी अॅप (Staff)',
+          staffDesc: 'गेटवर चालक व कर्मचारी QR पास स्कॅन करा, दैनिक नोंदी पहा आणि निर्देशिका तपासा.',
+          staffList: ['✓ जलद कॅमेरा QR प्रवेश/निर्गमन स्कॅन', '✓ चालक व कर्मचारी दैनिक नोंदवही', '✓ संपूर्ण कॅम्पस निर्देशिका'],
+          staffBtn: 'कर्मचारी APK डाउनलोड करा',
+          guideTitle: 'अँड्रॉइड फोनवर APK कसे इंस्टॉल करावे',
+          guideSub: 'डाउनलोड केल्यानंतर खालील सोप्या पायऱ्या फॉलो करा',
+          steps: [
+            '<b>तुमच्या भूमिकेचा APK डाउनलोड करा:</b> वरून <b>पालक</b>, <b>चालक</b> किंवा <b>कर्मचारी</b> बटणावर टॅप करा. Chrome ने विचारल्यास <b>Download anyway</b> दाबा.',
+            '<b>डाउनलोड केलेली फाईल उघडा:</b> डाउनलोड पूर्ण झाल्यावर <b>Open</b> वर टॅप करा (किंवा Chrome मधील <b>⋮ → Downloads</b> मधून <code>.apk</code> उघडा).',
+            '<b>परवानगी द्या:</b> फोनने विचारल्यास <b>Settings → Allow from this source</b> सुरू करा आणि परत येऊन <b>Install</b> दाबा.',
+            '<b>Play Protect सूचना दिसल्यास:</b> <b>More details → Install anyway</b> वर टॅप करा.',
+            '<b>अॅप उघडा आणि लॉगिन करा:</b> होम स्क्रीनवरून CampusRide उघडा, तुमची भाषा (<b>English / मराठी / हिन्दी</b>) निवडा आणि लॉगिन करा!'
+          ],
+          backText: 'वेब ब्राउझरमध्ये सुरू ठेवा'
+        },
+        hi: {
+          brandSub: 'आधिकारिक एंड्रॉइड ऐप डाउनलोड',
+          heroBadge: '🤖 एंड्रॉइड APK इंस्टॉलर',
+          heroTitle: 'कैम्पसराइड ऐप डाउनलोड करें',
+          heroDesc: 'अपने फ़ोन पर सीधे आधिकारिक एंड्रॉइड ऐप डाउनलोड और इंस्टॉल करने के लिए नीचे अपनी भूमिका चुनें।',
+          parentTitle: 'अभिभावक ऐप (Parent)',
+          parentDesc: 'बच्चे के पिकअप व ड्रॉप अलर्ट, परिसर गेट प्रवेश/निकास अपडेट और लॉक-स्क्रीन सूचनाएं।',
+          parentList: ['✓ घर और स्कूल के तुरंत अलर्ट', '✓ गेट आगमन और प्रस्थान ट्रैकिंग', '✓ ऐप बंद होने पर भी सूचनाएं मिलेंगी'],
+          parentBtn: 'अभिभावक APK डाउनलोड करें',
+          driverTitle: 'ड्राइवर ऐप (Driver)',
+          driverDesc: 'सुबह व दोपहर छात्र पिकअप/ड्रॉप ट्रैकर, 1-टैप स्कूल विकल्प और डिजिटल गेट QR पास।',
+          driverList: ['✓ सुबह (घर → स्कूल) व दोपहर मोड', '✓ 1-टैप Pick Up All / Drop All', '✓ बिल्ट-इन डिजिटल गेट QR पास'],
+          driverBtn: 'ड्राइवर APK डाउनलोड करें',
+          staffTitle: 'गेट कर्मचारी ऐप (Staff)',
+          staffDesc: 'गेट पर ड्राइवर व कर्मचारी QR पास स्कैन करें, दैनिक लॉग देखें और निर्देशिका जांचें।',
+          staffList: ['✓ तेज़ कैमरा QR प्रवेश/निकास स्कैन', '✓ ड्राइवर व कर्मचारी दैनिक लॉग रजिस्टर', '✓ संपूर्ण परिसर निर्देशिका'],
+          staffBtn: 'कर्मचारी APK डाउनलोड करें',
+          guideTitle: 'एंड्रॉइड पर APK कैसे इंस्टॉल करें',
+          guideSub: 'डाउनलोड के बाद नीचे दिए गए आसान चरण अपनाएं',
+          steps: [
+            '<b>अपनी भूमिका का APK डाउनलोड करें:</b> ऊपर से <b>अभिभावक</b>, <b>ड्राइवर</b> या <b>कर्मचारी</b> बटन दबाएं। Chrome पूछने पर <b>Download anyway</b> चुनें।',
+            '<b>डाउनलोड की गई फ़ाइल खोलें:</b> डाउनलोड पूरा होने पर <b>Open</b> दबाएं (या Chrome मेन्यू <b>⋮ → Downloads</b> से <code>.apk</code> खोलें)।',
+            '<b>इंस्टॉल की अनुमति दें:</b> यदि अनुमति मांगी जाए तो <b>Settings → Allow from this source</b> चालू करें और वापस आकर <b>Install</b> दबाएं।',
+            '<b>Play Protect दिखने पर:</b> <b>More details → Install anyway</b> पर टैप करें।',
+            '<b>ऐप खोलें और लॉगिन करें:</b> होम स्क्रीन से CampusRide खोलें, अपनी भाषा (<b>English / मराठी / हिन्दी</b>) चुनें और लॉगिन करें!'
+          ],
+          backText: 'वेब ब्राउज़र में जारी रखें'
+        }
+      };
+
+      const defaultEn = {
+        brandSub: document.getElementById('apk-brand-sub').textContent,
+        heroBadge: document.getElementById('apk-hero-badge').textContent,
+        heroTitle: document.getElementById('apk-hero-title').textContent,
+        heroDesc: document.getElementById('apk-hero-desc').textContent,
+        parentTitle: document.getElementById('apk-parent-title').textContent,
+        parentDesc: document.getElementById('apk-parent-desc').textContent,
+        parentList: Array.from(document.querySelectorAll('#apk-parent-list li')).map(li => li.textContent),
+        parentBtn: document.querySelector('.apk-dl-btn-label[data-role="parent"]').textContent,
+        driverTitle: document.getElementById('apk-driver-title').textContent,
+        driverDesc: document.getElementById('apk-driver-desc').textContent,
+        driverList: Array.from(document.querySelectorAll('#apk-driver-list li')).map(li => li.textContent),
+        driverBtn: document.querySelector('.apk-dl-btn-label[data-role="driver"]').textContent,
+        staffTitle: document.getElementById('apk-staff-title').textContent,
+        staffDesc: document.getElementById('apk-staff-desc').textContent,
+        staffList: Array.from(document.querySelectorAll('#apk-staff-list li')).map(li => li.textContent),
+        staffBtn: document.querySelector('.apk-dl-btn-label[data-role="staff"]').textContent,
+        guideTitle: document.getElementById('apk-guide-title').textContent,
+        guideSub: document.getElementById('apk-guide-sub').textContent,
+        steps: Array.from(document.querySelectorAll('#apk-steps-list li > div')).map(d => d.innerHTML),
+        backText: document.getElementById('apk-back-text').textContent
+      };
+
+      function applyLang(lang) {
+        const c = COPY[lang] || defaultEn;
+        document.getElementById('apk-brand-sub').textContent = c.brandSub;
+        document.getElementById('apk-hero-badge').textContent = c.heroBadge;
+        document.getElementById('apk-hero-title').textContent = c.heroTitle;
+        document.getElementById('apk-hero-desc').textContent = c.heroDesc;
+        document.getElementById('apk-parent-title').textContent = c.parentTitle;
+        document.getElementById('apk-parent-desc').textContent = c.parentDesc;
+        document.querySelectorAll('#apk-parent-list li').forEach((li, i) => { if (c.parentList[i]) li.textContent = c.parentList[i]; });
+        document.querySelector('.apk-dl-btn-label[data-role="parent"]').textContent = c.parentBtn;
+        document.getElementById('apk-driver-title').textContent = c.driverTitle;
+        document.getElementById('apk-driver-desc').textContent = c.driverDesc;
+        document.querySelectorAll('#apk-driver-list li').forEach((li, i) => { if (c.driverList[i]) li.textContent = c.driverList[i]; });
+        document.querySelector('.apk-dl-btn-label[data-role="driver"]').textContent = c.driverBtn;
+        document.getElementById('apk-staff-title').textContent = c.staffTitle;
+        document.getElementById('apk-staff-desc').textContent = c.staffDesc;
+        document.querySelectorAll('#apk-staff-list li').forEach((li, i) => { if (c.staffList[i]) li.textContent = c.staffList[i]; });
+        document.querySelector('.apk-dl-btn-label[data-role="staff"]').textContent = c.staffBtn;
+        document.getElementById('apk-guide-title').textContent = c.guideTitle;
+        document.getElementById('apk-guide-sub').textContent = c.guideSub;
+        document.querySelectorAll('#apk-steps-list li > div').forEach((div, i) => { if (c.steps[i]) div.innerHTML = c.steps[i]; });
+        document.getElementById('apk-back-text').textContent = c.backText;
+      }
+
+      const langSel = document.getElementById('apk-lang-select');
+      const savedLang = localStorage.getItem('campusride_lang') || 'en';
+      langSel.value = ['en', 'mr', 'hi'].includes(savedLang) ? savedLang : 'en';
+      if (langSel.value !== 'en') applyLang(langSel.value);
+      langSel.onchange = () => {
+        const lang = langSel.value;
+        localStorage.setItem('campusride_lang', lang);
+        applyLang(lang);
+      };
+    })();
+  </script>
+</body>
+</html>

@@ -844,7 +844,7 @@
     }
     if (yesBtn) {
       yesBtn.onclick = () => {
-        window.location.href = 'https://my-campusride.vercel.app/';
+        window.location.href = '/apk';
       };
     }
   }

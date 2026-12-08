@@ -3007,19 +3007,21 @@ const server = http.createServer(async (req, res) => {
         });
 
         // Notify parents tracking this van (in-app history + lock-screen Web Push)
-        const trackingChildren = db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id);
+        const trackingChildren = driver.type === 'van'
+          ? db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id)
+          : [];
         const formattedTime = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+        const parentIdsForPush = [...new Set(trackingChildren.map(c => c.parent_id).filter(Boolean))];
 
-        for (const child of trackingChildren) {
+        for (const parentId of parentIdsForPush) {
           const notifId = generateId('notif');
           const msg = `${driver.label} (${driver.van_no}) ${scanType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
           db.prepare(`
             INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(notifId, child.parent_id, driver.id, driver.label, scanType, now, msg, now);
+          `).run(notifId, parentId, driver.id, driver.label, scanType, now, msg, now);
         }
 
-        const parentIdsForPush = trackingChildren.map(c => c.parent_id).filter(Boolean);
         if (parentIdsForPush.length > 0) {
           const isEntryScan = scanType === 'entry';
           await dispatchWebPushToUsers(parentIdsForPush, {
@@ -3685,9 +3687,30 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/push/status' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const subs = db.prepare('SELECT endpoint FROM push_subscriptions WHERE user_id = ?').all(user.id);
+        const qToken = (urlObj.searchParams.get('token') || '').trim();
+        const qEndpoint = (urlObj.searchParams.get('endpoint') || (qToken ? `fcm://${qToken}` : '')).trim();
+        const thisDeviceSubscribed = qEndpoint ? subs.some(s => s.endpoint === qEndpoint) : false;
+
+        let bgFcmOk = null;
+        if (urlObj.searchParams.get('bgCheck') === '1') {
+          const creds = getFcmCredentials();
+          if (creds) {
+            try {
+              const tok = await getFcmAccessToken(creds);
+              bgFcmOk = Boolean(tok);
+            } catch {
+              bgFcmOk = false;
+            }
+          } else {
+            bgFcmOk = false;
+          }
+        }
+
         return sendJson(res, 200, {
           fcmConfigured: Boolean(getFcmCredentials()),
+          bgFcmOk,
           subscriptionCount: subs.length,
+          thisDeviceSubscribed,
           hasFcmToken: subs.some(s => s.endpoint && s.endpoint.startsWith('fcm://')),
           hasWebPush: subs.some(s => s.endpoint && s.endpoint.startsWith('https://'))
         });
@@ -3727,20 +3750,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, delivered });
       }
 
-      // PARENT DASHBOARD: Dedicated Notification Boards (Student Picked Up & Dropped + Campus Gate Entry/Exit)
+      // PARENT DASHBOARD: Dedicated Notification Boards (Student Picked Up & Dropped + Campus Gate Entry/Exit across ALL assigned vans)
       if (pathname === '/api/parent/boards' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        
-        let targetVanId = urlObj.searchParams.get('vanId');
-        if (!targetVanId) {
-          const child = db.prepare('SELECT van_id FROM children WHERE parent_id = ? AND van_id IS NOT NULL LIMIT 1').get(user.id);
-          if (child && child.van_id) targetVanId = child.van_id;
-        }
-
-        let van = null;
-        if (targetVanId) {
-          van = db.prepare('SELECT id, label, driver_name, van_no, phone, vehicle_type FROM drivers WHERE id = ?').get(targetVanId);
-        }
 
         const childrenRows = db.prepare(`
           SELECT id, name, van_id, van_label, created_at 
@@ -3748,6 +3760,17 @@ const server = http.createServer(async (req, res) => {
           WHERE parent_id = ? 
           ORDER BY created_at ASC
         `).all(user.id);
+
+        const requestedVanId = urlObj.searchParams.get('vanId');
+        const childVanIds = [...new Set(childrenRows.map(c => c.van_id).filter(Boolean))];
+        const myVanIds = requestedVanId ? [...new Set([requestedVanId, ...childVanIds])] : childVanIds;
+
+        let vans = [];
+        if (myVanIds.length > 0) {
+          const ph = myVanIds.map(() => '?').join(',');
+          vans = db.prepare(`SELECT id, label, driver_name, van_no, phone, vehicle_type FROM drivers WHERE id IN (${ph})`).all(...myVanIds);
+        }
+        const van = vans[0] || null;
 
         const enrichedChildren = childrenRows.map(ch => {
           const lastLog = db.prepare(`
@@ -3771,26 +3794,31 @@ const server = http.createServer(async (req, res) => {
           ORDER BY timestamp DESC LIMIT 50
         `).all(user.id, user.id);
 
-        const vanId = van ? van.id : null;
         let isCampusPresent = false;
         let gateLogs = [];
 
-        if (vanId) {
-          // Campus Gate Security Board: 'entry' and 'exit'
+        if (myVanIds.length > 0) {
+          const ph = myVanIds.map(() => '?').join(',');
           gateLogs = db.prepare(`
             SELECT id, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp 
             FROM van_logs 
-            WHERE driver_id = ? AND (event_type = 'entry' OR event_type = 'exit')
-            ORDER BY timestamp DESC LIMIT 30
-          `).all(vanId);
+            WHERE driver_id IN (${ph}) AND (event_type = 'entry' OR event_type = 'exit')
+            ORDER BY timestamp DESC LIMIT 40
+          `).all(...myVanIds);
 
-          if (gateLogs.length > 0 && gateLogs[0].event_type === 'entry') {
-            isCampusPresent = true;
+          for (const vid of myVanIds) {
+            const latestForVan = gateLogs.find(gl => gl.driver_id === vid);
+            if (latestForVan && latestForVan.event_type === 'entry') {
+              isCampusPresent = true;
+              break;
+            }
           }
         }
 
         return sendJson(res, 200, {
           van,
+          vans,
+          myVanIds,
           children: enrichedChildren,
           isCampusPresent,
           pickupDropLogs,
@@ -4080,7 +4108,9 @@ const server = http.createServer(async (req, res) => {
   const roleHtml = (role) => (isPhoneBrowser ? `${role}-mobile.html` : `${role}.html`);
   let dedicatedHtml = null;
 
-  if (pathname === '/parent/mobile' || pathname === '/parent/mobile/' || pathname === '/parent-mobile.html') {
+  if (pathname === '/apk' || pathname === '/apk/' || pathname === '/apk.html') {
+    dedicatedHtml = 'apk.html';
+  } else if (pathname === '/parent/mobile' || pathname === '/parent/mobile/' || pathname === '/parent-mobile.html') {
     dedicatedHtml = 'parent-mobile.html';
   } else if (pathname === '/driver/mobile' || pathname === '/driver/mobile/' || pathname === '/driver-mobile.html') {
     dedicatedHtml = 'driver-mobile.html';
@@ -4122,8 +4152,15 @@ const server = http.createServer(async (req, res) => {
 
   // Check if file exists, else fallback to index.html for SPA routing
   fs.stat(filePath, (err, stats) => {
+    let activeStats = stats;
     if (err || !stats.isFile()) {
+      if (isAsset) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
       filePath = path.join(PUBLIC_DIR, dedicatedHtml || 'index.html');
+      try { activeStats = fs.statSync(filePath); } catch {}
     }
 
     const ext = path.extname(filePath).toLowerCase();
@@ -4136,17 +4173,25 @@ const server = http.createServer(async (req, res) => {
       '.jpg': 'image/jpeg',
       '.svg': 'image/svg+xml',
       '.ico': 'image/x-icon',
-      '.mp4': 'video/mp4'
+      '.mp4': 'video/mp4',
+      '.apk': 'application/vnd.android.package-archive'
     };
 
     const contentType = mimeTypes[ext] || 'application/octet-stream';
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': contentType,
       'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
       'Pragma': 'no-cache',
       'Expires': '0',
       'X-Content-Type-Options': 'nosniff'
-    });
+    };
+    if (activeStats && activeStats.size) {
+      headers['Content-Length'] = activeStats.size;
+    }
+    if (ext === '.apk') {
+      headers['Content-Disposition'] = `attachment; filename="${path.basename(filePath)}"`;
+    }
+    res.writeHead(200, headers);
 
     const stream = fs.createReadStream(filePath);
     stream.pipe(res);
