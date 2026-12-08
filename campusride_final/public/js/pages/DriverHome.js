@@ -196,12 +196,12 @@ class DriverHomePage {
       return `
         <div class="${cardPadding} rounded-2xl border-2 ${isPickedUp ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10' : isAbsent ? 'border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/10 opacity-80' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'} transition space-y-3" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
           <div class="flex items-start justify-between gap-2.5">
-            <div class="flex items-start gap-3 min-w-0">
+            <div class="flex items-start gap-3 flex-1 min-w-0">
               <div class="w-10 h-10 rounded-xl ${isPickedUp ? 'bg-emerald-600 text-white' : isDropped ? 'bg-indigo-600 text-white' : isAbsent ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300' : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'} font-black flex items-center justify-center shrink-0 text-base">
                 ${idx + 1}
               </div>
-              <div class="min-w-0">
-                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white truncate" data-no-i18n="1">
+              <div class="flex-1 min-w-0">
+                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
                   ${DriverHomePage.escapeHtml(s.name)}
                 </div>
                 <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
