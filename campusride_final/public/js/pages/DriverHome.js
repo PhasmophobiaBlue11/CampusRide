@@ -1,18 +1,23 @@
 // CampusRide — Driver Console & Student Pickup / Drop Tracker
-// Students list prioritized at top with Search Bar and strict Picked Up -> Dropped flow
+// Asks Morning vs Afternoon every time the app opens, and tracks Morning and Afternoon trip states independently
 class DriverHomePage {
   static currentVanId = null;
   static currentVanLabel = null;
   static currentVanPlate = null;
   static driverName = null;
+  static currentUser = null;
+  static currentUserId = null;
   static cachedStudents = [];
   static searchQuery = '';
-  static tripMode = 'morning'; // 'morning' | 'afternoon'
-  static manualTripMode = null; // user override for this session
+  static tripMode = null; // null (ask on every app open) | 'morning' | 'afternoon'
   static isCampusPresent = false;
 
   static getTodayKey() {
-    return new Date().toISOString().slice(0, 10);
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
   }
 
   static getAbsentSet(vanId) {
@@ -32,20 +37,19 @@ class DriverHomePage {
     } catch {}
   }
 
-  static resolveTripMode(isCampusPresent, students) {
-    if (DriverHomePage.manualTripMode === 'morning' || DriverHomePage.manualTripMode === 'afternoon') {
-      return DriverHomePage.manualTripMode;
+  static getStudentTripState(s, mode) {
+    if (mode === 'afternoon') {
+      return {
+        event: s.afternoon_event || null,
+        pickedAt: s.afternoon_picked_up_at || '',
+        droppedAt: s.afternoon_dropped_at || ''
+      };
     }
-    if (isCampusPresent) return 'afternoon';
-    const today = DriverHomePage.getTodayKey();
-    const hasDroppedAtSchoolToday = (students || []).some(s =>
-      s.last_event === 'dropped' &&
-      s.last_location_type === 'school' &&
-      String(s.last_event_time || '').startsWith(today)
-    );
-    if (hasDroppedAtSchoolToday) return 'afternoon';
-    if (new Date().getHours() >= 12) return 'afternoon';
-    return 'morning';
+    return {
+      event: s.morning_event || null,
+      pickedAt: s.morning_picked_up_at || '',
+      droppedAt: s.morning_dropped_at || ''
+    };
   }
 
   static getPickupDropLabels(mode) {
@@ -104,6 +108,13 @@ class DriverHomePage {
       .replace(/"/g, '&quot;');
   }
 
+  static getCountsSummary(students, mode = DriverHomePage.tripMode || 'morning') {
+    const total = students.length;
+    const picked = students.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'picked_up').length;
+    const dropped = students.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'dropped').length;
+    return { total, picked, dropped };
+  }
+
   static renderStudentRows(students, query = '', isMobile = false) {
     const q = (query || '').trim().toLowerCase();
     const filtered = !q
@@ -138,32 +149,32 @@ class DriverHomePage {
     const labels = DriverHomePage.getPickupDropLabels(mode);
 
     return filtered.map((s, idx) => {
-      const isPickedUp = s.last_event === 'picked_up';
-      const isDropped = s.last_event === 'dropped';
-      const isAbsent = !isPickedUp && absentSet.has(s.id);
+      const tripState = DriverHomePage.getStudentTripState(s, mode);
+      const isPickedUp = tripState.event === 'picked_up';
+      const isDropped = tripState.event === 'dropped';
+      const isAbsent = mode === 'afternoon' && !isPickedUp && absentSet.has(s.id);
       const canPickUp = !isPickedUp;
-      const canDrop = isPickedUp; // Strict rule: CANNOT mark Dropped if not currently Picked Up
+      const canDrop = isPickedUp;
 
-      const pickedTime = DriverHomePage.formatTimeShort(s.picked_up_at || (isPickedUp ? s.last_event_time : ''));
-      const droppedTime = DriverHomePage.formatTimeShort(s.dropped_at || (isDropped ? s.last_event_time : ''));
-      const pickedFrom = (s.picked_up_location || (isPickedUp ? s.last_location_type : '')) === 'school' ? 'School' : ((s.picked_up_location || (isPickedUp ? s.last_location_type : '')) === 'home' ? 'Home' : '');
-      const droppedAt = (s.dropped_location || (isDropped ? s.last_location_type : '')) === 'school' ? 'School' : ((s.dropped_location || (isDropped ? s.last_location_type : '')) === 'home' ? 'Home' : '');
+      const pickedTime = DriverHomePage.formatTimeShort(tripState.pickedAt);
+      const droppedTime = DriverHomePage.formatTimeShort(tripState.droppedAt);
+      const pickedLabel = mode === 'afternoon' ? 'School' : 'Home';
+      const droppedLabel = mode === 'afternoon' ? 'Home' : 'School';
 
       let statusBadge = '';
       if (isPickedUp) {
         statusBadge = `
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
             <span>🟢</span>
-            <span>ON VAN${pickedFrom ? ` (${pickedFrom})` : ''}${pickedTime ? ` • ${pickedTime}` : ''}</span>
+            <span>ON VAN (${pickedLabel})${pickedTime ? ` • ${pickedTime}` : ''}</span>
           </span>
         `;
       } else if (isDropped) {
-        const dropEmoji = droppedAt === 'School' ? '🏫' : '🏠';
-        const dropText = droppedAt ? `DROPPED (${droppedAt.toUpperCase()})` : 'DROPPED';
+        const dropEmoji = mode === 'morning' ? '🏫' : '🏠';
         statusBadge = `
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
             <span>${dropEmoji}</span>
-            <span>${dropText}${droppedTime ? ` • ${droppedTime}` : ''}</span>
+            <span>DROPPED (${droppedLabel.toUpperCase()})${droppedTime ? ` • ${droppedTime}` : ''}</span>
           </span>
         `;
       } else if (isAbsent) {
@@ -192,10 +203,10 @@ class DriverHomePage {
                 ${idx + 1}
               </div>
               <div class="min-w-0">
-                <div class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                <div class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate" data-no-i18n="1">
                   ${DriverHomePage.escapeHtml(s.name)}
                 </div>
-                <div class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug">
+                <div class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
                   <span class="shrink-0">📍</span>
                   <span class="break-words">${DriverHomePage.escapeHtml(s.address || 'Address not provided')}</span>
                 </div>
@@ -203,7 +214,7 @@ class DriverHomePage {
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1">
               ${statusBadge}
-              ${!isPickedUp ? `
+              ${mode === 'afternoon' && !isPickedUp ? `
                 <button type="button" data-toggle-absent="${DriverHomePage.escapeHtml(s.id)}" class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition cursor-pointer ${isAbsent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-700 hover:border-rose-300 hover:text-rose-600'}">
                   ${isAbsent ? '✓ Absent (Undo)' : '🚫 Absent Today'}
                 </button>
@@ -211,7 +222,6 @@ class DriverHomePage {
             </div>
           </div>
 
-          <!-- Individual Per-Child Action Buttons -->
           <div class="grid grid-cols-2 gap-2.5">
             <button
               type="button"
@@ -251,240 +261,13 @@ class DriverHomePage {
     }).join('');
   }
 
-  static getCountsSummary(students) {
-    const total = students.length;
-    const picked = students.filter(s => s.last_event === 'picked_up').length;
-    const dropped = students.filter(s => s.last_event === 'dropped').length;
-    return { total, picked, dropped };
-  }
-
-  static async render(user) {
-    DriverHomePage.driverName = user.display_name || user.email;
-    let vanId = user.driverProfile?.selected_van_id;
-    let vanLabel = user.driverProfile?.selected_van_label || 'Van 1';
-    let vanPlate = 'Transit Vehicle';
-
-    try {
-      const vansRes = await window.api.request('/api/drivers?type=van');
-      const vans = vansRes.drivers || [];
-      if (vanId) {
-        const found = vans.find(v => v.id === vanId);
-        if (found) {
-          vanLabel = found.label;
-          vanPlate = found.van_no || 'Campus Transit Pass';
-        }
-      } else if (vans.length > 0) {
-        const match = vans.find(v =>
-          (v.phone && user.phone && v.phone === user.phone) ||
-          (v.driver_name && user.display_name && v.driver_name.toLowerCase() === user.display_name.toLowerCase())
-        ) || vans[0];
-        if (match) {
-          vanId = match.id;
-          vanLabel = match.label;
-          vanPlate = match.van_no || 'Campus Transit Pass';
-        }
-      }
-    } catch (e) {
-      console.warn('Could not resolve van:', e);
-    }
-
-    DriverHomePage.currentVanId = vanId;
-    DriverHomePage.currentVanLabel = vanLabel;
-    DriverHomePage.currentVanPlate = vanPlate;
-
-    // Load students (device first, then server sync)
-    let students = DriverHomePage.getDeviceStudents(vanId) || [];
-    let isCampusPresent = false;
-    if (vanId) {
-      try {
-        const res = await window.api.request(`/api/my-students?vanId=${vanId}`);
-        if (res && Array.isArray(res.students)) {
-          students = res.students;
-          isCampusPresent = Boolean(res.isCampusPresent);
-          DriverHomePage.saveDeviceStudents(vanId, students);
-        }
-      } catch (err) {
-        console.warn('Offline mode for students:', err.message);
-      }
-    }
-    DriverHomePage.isCampusPresent = isCampusPresent;
-    DriverHomePage.cachedStudents = students;
-    DriverHomePage.tripMode = DriverHomePage.resolveTripMode(isCampusPresent, students);
-
-    const counts = DriverHomePage.getCountsSummary(students);
-    const isMobile = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
-
-    if (isMobile) {
-      return `
-        <div class="space-y-3 animate-fade-in-up">
-          <!-- 1. TOP PRIORITY: Trip Mode + 1-Tap School Bulk Action + Student List -->
-          <div class="cr-card p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg shrink-0">🎒</div>
-                <div class="min-w-0">
-                  <h2 class="font-extrabold text-sm text-slate-900 dark:text-white leading-tight truncate">Students in ${DriverHomePage.escapeHtml(vanLabel)}</h2>
-                  <p class="text-[11px] text-slate-500 truncate">Choose trip below for easy 1-tap School actions</p>
-                </div>
-              </div>
-              <button type="button" id="driver-refresh-students-btn" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
-                🔄 Refresh
-              </button>
-            </div>
-
-            <!-- Trip Mode Switcher + 1-Tap Bulk Action Box -->
-            <div id="driver-trip-bulk-panel">
-              ${DriverHomePage.renderTripBulkPanelHtml(true)}
-            </div>
-
-            <!-- Live Stats Strip -->
-            <div id="driver-student-stats" class="grid grid-cols-3 gap-2 text-center">
-              <div class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800">
-                <div class="text-[10px] font-bold text-slate-500 uppercase">Total</div>
-                <div class="text-base font-black text-slate-900 dark:text-white">${counts.total}</div>
-              </div>
-              <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/50">
-                <div class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">Picked Up</div>
-                <div class="text-base font-black text-emerald-700 dark:text-emerald-300">${counts.picked}</div>
-              </div>
-              <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900/50">
-                <div class="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 uppercase">Dropped</div>
-                <div class="text-base font-black text-indigo-700 dark:text-indigo-300">${counts.dropped}</div>
-              </div>
-            </div>
-
-            <!-- Live Student Search Bar -->
-            <div class="relative">
-              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">🔍</span>
-              <input
-                type="text"
-                id="driver-student-search"
-                value="${DriverHomePage.escapeHtml(DriverHomePage.searchQuery)}"
-                placeholder="Search child name or address..."
-                class="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <button type="button" id="driver-student-search-clear" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 px-1.5 py-0.5 ${DriverHomePage.searchQuery ? '' : 'hidden'}">✕</button>
-            </div>
-
-            <div id="driver-students-list" class="space-y-2.5">
-              ${DriverHomePage.renderStudentRows(students, DriverHomePage.searchQuery, true)}
-            </div>
-          </div>
-
-          <!-- 2. Vehicle Info & Security Gate QR Pass Card -->
-          <div class="cr-card p-3.5 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-none shadow-md">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-base">🚌</span>
-                  <h3 class="text-sm font-black truncate">${DriverHomePage.escapeHtml(vanLabel)}</h3>
-                </div>
-                <p class="text-[11px] text-slate-300 truncate">${DriverHomePage.escapeHtml(vanPlate)} • ${DriverHomePage.escapeHtml(user.display_name || user.username)}</p>
-              </div>
-              <button type="button" id="driver-show-gate-pass-btn" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0 flex items-center gap-1 cursor-pointer">
-                <span>🪪</span>
-                <span>Gate Pass QR</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    return `
-      <div class="max-w-3xl mx-auto space-y-6 animate-fade-in-up">
-
-        <!-- 1. TOP PRIORITY CARD: ASSIGNED STUDENTS + SEARCH + PICKED UP / DROPPED CONTROLS -->
-        <div class="cr-card p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-lg space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl shrink-0">
-                🎒
-              </div>
-              <div>
-                <h2 class="font-extrabold text-lg text-slate-900 dark:text-white leading-tight">
-                  Students in ${DriverHomePage.escapeHtml(vanLabel)}
-                </h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                  Mark <b>Picked Up</b> at morning pickup, then <b>Dropped</b> at afternoon drop-off. Child must be picked up before dropping.
-                </p>
-              </div>
-            </div>
-
-            <button type="button" id="driver-refresh-students-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3 shrink-0 cursor-pointer">
-              🔄 Refresh List
-            </button>
-          </div>
-
-          <!-- Trip Mode Switcher + 1-Tap Bulk Action Box -->
-          <div id="driver-trip-bulk-panel">
-            ${DriverHomePage.renderTripBulkPanelHtml(false)}
-          </div>
-
-          <!-- Stats Row -->
-          <div id="driver-student-stats" class="grid grid-cols-3 gap-3 text-center">
-            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned</div>
-              <div class="text-xl font-black text-slate-900 dark:text-white mt-0.5">${counts.total}</div>
-            </div>
-            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50">
-              <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Picked Up</div>
-              <div class="text-xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">${counts.picked}</div>
-            </div>
-            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50">
-              <div class="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">Dropped Off</div>
-              <div class="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-0.5">${counts.dropped}</div>
-            </div>
-          </div>
-
-          <!-- Live Search Input -->
-          <div class="relative">
-            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">🔍</span>
-            <input
-              type="text"
-              id="driver-student-search"
-              value="${DriverHomePage.escapeHtml(DriverHomePage.searchQuery)}"
-              placeholder="Search child in your van by name or address..."
-              class="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <button type="button" id="driver-student-search-clear" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1 ${DriverHomePage.searchQuery ? '' : 'hidden'}">✕</button>
-          </div>
-
-          <!-- Student Cards Container -->
-          <div id="driver-students-list" class="space-y-3">
-            ${DriverHomePage.renderStudentRows(students, DriverHomePage.searchQuery, false)}
-          </div>
-        </div>
-
-        <!-- 2. COMPACT DRIVER HEADER & GATE QR PASS -->
-        <div class="cr-card p-5 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-none shadow-lg">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="space-y-1">
-              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-400/30">
-                <span>🚌</span> ASSIGNED VEHICLE
-              </div>
-              <h2 class="text-2xl font-extrabold tracking-tight">${DriverHomePage.escapeHtml(vanLabel)}</h2>
-              <p class="text-slate-300 text-xs font-medium">${DriverHomePage.escapeHtml(vanPlate)} • Driver: ${DriverHomePage.escapeHtml(user.display_name || user.username)}</p>
-            </div>
-
-            <button type="button" id="driver-show-gate-pass-btn" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 flex items-center gap-2 transition cursor-pointer">
-              <span>🪪</span>
-              <span>Show Gate Pass QR</span>
-            </button>
-          </div>
-        </div>
-
-      </div>
-    `;
-  }
-
   static renderTripBulkPanelHtml(isMobile = false) {
     const mode = DriverHomePage.tripMode || 'morning';
     const students = DriverHomePage.cachedStudents || [];
     const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
-    const pickedCount = students.filter(s => s.last_event === 'picked_up').length;
-    const eligibleAfternoonPickupCount = students.filter(s => s.last_event !== 'picked_up' && !absentSet.has(s.id)).length;
-    const absentCount = students.filter(s => s.last_event !== 'picked_up' && absentSet.has(s.id)).length;
+    const pickedCount = students.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'picked_up').length;
+    const eligibleAfternoonPickupCount = students.filter(s => DriverHomePage.getStudentTripState(s, 'afternoon').event !== 'picked_up' && !absentSet.has(s.id)).length;
+    const absentCount = students.filter(s => DriverHomePage.getStudentTripState(s, 'afternoon').event !== 'picked_up' && absentSet.has(s.id)).length;
 
     const tabBtnCls = (active, color) => {
       const pad = isMobile ? 'py-2 px-2 text-[11px]' : 'py-2 px-3 text-xs';
@@ -498,7 +281,7 @@ class DriverHomePage {
       ? `
         <div class="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-2">
           <div class="text-[11px] text-amber-950 dark:text-amber-200 leading-snug">
-            <b>Morning Guide:</b> Tap <b>🏠 Pick Up (Home)</b> at each stop. When Gate scans your QR at school, everyone on van is <b>automatically dropped at School</b> — or tap below:
+            <b>Morning Guide:</b> Tap <b>🏠 Pick Up (Home)</b> at each stop. At school, Gate Entry QR automatically drops everyone — or tap below:
           </div>
           <button
             type="button"
@@ -563,6 +346,310 @@ class DriverHomePage {
     `;
   }
 
+  static renderGatePassCardHtml(user, isMobile) {
+    const vanLabel = DriverHomePage.currentVanLabel || 'Van 1';
+    const vanPlate = DriverHomePage.currentVanPlate || 'Transit Vehicle';
+    if (isMobile) {
+      return `
+        <div class="cr-card p-3.5 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-none shadow-md">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-base">🚌</span>
+                <h3 class="text-sm font-black truncate" data-no-i18n="1">${DriverHomePage.escapeHtml(vanLabel)}</h3>
+              </div>
+              <p class="text-[11px] text-slate-300 truncate" data-no-i18n="1">${DriverHomePage.escapeHtml(vanPlate)} • ${DriverHomePage.escapeHtml(user.display_name || user.username)}</p>
+            </div>
+            <button type="button" id="driver-show-gate-pass-btn" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0 flex items-center gap-1 cursor-pointer">
+              <span>🪪</span>
+              <span>Gate Pass QR</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="cr-card p-5 bg-gradient-to-br from-slate-900 to-slate-800 text-white border-none shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-400/30">
+              <span>🚌</span> <span>ASSIGNED VEHICLE</span>
+            </div>
+            <h2 class="text-2xl font-extrabold tracking-tight" data-no-i18n="1">${DriverHomePage.escapeHtml(vanLabel)}</h2>
+            <p class="text-slate-300 text-xs font-medium" data-no-i18n="1">${DriverHomePage.escapeHtml(vanPlate)} • ${DriverHomePage.escapeHtml(user.display_name || user.username)}</p>
+          </div>
+
+          <button type="button" id="driver-show-gate-pass-btn" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 flex items-center gap-2 transition cursor-pointer">
+            <span>🪪</span>
+            <span>Show Gate Pass QR</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  static renderTripPromptHtml(user, isMobile) {
+    const vanLabel = DriverHomePage.currentVanLabel || 'Van 1';
+    const students = DriverHomePage.cachedStudents || [];
+    const mCounts = DriverHomePage.getCountsSummary(students, 'morning');
+    const aCounts = DriverHomePage.getCountsSummary(students, 'afternoon');
+
+    return `
+      <div class="${isMobile ? 'space-y-3' : 'max-w-2xl mx-auto space-y-5'} animate-fade-in-up">
+        <div class="cr-card ${isMobile ? 'p-4' : 'p-6 sm:p-8'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-lg space-y-5 text-center">
+          <div class="space-y-1.5">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-3xl shadow-sm">
+              🚌
+            </div>
+            <h1 class="${isMobile ? 'text-lg' : 'text-2xl'} font-black text-slate-900 dark:text-white">
+              Select Your Trip
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Choose Morning or Afternoon trip to open student pickup and drop controls
+            </p>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200" data-no-i18n="1">
+              <span>${DriverHomePage.escapeHtml(vanLabel)}</span>
+              <span>•</span>
+              <span>${students.length} Students</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+            <button type="button" id="driver-choose-morning-btn" class="p-4 sm:p-5 rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 hover:border-amber-500 hover:shadow-md active:scale-[0.98] transition cursor-pointer space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-3xl">🌅</span>
+                <span class="text-amber-600 font-black text-lg">→</span>
+              </div>
+              <div>
+                <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white">Morning Trip</div>
+                <div class="text-xs font-semibold text-amber-800 dark:text-amber-300 mt-0.5">Pick Up from Home → Drop at School</div>
+              </div>
+              <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 pt-1 border-t border-amber-200/70 dark:border-amber-800/50">
+                ${mCounts.picked} On Van • ${mCounts.dropped} At School
+              </div>
+            </button>
+
+            <button type="button" id="driver-choose-afternoon-btn" class="p-4 sm:p-5 rounded-2xl border-2 border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:border-indigo-500 hover:shadow-md active:scale-[0.98] transition cursor-pointer space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-3xl">🌇</span>
+                <span class="text-indigo-600 font-black text-lg">→</span>
+              </div>
+              <div>
+                <div class="text-base sm:text-lg font-black text-slate-900 dark:text-white">Afternoon Trip</div>
+                <div class="text-xs font-semibold text-indigo-800 dark:text-indigo-300 mt-0.5">Pick Up from School → Drop at Home</div>
+              </div>
+              <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 pt-1 border-t border-indigo-200/70 dark:border-indigo-800/50">
+                ${aCounts.picked} On Van • ${aCounts.dropped} At Home
+              </div>
+            </button>
+          </div>
+        </div>
+
+        ${DriverHomePage.renderGatePassCardHtml(user, isMobile)}
+      </div>
+    `;
+  }
+
+  static buildConsoleHtml(user) {
+    const isMobile = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
+    if (!DriverHomePage.tripMode) {
+      return DriverHomePage.renderTripPromptHtml(user, isMobile);
+    }
+
+    const vanLabel = DriverHomePage.currentVanLabel || 'Van 1';
+    const students = DriverHomePage.cachedStudents || [];
+    const counts = DriverHomePage.getCountsSummary(students, DriverHomePage.tripMode);
+
+    if (isMobile) {
+      return `
+        <div class="space-y-3 animate-fade-in-up">
+          <div class="cr-card p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg shrink-0">🎒</div>
+                <div class="min-w-0">
+                  <h2 class="font-extrabold text-sm text-slate-900 dark:text-white leading-tight truncate">Students in ${DriverHomePage.escapeHtml(vanLabel)}</h2>
+                  <p class="text-[11px] text-slate-500 truncate">${DriverHomePage.tripMode === 'morning' ? 'Morning: Home → School' : 'Afternoon: School → Home'}</p>
+                </div>
+              </div>
+              <button type="button" id="driver-refresh-students-btn" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                🔄 Refresh
+              </button>
+            </div>
+
+            <div id="driver-trip-bulk-panel">
+              ${DriverHomePage.renderTripBulkPanelHtml(true)}
+            </div>
+
+            <div id="driver-student-stats" class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800">
+                <div class="text-[10px] font-bold text-slate-500 uppercase">Total</div>
+                <div class="text-base font-black text-slate-900 dark:text-white">${counts.total}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/50">
+                <div class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">Picked Up</div>
+                <div class="text-base font-black text-emerald-700 dark:text-emerald-300">${counts.picked}</div>
+              </div>
+              <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900/50">
+                <div class="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 uppercase">Dropped</div>
+                <div class="text-base font-black text-indigo-700 dark:text-indigo-300">${counts.dropped}</div>
+              </div>
+            </div>
+
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">🔍</span>
+              <input
+                type="text"
+                id="driver-student-search"
+                value="${DriverHomePage.escapeHtml(DriverHomePage.searchQuery)}"
+                placeholder="Search child name or address..."
+                class="w-full pl-9 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <button type="button" id="driver-student-search-clear" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 px-1.5 py-0.5 ${DriverHomePage.searchQuery ? '' : 'hidden'}">✕</button>
+            </div>
+
+            <div id="driver-students-list" class="space-y-2.5">
+              ${DriverHomePage.renderStudentRows(students, DriverHomePage.searchQuery, true)}
+            </div>
+          </div>
+
+          ${DriverHomePage.renderGatePassCardHtml(user, true)}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="max-w-3xl mx-auto space-y-6 animate-fade-in-up">
+        <div class="cr-card p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-lg space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl shrink-0">
+                🎒
+              </div>
+              <div>
+                <h2 class="font-extrabold text-lg text-slate-900 dark:text-white leading-tight">
+                  Students in ${DriverHomePage.escapeHtml(vanLabel)}
+                </h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  ${DriverHomePage.tripMode === 'morning' ? 'Morning Trip: Pick Up from Home → Drop at School' : 'Afternoon Trip: Pick Up from School → Drop at Home'}
+                </p>
+              </div>
+            </div>
+
+            <button type="button" id="driver-refresh-students-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3 shrink-0 cursor-pointer">
+              🔄 Refresh List
+            </button>
+          </div>
+
+          <div id="driver-trip-bulk-panel">
+            ${DriverHomePage.renderTripBulkPanelHtml(false)}
+          </div>
+
+          <div id="driver-student-stats" class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Assigned</div>
+              <div class="text-xl font-black text-slate-900 dark:text-white mt-0.5">${counts.total}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50">
+              <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Picked Up</div>
+              <div class="text-xl font-black text-emerald-700 dark:text-emerald-300 mt-0.5">${counts.picked}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50">
+              <div class="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">Dropped Off</div>
+              <div class="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-0.5">${counts.dropped}</div>
+            </div>
+          </div>
+
+          <div class="relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">🔍</span>
+            <input
+              type="text"
+              id="driver-student-search"
+              value="${DriverHomePage.escapeHtml(DriverHomePage.searchQuery)}"
+              placeholder="Search child in your van by name or address..."
+              class="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button type="button" id="driver-student-search-clear" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600 px-2 py-1 ${DriverHomePage.searchQuery ? '' : 'hidden'}">✕</button>
+          </div>
+
+          <div id="driver-students-list" class="space-y-3">
+            ${DriverHomePage.renderStudentRows(students, DriverHomePage.searchQuery, false)}
+          </div>
+        </div>
+
+        ${DriverHomePage.renderGatePassCardHtml(user, false)}
+      </div>
+    `;
+  }
+
+  static async render(user) {
+    DriverHomePage.currentUser = user;
+    if (DriverHomePage.currentUserId !== user.id) {
+      DriverHomePage.currentUserId = user.id;
+      DriverHomePage.tripMode = null;
+    }
+    DriverHomePage.driverName = user.display_name || user.email;
+    let vanId = user.driverProfile?.selected_van_id;
+    let vanLabel = user.driverProfile?.selected_van_label || 'Van 1';
+    let vanPlate = 'Transit Vehicle';
+
+    try {
+      const vansRes = await window.api.request('/api/drivers?type=van');
+      const vans = vansRes.drivers || [];
+      if (vanId) {
+        const found = vans.find(v => v.id === vanId);
+        if (found) {
+          vanLabel = found.label;
+          vanPlate = found.van_no || 'Campus Transit Pass';
+        }
+      } else if (vans.length > 0) {
+        const match = vans.find(v =>
+          (v.phone && user.phone && v.phone === user.phone) ||
+          (v.driver_name && user.display_name && v.driver_name.toLowerCase() === user.display_name.toLowerCase())
+        ) || vans[0];
+        if (match) {
+          vanId = match.id;
+          vanLabel = match.label;
+          vanPlate = match.van_no || 'Campus Transit Pass';
+        }
+      }
+    } catch (e) {
+      console.warn('Could not resolve van:', e);
+    }
+
+    DriverHomePage.currentVanId = vanId;
+    DriverHomePage.currentVanLabel = vanLabel;
+    DriverHomePage.currentVanPlate = vanPlate;
+
+    let students = DriverHomePage.getDeviceStudents(vanId) || [];
+    let isCampusPresent = false;
+    if (vanId) {
+      try {
+        const res = await window.api.request(`/api/my-students?vanId=${vanId}`);
+        if (res && Array.isArray(res.students)) {
+          students = res.students;
+          isCampusPresent = Boolean(res.isCampusPresent);
+          DriverHomePage.saveDeviceStudents(vanId, students);
+        }
+      } catch (err) {
+        console.warn('Offline mode for students:', err.message);
+      }
+    }
+    DriverHomePage.isCampusPresent = isCampusPresent;
+    DriverHomePage.cachedStudents = students;
+
+    return `<div id="driver-home-root">${DriverHomePage.buildConsoleHtml(user)}</div>`;
+  }
+
+  static rerenderWholeConsole() {
+    const root = document.getElementById('driver-home-root');
+    if (root && DriverHomePage.currentUser) {
+      root.innerHTML = DriverHomePage.buildConsoleHtml(DriverHomePage.currentUser);
+      DriverHomePage.attachEvents(DriverHomePage.currentUser);
+      if (window.i18n) window.i18n.translateDOM();
+    }
+  }
+
   static updateStudentsDOM() {
     const listEl = document.getElementById('driver-students-list');
     const statsEl = document.getElementById('driver-student-stats');
@@ -581,7 +668,7 @@ class DriverHomePage {
     }
 
     if (statsEl) {
-      const counts = DriverHomePage.getCountsSummary(students);
+      const counts = DriverHomePage.getCountsSummary(students, DriverHomePage.tripMode || 'morning');
       if (isMobile) {
         statsEl.innerHTML = `
           <div class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800">
@@ -624,7 +711,6 @@ class DriverHomePage {
       if (res && Array.isArray(res.students)) {
         DriverHomePage.isCampusPresent = Boolean(res.isCampusPresent);
         DriverHomePage.cachedStudents = res.students;
-        DriverHomePage.tripMode = DriverHomePage.resolveTripMode(DriverHomePage.isCampusPresent, res.students);
         DriverHomePage.saveDeviceStudents(vanId, res.students);
         DriverHomePage.updateStudentsDOM();
       }
@@ -635,9 +721,10 @@ class DriverHomePage {
 
   static async runBulkStudentAction(action, locationType, triggerBtn) {
     const vanId = DriverHomePage.currentVanId;
+    const mode = DriverHomePage.tripMode || 'morning';
     if (!vanId) return;
     const absentSet = DriverHomePage.getAbsentSet(vanId);
-    const excludeChildIds = action === 'picked_up' ? [...absentSet] : [];
+    const excludeChildIds = (action === 'picked_up' && mode === 'afternoon') ? [...absentSet] : [];
 
     const confirmMsg = action === 'dropped' && locationType === 'school'
       ? 'Mark ALL students currently on the van as Dropped at School? Parents will be notified.'
@@ -656,7 +743,7 @@ class DriverHomePage {
     try {
       const res = await window.api.request('/api/student-status/bulk', {
         method: 'POST',
-        body: JSON.stringify({ vanId, action, locationType, excludeChildIds })
+        body: JSON.stringify({ vanId, action, locationType, tripMode: mode, excludeChildIds })
       });
       await DriverHomePage.refreshStudentsFromServer();
       const count = res.updatedCount || 0;
@@ -685,14 +772,12 @@ class DriverHomePage {
 
     if (morningBtn) {
       morningBtn.onclick = () => {
-        DriverHomePage.manualTripMode = 'morning';
         DriverHomePage.tripMode = 'morning';
         DriverHomePage.updateStudentsDOM();
       };
     }
     if (afternoonBtn) {
       afternoonBtn.onclick = () => {
-        DriverHomePage.manualTripMode = 'afternoon';
         DriverHomePage.tripMode = 'afternoon';
         DriverHomePage.updateStudentsDOM();
       };
@@ -732,18 +817,19 @@ class DriverHomePage {
         const childId = btn.getAttribute('data-child-id');
         const action = btn.getAttribute('data-student-action');
         const locationType = btn.getAttribute('data-location-type') || '';
+        const mode = DriverHomePage.tripMode || 'morning';
         if (!childId || !action) return;
 
         const student = (DriverHomePage.cachedStudents || []).find(s => s.id === childId);
         if (!student) return;
 
-        // Strict frontend guard as backup to button disabled state & backend check
-        if (action === 'dropped' && student.last_event !== 'picked_up') {
+        const tripState = DriverHomePage.getStudentTripState(student, mode);
+        if (action === 'dropped' && tripState.event !== 'picked_up') {
           window.showToast(`Mark ${student.name} Picked Up first before marking Dropped!`, 'warning');
           return;
         }
-        if (action === 'picked_up' && student.last_event === 'picked_up') {
-          window.showToast(`${student.name} is already marked Picked Up.`, 'info');
+        if (action === 'picked_up' && tripState.event === 'picked_up') {
+          window.showToast(`${student.name} is already marked Picked Up for this ${mode} trip.`, 'info');
           return;
         }
 
@@ -758,12 +844,12 @@ class DriverHomePage {
               childId,
               action,
               locationType,
+              tripMode: mode,
               vanId: DriverHomePage.currentVanId
             })
           });
 
-          // Clear Absent Today automatically if driver manually picked up this child
-          if (action === 'picked_up') {
+          if (action === 'picked_up' && mode === 'afternoon') {
             const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
             if (absentSet.has(childId)) {
               absentSet.delete(childId);
@@ -771,18 +857,21 @@ class DriverHomePage {
             }
           }
 
-          // Update cached student immediately
           const resolvedLoc = res.locationType || locationType;
+          const ts = res.timestamp || new Date().toISOString();
           student.last_event = action;
           student.last_location_type = resolvedLoc;
-          student.last_event_time = res.timestamp || new Date().toISOString();
-          if (action === 'picked_up') {
-            student.picked_up_at = student.last_event_time;
-            student.picked_up_location = resolvedLoc;
-          } else if (action === 'dropped') {
-            student.dropped_at = student.last_event_time;
-            student.dropped_location = resolvedLoc;
+          student.last_event_time = ts;
+          if (mode === 'afternoon') {
+            student.afternoon_event = action;
+            if (action === 'picked_up') student.afternoon_picked_up_at = ts;
+            else student.afternoon_dropped_at = ts;
+          } else {
+            student.morning_event = action;
+            if (action === 'picked_up') student.morning_picked_up_at = ts;
+            else student.morning_dropped_at = ts;
           }
+
           DriverHomePage.saveDeviceStudents(DriverHomePage.currentVanId, DriverHomePage.cachedStudents);
           DriverHomePage.updateStudentsDOM();
 
@@ -805,10 +894,25 @@ class DriverHomePage {
   }
 
   static attachEvents(user) {
+    // Startup Morning / Afternoon Selector buttons
+    const chooseMorningBtn = document.getElementById('driver-choose-morning-btn');
+    const chooseAfternoonBtn = document.getElementById('driver-choose-afternoon-btn');
+    if (chooseMorningBtn) {
+      chooseMorningBtn.onclick = () => {
+        DriverHomePage.tripMode = 'morning';
+        DriverHomePage.rerenderWholeConsole();
+      };
+    }
+    if (chooseAfternoonBtn) {
+      chooseAfternoonBtn.onclick = () => {
+        DriverHomePage.tripMode = 'afternoon';
+        DriverHomePage.rerenderWholeConsole();
+      };
+    }
+
     DriverHomePage.bindTripBulkControls();
     DriverHomePage.bindStudentActionButtons();
 
-    // Live student search input (updates list without recreating input element)
     const searchInput = document.getElementById('driver-student-search');
     const clearBtn = document.getElementById('driver-student-search-clear');
     if (searchInput) {
@@ -830,7 +934,6 @@ class DriverHomePage {
       };
     }
 
-    // Manual Refresh button
     const refreshBtn = document.getElementById('driver-refresh-students-btn');
     if (refreshBtn) {
       refreshBtn.onclick = async () => {
@@ -841,7 +944,6 @@ class DriverHomePage {
       };
     }
 
-    // Show Gate Pass QR modal for Driver
     const passBtn = document.getElementById('driver-show-gate-pass-btn');
     if (passBtn) {
       passBtn.onclick = () => {

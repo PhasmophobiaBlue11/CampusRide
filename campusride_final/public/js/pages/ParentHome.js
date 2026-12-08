@@ -4,6 +4,9 @@
 // Section 3: Assigned Students (Always visible below notification boards, zero tabs)
 class ParentHomePage {
   static currentVanId = null;
+  static currentUserId = null;
+  static myChildIds = new Set();
+  static seenSseIds = new Set();
   static hasAttachedSSE = false;
   static hasAttachedFcmListener = false;
 
@@ -101,7 +104,12 @@ class ParentHomePage {
         const statusById = new Map(boards.children.map(ch => [ch.id, ch]));
         children = children.map(c => {
           const match = statusById.get(c.id);
-          return match ? { ...c, last_event: match.last_event, last_event_time: match.last_event_time } : c;
+          return match ? {
+            ...c,
+            last_event: match.last_event,
+            last_location_type: match.last_location_type || c.last_location_type || '',
+            last_event_time: match.last_event_time
+          } : c;
         });
       }
 
@@ -112,6 +120,8 @@ class ParentHomePage {
 
     const van = (children.length > 0 && boards.van) ? boards.van : null;
     ParentHomePage.currentVanId = van ? van.id : null;
+    ParentHomePage.currentUserId = user.id;
+    ParentHomePage.myChildIds = new Set(children.map(c => c.id));
     const isInside = Boolean(van && boards.isCampusPresent);
 
     const pickupDropLogs = boards.pickupDropLogs || [];
@@ -132,7 +142,9 @@ class ParentHomePage {
                 <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : anyPickedUp ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
                 <span id="parent-hero-badge">${!van ? 'No Van Assigned' : anyPickedUp ? 'Child Picked Up' : isInside ? 'Van Inside Campus' : 'Waiting / Safe'}</span>
               </span>
-              <span class="text-[10px] font-semibold text-indigo-100">🔒 Safe Transit</span>
+              <button type="button" id="parent-manual-refresh-btn" class="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer shrink-0">
+                <span>🔄</span><span>Refresh</span>
+              </button>
             </div>
             <div>
               <h1 class="text-lg font-black leading-tight">${ParentHomePage.escapeHtml(vanName)}</h1>
@@ -314,6 +326,9 @@ class ParentHomePage {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="parent-manual-refresh-btn" class="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 active:scale-95 text-white text-xs font-bold border border-white/25 cursor-pointer flex items-center gap-1.5">
+                <span>🔄</span><span>Refresh</span>
+              </button>
               <span class="px-3 py-1.5 rounded-xl bg-white/10 text-white text-xs font-semibold border border-white/20">
                 🔒 Student Pickup & Drop Monitor
               </span>
@@ -898,6 +913,15 @@ class ParentHomePage {
     // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
     ParentHomePage.initPushBanner(user);
 
+    // Manual Refresh button (reloads only when user explicitly taps Refresh)
+    const manualRefreshBtn = document.getElementById('parent-manual-refresh-btn');
+    if (manualRefreshBtn) {
+      manualRefreshBtn.onclick = () => {
+        manualRefreshBtn.disabled = true;
+        window.location.reload();
+      };
+    }
+
     // Add child modal
     const addBtn = document.getElementById('add-child-modal-btn');
     if (addBtn) {
@@ -919,63 +943,57 @@ class ParentHomePage {
       };
     });
 
-    // Real-Time SSE Listener via window.api.on()
+    // Real-Time SSE Listener via window.api.on() — NEVER auto-reloads page (prevents reload loops)
     if (!ParentHomePage.hasAttachedSSE && window.api && typeof window.api.on === 'function') {
       ParentHomePage.hasAttachedSSE = true;
       window.api.connectSSE();
 
       window.api.on('student_transit', (payload) => {
         try {
-          if (ParentHomePage.currentVanId && payload && payload.van_id && payload.van_id !== ParentHomePage.currentVanId) {
+          if (!payload) return;
+          if (ParentHomePage.myChildIds.size > 0 && payload.child_id && !ParentHomePage.myChildIds.has(payload.child_id)) {
             return;
           }
-          const name = payload && payload.child_name ? payload.child_name : 'Student';
-          const meta = ParentHomePage.formatTransitMeta(payload && payload.event_type, payload && payload.location_type);
-          if (payload && payload.event_type === 'picked_up') {
-            window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'})!`, 'success');
+          if (ParentHomePage.currentUserId && payload.parent_id && payload.parent_id !== ParentHomePage.currentUserId) {
+            return;
+          }
+          if (payload.id) {
+            if (ParentHomePage.seenSseIds.has(payload.id)) return;
+            ParentHomePage.seenSseIds.add(payload.id);
+          }
+
+          const name = payload.child_name || 'Student';
+          const meta = ParentHomePage.formatTransitMeta(payload.event_type, payload.location_type);
+          if (payload.event_type === 'picked_up') {
+            window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'}) — Tap Refresh to update list`, 'success');
             if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
               try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`); } catch {}
             }
-          } else if (payload && payload.event_type === 'dropped') {
-            window.showToast(`${meta.icon} ${name}: ${meta.status} safely!`, 'info');
+          } else if (payload.event_type === 'dropped') {
+            window.showToast(`${meta.icon} ${name}: ${meta.status} safely! — Tap Refresh to update list`, 'info');
             if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
               try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`); } catch {}
             }
           }
-          setTimeout(() => window.location.reload(), 800);
         } catch {}
       });
 
       window.api.on('scan_recorded', (data) => {
         try {
-          if (ParentHomePage.currentVanId && data && data.driver && data.driver.id !== ParentHomePage.currentVanId) {
+          if (!ParentHomePage.currentVanId || !data || !data.driver || data.driver.id !== ParentHomePage.currentVanId) {
             return;
           }
+          const scanKey = `scan:${data.driver.id}:${data.event_type}:${data.timestamp || ''}`;
+          if (ParentHomePage.seenSseIds.has(scanKey)) return;
+          ParentHomePage.seenSseIds.add(scanKey);
+
           const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Left Campus';
-          window.showToast(`🛂 Security Gate: ${data.driver?.label || 'Van'} ${typeStr}`, 'info');
+          window.showToast(`🛂 Security Gate: ${data.driver.label || 'Van'} ${typeStr} — Tap Refresh to update list`, 'info');
           if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-            try { window.WebToApk.notify(`🛂 ${data.driver?.label || 'Van'} ${typeStr}`, `${data.driver?.label || 'Van'} ${typeStr.toLowerCase()} safely.`); } catch {}
+            try { window.WebToApk.notify(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`); } catch {}
           }
-          setTimeout(() => window.location.reload(), 800);
         } catch {}
       });
-
-      // Lightweight fallback poll every 15s while dashboard is open so mobile background wakeups still stay synced
-      let lastKnownSignature = '';
-      setInterval(async () => {
-        if (document.hidden || !window.location.hash.includes('/') && window.location.hash !== '') return;
-        try {
-          const b = await window.api.request('/api/parent/boards');
-          const sig = `${(b.pickupDropLogs || []).length}:${(b.pickupDropLogs?.[0]?.id) || ''}:${(b.gateLogs || []).length}:${(b.gateLogs?.[0]?.id) || ''}`;
-          if (!lastKnownSignature) {
-            lastKnownSignature = sig;
-          } else if (sig !== lastKnownSignature) {
-            lastKnownSignature = sig;
-            window.showToast('🔔 New transit update received!', 'info');
-            setTimeout(() => window.location.reload(), 600);
-          }
-        } catch {}
-      }, 15000);
     }
   }
 

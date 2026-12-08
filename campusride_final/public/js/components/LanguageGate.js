@@ -75,7 +75,6 @@ class LanguageGate {
         window.i18n.setLanguage(lang);
         modal.remove();
         if (window.sounds) window.sounds.playWelcome();
-        window.location.reload();
       };
     });
   }

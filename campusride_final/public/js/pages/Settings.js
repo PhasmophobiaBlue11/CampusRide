@@ -5,6 +5,7 @@ class SettingsPage {
 
   static async render(user) {
     const isParent = Boolean(user.parentProfile);
+    const isStaffAccount = Boolean(user.role !== 'admin' && (user.role === 'staff' || user.staffProfile));
     const parentAddress = user.parentProfile?.address || '';
     SettingsPage.currentLat = user.parentProfile?.address_lat || 21.1219;
     SettingsPage.currentLng = user.parentProfile?.address_lng || 79.0601;
@@ -41,67 +42,97 @@ class SettingsPage {
           </div>
         </div>
 
-        <!-- Account Profile & Security Settings (§Editable Profile: Name, Phone, Password — Username Locked) -->
-        <div class="cr-card p-6 space-y-4">
-          <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-            <h2 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-              <span>👤</span> Profile & Security Settings
-            </h2>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
-              ${user.role === 'admin' ? 'Master Administrator' : user.driverProfile ? 'Transport Driver' : user.parentProfile ? 'Student Parent' : 'Campus Staff'}
-            </span>
-          </div>
-
-          <form id="settings-profile-form" class="space-y-4">
-            <!-- 1. Username: STRICTLY READ-ONLY (Cannot be edited by anyone) -->
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 flex items-center justify-between">
-                <span>Account Username</span>
-                <span class="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
-                  <span>🔒</span> Cannot be changed
-                </span>
-              </label>
-              <div class="relative">
-                <input type="text" value="${user.username || user.email || ''}" disabled readonly class="cr-input bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-mono text-sm cursor-not-allowed select-none pl-9 font-bold" />
-                <span class="absolute left-3 top-2.5 text-slate-400">🔒</span>
+        <!-- Account Profile & Security Settings -->
+        ${isStaffAccount ? `
+          <div class="cr-card p-6 space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h2 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>👤</span> Staff Account Information
+              </h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 uppercase">
+                Campus Staff
+              </span>
+            </div>
+            <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+              <span class="text-base shrink-0">🔒</span>
+              <div>
+                <div class="font-bold">Managed by System Administrator</div>
+                <p class="text-[11px] opacity-90 mt-0.5">Staff account details, password, 4-digit PIN, and account deletion are controlled exclusively by the Administrator.</p>
               </div>
-              <p class="text-[10px] text-slate-400 mt-1">Your username is permanently linked to your system records and login identity.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div class="text-[10px] font-bold uppercase text-slate-400">Account Username</div>
+                <div class="font-mono font-bold text-slate-900 dark:text-white mt-0.5">${user.username || user.email || ''}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div class="text-[10px] font-bold uppercase text-slate-400">Display Name</div>
+                <div class="font-bold text-slate-900 dark:text-white mt-0.5">${user.display_name || 'Campus Staff'}</div>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="cr-card p-6 space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h2 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <span>👤</span> Profile & Security Settings
+              </h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
+                ${user.role === 'admin' ? 'Master Administrator' : user.driverProfile ? 'Transport Driver' : user.parentProfile ? 'Student Parent' : 'Campus Staff'}
+              </span>
             </div>
 
-            <!-- 2. Full Name: EDITABLE -->
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Full Name <span class="text-rose-500">*</span>
-              </label>
-              <input type="text" id="settings-name-input" value="${user.display_name || ''}" required class="cr-input font-semibold text-sm" placeholder="e.g. Ramesh Sharma" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" />
-              <p class="text-[10px] text-slate-400 mt-1">Both first name and last name are required (e.g. Ramesh Sharma).</p>
-            </div>
+            <form id="settings-profile-form" class="space-y-4">
+              <!-- 1. Username: STRICTLY READ-ONLY (Cannot be edited by anyone) -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Account Username</span>
+                  <span class="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                    <span>🔒</span> Cannot be changed
+                  </span>
+                </label>
+                <div class="relative">
+                  <input type="text" value="${user.username || user.email || ''}" disabled readonly class="cr-input bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-mono text-sm cursor-not-allowed select-none pl-9 font-bold" />
+                  <span class="absolute left-3 top-2.5 text-slate-400">🔒</span>
+                </div>
+                <p class="text-[10px] text-slate-400 mt-1">Your username is permanently linked to your system records and login identity.</p>
+              </div>
 
-            <!-- 3. Phone Number: EDITABLE -->
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Registered Phone Number
-              </label>
-              <input type="tel" id="settings-phone-input" value="${user.phone || ''}" class="cr-input font-mono text-sm" placeholder="e.g. 9876543210" autocomplete="off" />
-              <p class="text-[10px] text-slate-400 mt-1">Used for emergency contacts, SOS line, and password resets.</p>
-            </div>
+              <!-- 2. Full Name: EDITABLE -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Full Name <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" id="settings-name-input" value="${user.display_name || ''}" required class="cr-input font-semibold text-sm" placeholder="e.g. Ramesh Sharma" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" />
+                <p class="text-[10px] text-slate-400 mt-1">Both first name and last name are required (e.g. Ramesh Sharma).</p>
+              </div>
 
-            <!-- 4. Password: EDITABLE -->
-            <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Change Password (Optional)
-              </label>
-              <input type="password" id="settings-new-password-input" class="cr-input text-sm" placeholder="Enter new password (leave blank to keep current)" autocomplete="new-password" />
-              <p class="text-[10px] text-slate-400 mt-1">Leave blank to keep your current password intact. Minimum 6 characters if changing.</p>
-            </div>
+              <!-- 3. Phone Number: EDITABLE -->
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Registered Phone Number
+                </label>
+                <input type="tel" id="settings-phone-input" value="${user.phone || ''}" class="cr-input font-mono text-sm" placeholder="e.g. 9876543210" autocomplete="off" />
+                <p class="text-[10px] text-slate-400 mt-1">Used for emergency contacts, SOS line, and password resets.</p>
+              </div>
 
-            <div class="pt-2">
-              <button type="submit" id="settings-save-profile-btn" class="cr-btn cr-btn-primary text-xs py-2.5 px-6 font-bold shadow-md cursor-pointer flex items-center gap-1.5">
-                <span>💾</span> <span>Save Profile Changes</span>
-              </button>
-            </div>
-          </form>
-        </div>
+              <!-- 4. Password: EDITABLE -->
+              <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Change Password (Optional)
+                </label>
+                <input type="password" id="settings-new-password-input" class="cr-input text-sm" placeholder="Enter new password (leave blank to keep current)" autocomplete="new-password" />
+                <p class="text-[10px] text-slate-400 mt-1">Leave blank to keep your current password intact. Minimum 6 characters if changing.</p>
+              </div>
+
+              <div class="pt-2">
+                <button type="submit" id="settings-save-profile-btn" class="cr-btn cr-btn-primary text-xs py-2.5 px-6 font-bold shadow-md cursor-pointer flex items-center gap-1.5">
+                  <span>💾</span> <span>Save Profile Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        `}
 
         <!-- Parent Address & Live GPS Location Update (§7.13) -->
         ${isParent ? `
@@ -139,18 +170,20 @@ class SettingsPage {
 
 
 
-        <!-- Account Self-Deletion (§8.6) -->
-        <div class="cr-card p-6 border-rose-300 dark:border-rose-900/40 bg-rose-50/20 dark:bg-rose-950/20 space-y-3">
-          <h2 class="font-bold text-sm text-rose-600 flex items-center gap-2">
-            <span>⚠️</span> Danger Zone — Delete Account
-          </h2>
-          <p class="text-xs text-slate-500">
-            Permanently clear your student profiles, request records, and deactivate your account from CampusRide.
-          </p>
-          <button id="delete-my-account-btn" class="cr-btn cr-btn-destructive text-xs py-2 px-4">
-            Permanently Delete My Account
-          </button>
-        </div>
+        <!-- Account Self-Deletion (§8.6 — Hidden for Admin-controlled Staff accounts) -->
+        ${!isStaffAccount && user.role !== 'admin' ? `
+          <div class="cr-card p-6 border-rose-300 dark:border-rose-900/40 bg-rose-50/20 dark:bg-rose-950/20 space-y-3">
+            <h2 class="font-bold text-sm text-rose-600 flex items-center gap-2">
+              <span>⚠️</span> Danger Zone — Delete Account
+            </h2>
+            <p class="text-xs text-slate-500">
+              Permanently clear your student profiles, request records, and deactivate your account from CampusRide.
+            </p>
+            <button id="delete-my-account-btn" class="cr-btn cr-btn-destructive text-xs py-2 px-4">
+              Permanently Delete My Account
+            </button>
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -160,8 +193,13 @@ class SettingsPage {
     document.querySelectorAll('.settings-lang-btn').forEach(btn => {
       btn.onclick = () => {
         const lang = btn.getAttribute('data-lang');
+        document.querySelectorAll('.settings-lang-btn').forEach(b => {
+          const active = b.getAttribute('data-lang') === lang;
+          b.className = `settings-lang-btn cr-btn ${active ? 'cr-btn-primary' : 'cr-btn-secondary'} text-xs py-2`;
+        });
+        const headerSelect = document.getElementById('lang-selector');
+        if (headerSelect) headerSelect.value = lang;
         window.i18n.setLanguage(lang);
-        window.location.reload();
       };
     });
 

@@ -710,12 +710,12 @@ function restoreBackupJson() {
     // Restore student pickup/drop transit logs
     if (Array.isArray(data.student_logs)) {
       const insertStl = db.prepare(`
-        INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, trip_period, marked_by, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const sl of data.student_logs) {
         if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
-          insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.marked_by || '', sl.timestamp);
+          insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.trip_period || '', sl.marked_by || '', sl.timestamp);
         }
       }
     }
@@ -811,12 +811,12 @@ async function restoreFromFirebase() {
 
   if (studentLogsMap) {
     const insertStl = db.prepare(`
-      INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, trip_period, marked_by, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const sl of Object.values(studentLogsMap)) {
       if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
-        insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.marked_by || '', sl.timestamp);
+        insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.trip_period || '', sl.marked_by || '', sl.timestamp);
       }
     }
   }
@@ -1165,6 +1165,7 @@ function initDatabase() {
       driver_name TEXT,
       event_type TEXT NOT NULL, -- 'picked_up' | 'dropped'
       location_type TEXT, -- 'home' | 'school'
+      trip_period TEXT, -- 'morning' | 'afternoon'
       marked_by TEXT,
       timestamp TEXT NOT NULL
     );
@@ -1199,6 +1200,9 @@ function initDatabase() {
   try {
     db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`);
   } catch (e) {}
+  try {
+    db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`);
+  } catch (e) {}
 
   // Restore snapshot if needed
   restoreBackupJson();
@@ -1232,6 +1236,49 @@ function getIstHour(isoStr) {
   } catch {
     return 9;
   }
+}
+
+function getIstDateKey(isoStr) {
+  try {
+    const d = isoStr ? new Date(isoStr) : new Date();
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function resolveTripPeriod(requestedTrip, action, locationType, nowIso) {
+  const req = String(requestedTrip || '').trim().toLowerCase();
+  if (req === 'morning' || req === 'afternoon') return req;
+  const loc = String(locationType || '').trim().toLowerCase();
+  if ((action === 'picked_up' && loc === 'home') || (action === 'dropped' && loc === 'school')) return 'morning';
+  if ((action === 'picked_up' && loc === 'school') || (action === 'dropped' && loc === 'home')) return 'afternoon';
+  return getIstHour(nowIso) >= 12 ? 'afternoon' : 'morning';
+}
+
+function inferRowTripPeriod(row) {
+  const tp = String((row && row.trip_period) || '').trim().toLowerCase();
+  if (tp === 'morning' || tp === 'afternoon') return tp;
+  const loc = String((row && row.location_type) || '').trim().toLowerCase();
+  if ((row.event_type === 'picked_up' && loc === 'home') || (row.event_type === 'dropped' && loc === 'school')) return 'morning';
+  if ((row.event_type === 'picked_up' && loc === 'school') || (row.event_type === 'dropped' && loc === 'home')) return 'afternoon';
+  return getIstHour(row && row.timestamp) >= 12 ? 'afternoon' : 'morning';
+}
+
+function getChildTodayRows(childId, nowIso) {
+  const todayIst = getIstDateKey(nowIso);
+  const startUtcIso = new Date(`${todayIst}T00:00:00+05:30`).toISOString();
+  return db.prepare(`
+    SELECT event_type, location_type, trip_period, timestamp
+    FROM student_transit_logs
+    WHERE child_id = ? AND timestamp >= ?
+    ORDER BY timestamp DESC
+  `).all(childId, startUtcIso);
+}
+
+function getChildTripStateToday(childId, tripPeriod, nowIso) {
+  const rows = getChildTodayRows(childId, nowIso);
+  return rows.find(r => inferRowTripPeriod(r) === tripPeriod) || null;
 }
 
 function resolveStudentLocationType(vanId, action, requestedLocation, nowIso) {
@@ -1295,9 +1342,10 @@ function formatStudentTransitNotification(childName, vanLabel, driverName, actio
   };
 }
 
-async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, action, locationType, markedBy, now, skipBackup = false }) {
+async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, action, locationType, tripPeriod, markedBy, now, skipBackup = false }) {
   const ts = now || new Date().toISOString();
   const loc = resolveStudentLocationType(vanId, action, locationType, ts);
+  const trip = resolveTripPeriod(tripPeriod, action, loc, ts);
   const logId = generateId('stl');
   const logEntry = {
     id: logId,
@@ -1309,14 +1357,15 @@ async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, a
     driver_name: driverName || 'Driver',
     event_type: action,
     location_type: loc,
+    trip_period: trip,
     marked_by: markedBy || driverName || 'Driver',
     timestamp: ts
   };
 
   db.prepare(`
-    INSERT INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(logId, logEntry.child_id, logEntry.child_name, logEntry.parent_id, logEntry.van_id, logEntry.van_label, logEntry.driver_name, logEntry.event_type, logEntry.location_type, logEntry.marked_by, logEntry.timestamp);
+    INSERT INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, trip_period, marked_by, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(logId, logEntry.child_id, logEntry.child_name, logEntry.parent_id, logEntry.van_id, logEntry.van_label, logEntry.driver_name, logEntry.event_type, logEntry.location_type, logEntry.trip_period, logEntry.marked_by, logEntry.timestamp);
 
   pushToFirebase(`student_logs/${logId}`, logEntry);
 
@@ -2151,9 +2200,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { user });
       }
 
-      // AUTH: Update Profile (Full Name, Phone, Password — Username CANNOT be edited)
+      // AUTH: Update Profile (Full Name, Phone, Password — Username CANNOT be edited; Staff controlled by Admin)
       if (pathname === '/api/auth/profile' && req.method === 'PUT') {
         if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role !== 'admin' && (user.role === 'staff' || user.staffProfile)) {
+          return sendError(res, 403, 'Staff account details are controlled by the System Administrator and cannot be edited here.');
+        }
         const { fullName, phone, newPassword } = await readJsonBody(req);
 
         let updatedName = user.display_name;
@@ -2224,9 +2276,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, message: 'If an account exists, a reset link/code has been generated.' });
       }
 
-      // AUTH: Self-Delete Account (§7.13)
+      // AUTH: Self-Delete Account (§7.13 — Master Admin and Admin-controlled Staff cannot self-delete)
       if (pathname === '/api/auth/delete-account' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role !== 'admin' && (user.role === 'staff' || user.staffProfile)) {
+          return sendError(res, 403, 'Staff accounts are controlled by the System Administrator and cannot be deleted from Settings.');
+        }
         if ((user.username && user.username.toLowerCase() === PERMANENT_ADMIN_USERNAME.toLowerCase()) || (user.email && user.email.toLowerCase() === PERMANENT_ADMIN_USERNAME.toLowerCase())) {
           return sendError(res, 403, 'The Permanent Master Administrator account cannot be deleted.');
         }
@@ -2977,17 +3032,13 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
-        // Auto-drop at School: when a transport van enters campus gate, mark all currently Picked Up students as Dropped at School
+        // Auto-drop at School: when a transport van enters campus gate, mark all currently Morning Picked Up students as Dropped at School
         let autoDroppedCount = 0;
         if (scanType === 'entry' && driver.type === 'van') {
           const vanChildren = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ?').all(driver.id);
           for (const ch of vanChildren) {
-            const latestSt = db.prepare(`
-              SELECT event_type FROM student_transit_logs
-              WHERE child_id = ?
-              ORDER BY timestamp DESC LIMIT 1
-            `).get(ch.id);
-            if (latestSt && latestSt.event_type === 'picked_up') {
+            const morningLatest = getChildTripStateToday(ch.id, 'morning', now);
+            if (morningLatest && morningLatest.event_type === 'picked_up') {
               await recordStudentTransitEvent({
                 child: ch,
                 vanId: driver.id,
@@ -2995,6 +3046,7 @@ const server = http.createServer(async (req, res) => {
                 driverName: driver.driver_name,
                 action: 'dropped',
                 locationType: 'school',
+                tripPeriod: 'morning',
                 markedBy: `Gate Auto-Drop (${scannedBy})`,
                 now,
                 skipBackup: true
@@ -3376,13 +3428,14 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, id: logId });
       }
 
-      // DRIVER: Mark Student Picked Up or Dropped (Strict prerequisite: must be Picked Up before marking Dropped)
+      // DRIVER: Mark Student Picked Up or Dropped (Per-trip daily alternation: Morning and Afternoon tracked independently)
       if (pathname === '/api/student-status' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const body = await readJsonBody(req);
         const childId = (body.childId || '').trim();
         const action = (body.action || '').trim().toLowerCase();
         const locationType = (body.locationType || '').trim().toLowerCase();
+        const requestedTrip = (body.tripMode || body.tripPeriod || '').trim().toLowerCase();
         let vanId = (body.vanId || '').trim();
 
         if (!childId) return sendError(res, 400, 'childId is required');
@@ -3398,25 +3451,23 @@ const server = http.createServer(async (req, res) => {
         const vanLabel = (van && van.label) || child.van_label || 'Van';
         const driverName = (van && van.driver_name) || user.display_name || user.username || 'Driver';
 
-        // Enforce strict Picked Up -> Dropped alternation
-        const latest = db.prepare(`
-          SELECT event_type, timestamp 
-          FROM student_transit_logs 
-          WHERE child_id = ? 
-          ORDER BY timestamp DESC LIMIT 1
-        `).get(child.id);
+        const now = new Date().toISOString();
+        const resolvedLoc = resolveStudentLocationType(resolvedVanId || '', action, locationType, now);
+        const tripPeriod = resolveTripPeriod(requestedTrip, action, resolvedLoc, now);
+
+        // Enforce strict Picked Up -> Dropped alternation independently per trip (Morning vs Afternoon) for today
+        const latestForTrip = getChildTripStateToday(child.id, tripPeriod, now);
 
         if (action === 'picked_up') {
-          if (latest && latest.event_type === 'picked_up') {
-            return sendError(res, 400, `${child.name} is already marked Picked Up. Please mark Dropped when dropped off.`);
+          if (latestForTrip && latestForTrip.event_type === 'picked_up') {
+            return sendError(res, 400, `${child.name} is already marked Picked Up for this ${tripPeriod} trip.`);
           }
         } else if (action === 'dropped') {
-          if (!latest || latest.event_type !== 'picked_up') {
-            return sendError(res, 400, `Cannot mark ${child.name} as Dropped before marking Picked Up first.`);
+          if (!latestForTrip || latestForTrip.event_type !== 'picked_up') {
+            return sendError(res, 400, `Cannot mark ${child.name} as Dropped before marking Picked Up in this ${tripPeriod} trip.`);
           }
         }
 
-        const now = new Date().toISOString();
         const markedBy = user.display_name || user.username || driverName;
         const logEntry = await recordStudentTransitEvent({
           child,
@@ -3424,7 +3475,8 @@ const server = http.createServer(async (req, res) => {
           vanLabel,
           driverName,
           action,
-          locationType,
+          locationType: resolvedLoc,
+          tripPeriod,
           markedBy,
           now
         });
@@ -3435,6 +3487,7 @@ const server = http.createServer(async (req, res) => {
           childId: child.id,
           action,
           locationType: logEntry.location_type,
+          tripMode: logEntry.trip_period,
           timestamp: now
         });
       }
@@ -3445,6 +3498,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req);
         const action = (body.action || '').trim().toLowerCase();
         const locationType = (body.locationType || '').trim().toLowerCase();
+        const requestedTrip = (body.tripMode || body.tripPeriod || '').trim().toLowerCase();
         const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
         const excludeSet = new Set(Array.isArray(body.excludeChildIds) ? body.excludeChildIds.map(String) : []);
         const includeSet = Array.isArray(body.childIds) && body.childIds.length > 0 ? new Set(body.childIds.map(String)) : null;
@@ -3461,6 +3515,8 @@ const server = http.createServer(async (req, res) => {
 
         const children = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ? ORDER BY name ASC').all(vanId);
         const now = new Date().toISOString();
+        const resolvedLoc = resolveStudentLocationType(vanId, action, locationType, now);
+        const tripPeriod = resolveTripPeriod(requestedTrip, action, resolvedLoc, now);
         const updated = [];
         let skippedCount = 0;
 
@@ -3468,13 +3524,8 @@ const server = http.createServer(async (req, res) => {
           if (excludeSet.has(child.id)) { skippedCount++; continue; }
           if (includeSet && !includeSet.has(child.id)) { skippedCount++; continue; }
 
-          const latest = db.prepare(`
-            SELECT event_type FROM student_transit_logs
-            WHERE child_id = ?
-            ORDER BY timestamp DESC LIMIT 1
-          `).get(child.id);
-
-          const isCurrentlyPickedUp = Boolean(latest && latest.event_type === 'picked_up');
+          const latestForTrip = getChildTripStateToday(child.id, tripPeriod, now);
+          const isCurrentlyPickedUp = Boolean(latestForTrip && latestForTrip.event_type === 'picked_up');
           if (action === 'picked_up' && isCurrentlyPickedUp) { skippedCount++; continue; }
           if (action === 'dropped' && !isCurrentlyPickedUp) { skippedCount++; continue; }
 
@@ -3484,7 +3535,8 @@ const server = http.createServer(async (req, res) => {
             vanLabel,
             driverName,
             action,
-            locationType,
+            locationType: resolvedLoc,
+            tripPeriod,
             markedBy,
             now,
             skipBackup: true
@@ -3499,7 +3551,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           success: true,
           action,
-          locationType: resolveStudentLocationType(vanId, action, locationType, now),
+          locationType: resolvedLoc,
+          tripMode: tripPeriod,
           updatedCount: updated.length,
           skippedCount,
           logs: updated,
@@ -3893,23 +3946,26 @@ const server = http.createServer(async (req, res) => {
         `).get(vanId);
         const isCampusPresent = Boolean(lastGate && lastGate.event_type === 'entry');
 
+        const nowIso = new Date().toISOString();
         const students = rows.map(st => {
           const latest = db.prepare(`
-            SELECT event_type, location_type, timestamp
+            SELECT event_type, location_type, trip_period, timestamp
             FROM student_transit_logs
             WHERE child_id = ?
             ORDER BY timestamp DESC LIMIT 1
           `).get(st.id);
-          const lastPicked = db.prepare(`
-            SELECT timestamp, location_type FROM student_transit_logs
-            WHERE child_id = ? AND event_type = 'picked_up'
-            ORDER BY timestamp DESC LIMIT 1
-          `).get(st.id);
-          const lastDropped = db.prepare(`
-            SELECT timestamp, location_type FROM student_transit_logs
-            WHERE child_id = ? AND event_type = 'dropped'
-            ORDER BY timestamp DESC LIMIT 1
-          `).get(st.id);
+
+          const todayRows = getChildTodayRows(st.id, nowIso);
+          const morningRows = todayRows.filter(r => inferRowTripPeriod(r) === 'morning');
+          const afternoonRows = todayRows.filter(r => inferRowTripPeriod(r) === 'afternoon');
+
+          const mLatest = morningRows[0] || null;
+          const mPicked = morningRows.find(r => r.event_type === 'picked_up') || null;
+          const mDropped = morningRows.find(r => r.event_type === 'dropped') || null;
+
+          const aLatest = afternoonRows[0] || null;
+          const aPicked = afternoonRows.find(r => r.event_type === 'picked_up') || null;
+          const aDropped = afternoonRows.find(r => r.event_type === 'dropped') || null;
 
           return {
             ...st,
@@ -3917,10 +3973,12 @@ const server = http.createServer(async (req, res) => {
             last_event: latest ? latest.event_type : null,
             last_location_type: latest ? (latest.location_type || '') : '',
             last_event_time: latest ? latest.timestamp : null,
-            picked_up_at: lastPicked ? lastPicked.timestamp : null,
-            picked_up_location: lastPicked ? (lastPicked.location_type || '') : '',
-            dropped_at: lastDropped ? lastDropped.timestamp : null,
-            dropped_location: lastDropped ? (lastDropped.location_type || '') : ''
+            morning_event: mLatest ? mLatest.event_type : null,
+            morning_picked_up_at: mPicked ? mPicked.timestamp : null,
+            morning_dropped_at: mDropped ? mDropped.timestamp : null,
+            afternoon_event: aLatest ? aLatest.event_type : null,
+            afternoon_picked_up_at: aPicked ? aPicked.timestamp : null,
+            afternoon_dropped_at: aDropped ? aDropped.timestamp : null
           };
         });
 

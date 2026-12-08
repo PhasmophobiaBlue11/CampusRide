@@ -112,7 +112,7 @@ class HeaderComponent {
                     ${roleBadgeText}
                   </span>
                 </div>
-                <p class="text-[10px] text-slate-500 dark:text-slate-400 hidden lg:block truncate">${user.display_name || user.email}</p>
+                <p class="text-[10px] text-slate-500 dark:text-slate-400 hidden lg:block truncate" data-no-i18n="1">${user.display_name || user.email}</p>
               </div>
             </a>
           </div>
@@ -120,7 +120,7 @@ class HeaderComponent {
           <!-- Controls & Actions (Mobile APK Optimized) -->
           <div class="flex items-center gap-1 sm:gap-2 shrink-0">
             <!-- Language Picker -->
-            <select id="lang-selector" class="text-[11px] sm:text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-1 sm:px-2 py-1 font-semibold outline-none cursor-pointer">
+            <select id="lang-selector" data-no-i18n="1" class="text-[11px] sm:text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-1 sm:px-2 py-1 font-semibold outline-none cursor-pointer">
               <option value="en" ${window.i18n.lang === 'en' ? 'selected' : ''}>EN</option>
               <option value="mr" ${window.i18n.lang === 'mr' ? 'selected' : ''}>मराठी</option>
               <option value="hi" ${window.i18n.lang === 'hi' ? 'selected' : ''}>हिन्दी</option>
@@ -174,8 +174,12 @@ class HeaderComponent {
     const langSelect = document.getElementById('lang-selector');
     if (langSelect) {
       langSelect.onchange = (e) => {
-        window.i18n.setLanguage(e.target.value);
-        window.location.reload();
+        const lang = e.target.value;
+        window.i18n.setLanguage(lang);
+        document.querySelectorAll('.settings-lang-btn').forEach(b => {
+          const active = b.getAttribute('data-lang') === lang;
+          b.className = `settings-lang-btn cr-btn ${active ? 'cr-btn-primary' : 'cr-btn-secondary'} text-xs py-2`;
+        });
       };
     }
 
