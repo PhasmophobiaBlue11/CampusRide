@@ -7,6 +7,29 @@ class ParentHomePage {
   static hasAttachedSSE = false;
   static hasAttachedFcmListener = false;
 
+  static formatTransitMeta(eventType, locationType) {
+    const loc = String(locationType || '').toLowerCase();
+    if (eventType === 'picked_up') {
+      if (loc === 'school') {
+        return { icon: '🏫', badge: 'PICKED UP (SCHOOL)', status: 'Picked Up from School', shortStatus: 'On Van (From School)' };
+      }
+      if (loc === 'home') {
+        return { icon: '🎒', badge: 'PICKED UP (HOME)', status: 'Picked Up from Home', shortStatus: 'On Van (From Home)' };
+      }
+      return { icon: '🎒', badge: 'PICKED UP', status: 'Picked Up', shortStatus: 'Picked Up' };
+    }
+    if (eventType === 'dropped') {
+      if (loc === 'school') {
+        return { icon: '🏫', badge: 'DROPPED AT SCHOOL', status: 'Dropped at School', shortStatus: 'Dropped at School' };
+      }
+      if (loc === 'home') {
+        return { icon: '🏠', badge: 'DROPPED AT HOME', status: 'Dropped at Home', shortStatus: 'Dropped at Home' };
+      }
+      return { icon: '🏠', badge: 'DROPPED OFF', status: 'Dropped Off', shortStatus: 'Dropped Off' };
+    }
+    return { icon: '🧒', badge: 'WAITING', status: 'Waiting Pickup', shortStatus: 'Waiting Pickup' };
+  }
+
   static formatDateTime(isoString) {
     if (!isoString) return { date: '--', time: '--', full: '--' };
     const d = new Date(isoString);
@@ -152,13 +175,14 @@ class ParentHomePage {
                 </div>
               ` : pickupDropLogs.map(log => {
                 const isPickup = log.event_type === 'picked_up';
+                const meta = ParentHomePage.formatTransitMeta(log.event_type, log.location_type);
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
                   <div class="p-2.5 rounded-xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} space-y-1">
                     <div class="flex items-center justify-between gap-2">
                       <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${isPickup ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'}">
-                        <span>${isPickup ? '🎒' : '🏠'}</span>
-                        <span>${isPickup ? 'PICKED UP' : 'DROPPED OFF'}</span>
+                        <span>${meta.icon}</span>
+                        <span>${meta.badge}</span>
                       </span>
                       <span class="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-200">${formatted.time}</span>
                     </div>
@@ -246,16 +270,17 @@ class ParentHomePage {
               ` : children.map(c => {
                 const isPicked = c.last_event === 'picked_up';
                 const isDropped = c.last_event === 'dropped';
+                const meta = ParentHomePage.formatTransitMeta(c.last_event, c.last_location_type);
                 return `
                   <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/40">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
-                        ${isPicked ? '🎒' : isDropped ? '🏠' : '🧒'}
+                        ${meta.icon}
                       </div>
                       <div class="min-w-0">
                         <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${ParentHomePage.escapeHtml(c.name)}</div>
                         <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate">
-                          ${ParentHomePage.escapeHtml(c.van_label || 'Van')} • ${isPicked ? 'Picked Up' : isDropped ? 'Dropped Off' : 'Waiting Pickup'}
+                          ${ParentHomePage.escapeHtml(c.van_label || 'Van')} • ${meta.shortStatus}
                         </div>
                       </div>
                     </div>
@@ -347,13 +372,14 @@ class ParentHomePage {
                 </div>
               ` : pickupDropLogs.map(log => {
                 const isPickup = log.event_type === 'picked_up';
+                const meta = ParentHomePage.formatTransitMeta(log.event_type, log.location_type);
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
                   <div class="p-3.5 rounded-2xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} board-item-enter space-y-1.5">
                     <div class="flex items-center justify-between">
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPickup ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800' : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800'}">
-                        <span>${isPickup ? '🎒' : '🏠'}</span>
-                        <span>${isPickup ? 'PICKED UP' : 'DROPPED OFF'}</span>
+                        <span>${meta.icon}</span>
+                        <span>${meta.badge}</span>
                       </span>
                       <span class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">${formatted.time}</span>
                     </div>
@@ -453,16 +479,17 @@ class ParentHomePage {
             ` : children.map(c => {
               const isPicked = c.last_event === 'picked_up';
               const isDropped = c.last_event === 'dropped';
+              const meta = ParentHomePage.formatTransitMeta(c.last_event, c.last_location_type);
               return `
                 <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
                   <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center">
-                      ${isPicked ? '🎒' : isDropped ? '🏠' : '🧒'}
+                      ${meta.icon}
                     </div>
                     <div>
                       <div class="font-bold text-sm text-slate-900 dark:text-white">${ParentHomePage.escapeHtml(c.name)}</div>
                       <div class="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
-                        Assigned Van: ${ParentHomePage.escapeHtml(c.van_label)} • ${isPicked ? '🟢 Picked Up' : isDropped ? '🏁 Dropped Off' : '⏳ Waiting'}
+                        Assigned Van: ${ParentHomePage.escapeHtml(c.van_label)} • ${isPicked ? `🟢 ${meta.status}` : isDropped ? `${meta.icon} ${meta.status}` : '⏳ Waiting'}
                       </div>
                     </div>
                   </div>
@@ -903,15 +930,16 @@ class ParentHomePage {
             return;
           }
           const name = payload && payload.child_name ? payload.child_name : 'Student';
+          const meta = ParentHomePage.formatTransitMeta(payload && payload.event_type, payload && payload.location_type);
           if (payload && payload.event_type === 'picked_up') {
-            window.showToast(`🎒 ${name} was Picked Up by ${payload.van_label || 'Van'}!`, 'success');
+            window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'})!`, 'success');
             if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-              try { window.WebToApk.notify(`🎒 ${name} Picked Up`, `${name} was picked up by ${payload.van_label || 'Van'}.`); } catch {}
+              try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`); } catch {}
             }
           } else if (payload && payload.event_type === 'dropped') {
-            window.showToast(`🏠 ${name} was Dropped Off safely!`, 'info');
+            window.showToast(`${meta.icon} ${name}: ${meta.status} safely!`, 'info');
             if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-              try { window.WebToApk.notify(`🏠 ${name} Dropped Off`, `${name} was dropped off safely by ${payload.van_label || 'Van'}.`); } catch {}
+              try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`); } catch {}
             }
           }
           setTimeout(() => window.location.reload(), 800);

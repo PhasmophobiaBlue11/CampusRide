@@ -710,12 +710,12 @@ function restoreBackupJson() {
     // Restore student pickup/drop transit logs
     if (Array.isArray(data.student_logs)) {
       const insertStl = db.prepare(`
-        INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const sl of data.student_logs) {
         if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
-          insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.marked_by || '', sl.timestamp);
+          insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.marked_by || '', sl.timestamp);
         }
       }
     }
@@ -811,12 +811,12 @@ async function restoreFromFirebase() {
 
   if (studentLogsMap) {
     const insertStl = db.prepare(`
-      INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT OR IGNORE INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const sl of Object.values(studentLogsMap)) {
       if (sl && sl.id && !isDeleted(sl.child_id) && !isDeleted(sl.van_id)) {
-        insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.marked_by || '', sl.timestamp);
+        insertStl.run(sl.id, sl.child_id, sl.child_name || 'Student', sl.parent_id || null, sl.van_id || '', sl.van_label || '', sl.driver_name || '', sl.event_type, sl.location_type || '', sl.marked_by || '', sl.timestamp);
       }
     }
   }
@@ -1164,6 +1164,7 @@ function initDatabase() {
       van_label TEXT,
       driver_name TEXT,
       event_type TEXT NOT NULL, -- 'picked_up' | 'dropped'
+      location_type TEXT, -- 'home' | 'school'
       marked_by TEXT,
       timestamp TEXT NOT NULL
     );
@@ -1195,6 +1196,9 @@ function initDatabase() {
   try {
     db.exec(`ALTER TABLE users ADD COLUMN pin TEXT;`);
   } catch (e) {}
+  try {
+    db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`);
+  } catch (e) {}
 
   // Restore snapshot if needed
   restoreBackupJson();
@@ -1213,6 +1217,132 @@ function hashPassword(password) {
 
 function generateId(prefix = 'id') {
   return prefix + '_' + crypto.randomBytes(8).toString('hex');
+}
+
+function getIstHour(isoStr) {
+  try {
+    const d = isoStr ? new Date(isoStr) : new Date();
+    const istParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      hour12: false
+    }).formatToParts(d);
+    const hrPart = istParts.find(p => p.type === 'hour');
+    return parseInt(hrPart ? hrPart.value : '9', 10) || 0;
+  } catch {
+    return 9;
+  }
+}
+
+function resolveStudentLocationType(vanId, action, requestedLocation, nowIso) {
+  const reqLoc = String(requestedLocation || '').trim().toLowerCase();
+  if (reqLoc === 'school' || reqLoc === 'home') return reqLoc;
+
+  let isInsideCampus = false;
+  if (vanId) {
+    const lastGate = db.prepare(`
+      SELECT event_type FROM van_logs
+      WHERE driver_id = ? AND (event_type = 'entry' OR event_type = 'exit')
+      ORDER BY timestamp DESC LIMIT 1
+    `).get(vanId);
+    if (lastGate && lastGate.event_type === 'entry') {
+      isInsideCampus = true;
+    }
+  }
+  if (isInsideCampus) return 'school';
+  const istHour = getIstHour(nowIso);
+  if (istHour >= 12) {
+    return action === 'picked_up' ? 'school' : 'home';
+  }
+  return action === 'picked_up' ? 'home' : 'school';
+}
+
+function formatStudentTransitNotification(childName, vanLabel, driverName, action, locationType, timeStr) {
+  const loc = locationType === 'school' ? 'school' : locationType === 'home' ? 'home' : '';
+  if (action === 'picked_up') {
+    if (loc === 'school') {
+      return {
+        title: `🏫 ${childName} Picked Up from School`,
+        body: `${childName} boarded ${vanLabel} (${driverName}) at school at ${timeStr}.`
+      };
+    }
+    if (loc === 'home') {
+      return {
+        title: `🎒 ${childName} Picked Up from Home`,
+        body: `${childName} was picked up from home by ${vanLabel} (${driverName}) at ${timeStr}.`
+      };
+    }
+    return {
+      title: `🎒 ${childName} Picked Up`,
+      body: `${childName} was picked up by ${vanLabel} (${driverName}) at ${timeStr}.`
+    };
+  }
+  if (loc === 'school') {
+    return {
+      title: `🏫 ${childName} Dropped at School`,
+      body: `${childName} reached school safely and was dropped off by ${vanLabel} (${driverName}) at ${timeStr}.`
+    };
+  }
+  if (loc === 'home') {
+    return {
+      title: `🏠 ${childName} Dropped at Home`,
+      body: `${childName} was dropped off safely at home by ${vanLabel} (${driverName}) at ${timeStr}.`
+    };
+  }
+  return {
+    title: `🏠 ${childName} Dropped Off`,
+    body: `${childName} was dropped off safely by ${vanLabel} (${driverName}) at ${timeStr}.`
+  };
+}
+
+async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, action, locationType, markedBy, now, skipBackup = false }) {
+  const ts = now || new Date().toISOString();
+  const loc = resolveStudentLocationType(vanId, action, locationType, ts);
+  const logId = generateId('stl');
+  const logEntry = {
+    id: logId,
+    child_id: child.id,
+    child_name: child.name,
+    parent_id: child.parent_id || null,
+    van_id: vanId || '',
+    van_label: vanLabel || 'Van',
+    driver_name: driverName || 'Driver',
+    event_type: action,
+    location_type: loc,
+    marked_by: markedBy || driverName || 'Driver',
+    timestamp: ts
+  };
+
+  db.prepare(`
+    INSERT INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(logId, logEntry.child_id, logEntry.child_name, logEntry.parent_id, logEntry.van_id, logEntry.van_label, logEntry.driver_name, logEntry.event_type, logEntry.location_type, logEntry.marked_by, logEntry.timestamp);
+
+  pushToFirebase(`student_logs/${logId}`, logEntry);
+
+  if (child.parent_id) {
+    const timeStr = new Date(ts).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+    const copy = formatStudentTransitNotification(child.name, logEntry.van_label, logEntry.driver_name, action, loc, timeStr);
+    db.prepare(`
+      INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `).run(generateId('notif'), child.parent_id, logEntry.van_id, logEntry.van_label, action, ts, copy.body, ts);
+
+    await dispatchWebPushToUsers([child.parent_id], {
+      title: copy.title,
+      body: copy.body,
+      tag: `campusride-student-${child.id}-${action}`,
+      url: '/parent/mobile',
+      eventType: action,
+      locationType: loc,
+      timestamp: ts
+    });
+  }
+
+  firebaseHydrated = true;
+  if (!skipBackup) saveBackupJson();
+  broadcastEvent('student_transit', logEntry);
+  return logEntry;
 }
 
 // Seed initial master admin if database is empty
@@ -2847,9 +2977,37 @@ const server = http.createServer(async (req, res) => {
           });
         }
 
+        // Auto-drop at School: when a transport van enters campus gate, mark all currently Picked Up students as Dropped at School
+        let autoDroppedCount = 0;
+        if (scanType === 'entry' && driver.type === 'van') {
+          const vanChildren = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ?').all(driver.id);
+          for (const ch of vanChildren) {
+            const latestSt = db.prepare(`
+              SELECT event_type FROM student_transit_logs
+              WHERE child_id = ?
+              ORDER BY timestamp DESC LIMIT 1
+            `).get(ch.id);
+            if (latestSt && latestSt.event_type === 'picked_up') {
+              await recordStudentTransitEvent({
+                child: ch,
+                vanId: driver.id,
+                vanLabel: driver.label,
+                driverName: driver.driver_name,
+                action: 'dropped',
+                locationType: 'school',
+                markedBy: `Gate Auto-Drop (${scannedBy})`,
+                now,
+                skipBackup: true
+              });
+              autoDroppedCount++;
+            }
+          }
+        }
+
         const scanResult = {
           success: true,
           event_type: scanType,
+          autoDroppedCount,
           driver: {
             id: driver.id,
             label: driver.label,
@@ -3223,6 +3381,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req);
         const childId = (body.childId || '').trim();
         const action = (body.action || '').trim().toLowerCase();
+        const locationType = (body.locationType || '').trim().toLowerCase();
         let vanId = (body.vanId || '').trim();
 
         if (!childId) return sendError(res, 400, 'childId is required');
@@ -3257,58 +3416,92 @@ const server = http.createServer(async (req, res) => {
         }
 
         const now = new Date().toISOString();
-        const logId = generateId('stl');
         const markedBy = user.display_name || user.username || driverName;
-        const logEntry = {
-          id: logId,
-          child_id: child.id,
-          child_name: child.name,
-          parent_id: child.parent_id || null,
-          van_id: resolvedVanId || '',
-          van_label: vanLabel,
-          driver_name: driverName,
-          event_type: action,
-          marked_by: markedBy,
-          timestamp: now
-        };
-
-        db.prepare(`
-          INSERT INTO student_transit_logs (id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(logId, logEntry.child_id, logEntry.child_name, logEntry.parent_id, logEntry.van_id, logEntry.van_label, logEntry.driver_name, logEntry.event_type, logEntry.marked_by, logEntry.timestamp);
-
-        pushToFirebase(`student_logs/${logId}`, logEntry);
-
-        // Notify parent in notification history + background Web Push
-        if (child.parent_id) {
-          const timeStr = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
-          const msg = action === 'picked_up'
-            ? `${child.name} was picked up by ${vanLabel} (${driverName}) at ${timeStr}.`
-            : `${child.name} was dropped off safely by ${vanLabel} (${driverName}) at ${timeStr}.`;
-          db.prepare(`
-            INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(generateId('notif'), child.parent_id, logEntry.van_id, vanLabel, action, now, msg, now);
-
-          await dispatchWebPushToUsers([child.parent_id], {
-            title: action === 'picked_up' ? `🎒 ${child.name} Picked Up` : `🏠 ${child.name} Dropped Off`,
-            body: msg,
-            tag: `campusride-student-${child.id}-${action}`,
-            url: '/parent/mobile',
-            eventType: action,
-            timestamp: now
-          });
-        }
-
-        firebaseHydrated = true;
-        saveBackupJson();
-        broadcastEvent('student_transit', logEntry);
+        const logEntry = await recordStudentTransitEvent({
+          child,
+          vanId: resolvedVanId || '',
+          vanLabel,
+          driverName,
+          action,
+          locationType,
+          markedBy,
+          now
+        });
 
         return sendJson(res, 200, {
           success: true,
           log: logEntry,
           childId: child.id,
           action,
+          locationType: logEntry.location_type,
+          timestamp: now
+        });
+      }
+
+      // DRIVER: Bulk Pick Up or Drop Off all eligible students in one tap
+      if (pathname === '/api/student-status/bulk' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req);
+        const action = (body.action || '').trim().toLowerCase();
+        const locationType = (body.locationType || '').trim().toLowerCase();
+        const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
+        const excludeSet = new Set(Array.isArray(body.excludeChildIds) ? body.excludeChildIds.map(String) : []);
+        const includeSet = Array.isArray(body.childIds) && body.childIds.length > 0 ? new Set(body.childIds.map(String)) : null;
+
+        if (!vanId) return sendError(res, 400, 'vanId is required');
+        if (action !== 'picked_up' && action !== 'dropped') {
+          return sendError(res, 400, 'Invalid action. Expected picked_up or dropped.');
+        }
+
+        const van = db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId);
+        const vanLabel = (van && van.label) || 'Van';
+        const driverName = (van && van.driver_name) || user.display_name || user.username || 'Driver';
+        const markedBy = user.display_name || user.username || driverName;
+
+        const children = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ? ORDER BY name ASC').all(vanId);
+        const now = new Date().toISOString();
+        const updated = [];
+        let skippedCount = 0;
+
+        for (const child of children) {
+          if (excludeSet.has(child.id)) { skippedCount++; continue; }
+          if (includeSet && !includeSet.has(child.id)) { skippedCount++; continue; }
+
+          const latest = db.prepare(`
+            SELECT event_type FROM student_transit_logs
+            WHERE child_id = ?
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(child.id);
+
+          const isCurrentlyPickedUp = Boolean(latest && latest.event_type === 'picked_up');
+          if (action === 'picked_up' && isCurrentlyPickedUp) { skippedCount++; continue; }
+          if (action === 'dropped' && !isCurrentlyPickedUp) { skippedCount++; continue; }
+
+          const logEntry = await recordStudentTransitEvent({
+            child,
+            vanId,
+            vanLabel,
+            driverName,
+            action,
+            locationType,
+            markedBy,
+            now,
+            skipBackup: true
+          });
+          updated.push(logEntry);
+        }
+
+        if (updated.length > 0) {
+          saveBackupJson();
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          action,
+          locationType: resolveStudentLocationType(vanId, action, locationType, now),
+          updatedCount: updated.length,
+          skippedCount,
+          logs: updated,
           timestamp: now
         });
       }
@@ -3504,7 +3697,7 @@ const server = http.createServer(async (req, res) => {
 
         const enrichedChildren = childrenRows.map(ch => {
           const lastLog = db.prepare(`
-            SELECT event_type, timestamp 
+            SELECT event_type, location_type, timestamp 
             FROM student_transit_logs 
             WHERE child_id = ? 
             ORDER BY timestamp DESC LIMIT 1
@@ -3512,12 +3705,13 @@ const server = http.createServer(async (req, res) => {
           return {
             ...ch,
             last_event: lastLog ? lastLog.event_type : null,
+            last_location_type: lastLog ? (lastLog.location_type || '') : '',
             last_event_time: lastLog ? lastLog.timestamp : null
           };
         });
 
         const pickupDropLogs = db.prepare(`
-          SELECT id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, marked_by, timestamp
+          SELECT id, child_id, child_name, parent_id, van_id, van_label, driver_name, event_type, location_type, marked_by, timestamp
           FROM student_transit_logs
           WHERE parent_id = ? OR child_id IN (SELECT id FROM children WHERE parent_id = ?)
           ORDER BY timestamp DESC LIMIT 50
@@ -3691,20 +3885,27 @@ const server = http.createServer(async (req, res) => {
           ORDER BY c.name ASC
         `).all(vanId);
 
+        const lastGate = db.prepare(`
+          SELECT event_type, timestamp FROM van_logs
+          WHERE driver_id = ? AND (event_type = 'entry' OR event_type = 'exit')
+          ORDER BY timestamp DESC LIMIT 1
+        `).get(vanId);
+        const isCampusPresent = Boolean(lastGate && lastGate.event_type === 'entry');
+
         const students = rows.map(st => {
           const latest = db.prepare(`
-            SELECT event_type, timestamp
+            SELECT event_type, location_type, timestamp
             FROM student_transit_logs
             WHERE child_id = ?
             ORDER BY timestamp DESC LIMIT 1
           `).get(st.id);
           const lastPicked = db.prepare(`
-            SELECT timestamp FROM student_transit_logs
+            SELECT timestamp, location_type FROM student_transit_logs
             WHERE child_id = ? AND event_type = 'picked_up'
             ORDER BY timestamp DESC LIMIT 1
           `).get(st.id);
           const lastDropped = db.prepare(`
-            SELECT timestamp FROM student_transit_logs
+            SELECT timestamp, location_type FROM student_transit_logs
             WHERE child_id = ? AND event_type = 'dropped'
             ORDER BY timestamp DESC LIMIT 1
           `).get(st.id);
@@ -3713,13 +3914,20 @@ const server = http.createServer(async (req, res) => {
             ...st,
             address: st.address || '',
             last_event: latest ? latest.event_type : null,
+            last_location_type: latest ? (latest.location_type || '') : '',
             last_event_time: latest ? latest.timestamp : null,
             picked_up_at: lastPicked ? lastPicked.timestamp : null,
-            dropped_at: lastDropped ? lastDropped.timestamp : null
+            picked_up_location: lastPicked ? (lastPicked.location_type || '') : '',
+            dropped_at: lastDropped ? lastDropped.timestamp : null,
+            dropped_location: lastDropped ? (lastDropped.location_type || '') : ''
           };
         });
 
-        return sendJson(res, 200, { students });
+        return sendJson(res, 200, {
+          students,
+          isCampusPresent,
+          lastGateEvent: lastGate ? lastGate.event_type : null
+        });
       }
 
       // DIRECTORIES: Staff Directory (Approved staff public contact list with tap-to-call, §7.7)

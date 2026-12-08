@@ -333,7 +333,8 @@ class EntryExitScannerPage {
         else window.sounds.playExit();
       }
 
-      window.showToast(`✅ ${mode.toUpperCase()} recorded: ${res.driver.label} (${res.driver.name})`, 'success');
+      const autoDropNote = res.autoDroppedCount > 0 ? ` • 🏫 ${res.autoDroppedCount} student(s) auto-dropped at School` : '';
+      window.showToast(`✅ ${mode.toUpperCase()} recorded: ${res.driver.label} (${res.driver.name})${autoDropNote}`, 'success');
 
       if (feedbackBox) {
         feedbackBox.className = `p-4 rounded-2xl border text-left text-xs space-y-1 block ${mode === 'entry' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 shadow-md shadow-emerald-500/10' : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100 shadow-md shadow-rose-500/10'}`;
@@ -348,7 +349,7 @@ class EntryExitScannerPage {
           <div class="font-bold text-base text-slate-900 dark:text-white pt-1">${res.driver.label} — ${res.driver.van_no}</div>
           <div class="text-xs">Operator: <b>${res.driver.name}</b></div>
           <div class="text-[11px] opacity-80 pt-0.5">
-            ${mode === 'entry' ? 'Van marked inside campus. Parents notified.' : 'Van marked outside campus. Alternation rule enforced.'}
+            ${mode === 'entry' ? `Van marked inside campus. Parents notified.${res.autoDroppedCount > 0 ? ` (${res.autoDroppedCount} student(s) automatically marked Dropped at School)` : ''}` : 'Van marked outside campus. Alternation rule enforced.'}
           </div>
         `;
         try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
