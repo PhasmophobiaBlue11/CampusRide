@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#1e40af" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>CampusRide â€” Secure Campus Transportation Management</title>
+  <title>CampusRide — Secure Campus Transportation Management</title>
 
   <!-- Favicon & Brand Icons -->
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2026-12-08-6" />
-  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=2026-12-08-6" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=2026-12-08-6" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png?v=2026-12-08-6" />
-  <link rel="apple-touch-icon" sizes="192x192" href="/assets/icon-192.png?v=2026-12-08-6" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2026-12-08-7" />
+  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=2026-12-08-7" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=2026-12-08-7" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png?v=2026-12-08-7" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/assets/icon-192.png?v=2026-12-08-7" />
 
   <!-- PWA Manifest -->
   <link rel="manifest" href="/manifest.json" />
@@ -47,7 +47,7 @@
 </head>
 <body class="antialiased selection:bg-blue-500 selection:text-white">
 
-  <!-- Ambient Floating Gradient Orbs Background (Â§9) -->
+  <!-- Ambient Floating Gradient Orbs Background (§9) -->
   <div class="ambient-bg">
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
@@ -73,11 +73,23 @@
           const host = window.location.hostname.toLowerCase();
           const path = window.location.pathname.toLowerCase();
           const hash = window.location.hash.toLowerCase();
+          const qsRole = (new URLSearchParams(window.location.search || '').get('role') || '').toLowerCase();
+          const isMobilePath = path === '/mobile' || path.startsWith('/mobile/') || path.includes('/mobile') || path.includes('-mobile');
           let role = null;
           if (host.startsWith('driver.') || host.includes('-driver') || path.includes('/driver') || hash.includes('/driver')) role = 'driver';
           else if (host.startsWith('parent.') || host.includes('-parent') || path.includes('/parent') || hash.includes('/parent')) role = 'parent';
           else if (host.startsWith('staff.') || host.includes('-staff') || path.includes('/staff') || hash.includes('/staff')) role = 'staff';
           else if (host.startsWith('admin.') || host.includes('-admin') || path.includes('/admin') || hash.includes('/admin')) role = 'admin';
+          else if (qsRole === 'driver' || qsRole === 'parent' || qsRole === 'staff' || qsRole === 'admin') role = qsRole;
+          else if (isMobilePath) {
+            const savedRole = (localStorage.getItem('campusride_app_role') || '').toLowerCase();
+            if (savedRole === 'driver' || savedRole === 'parent' || savedRole === 'staff' || savedRole === 'admin') {
+              role = savedRole;
+            } else {
+              const tokenRoles = ['driver', 'parent', 'staff', 'admin'].filter(r => Boolean(localStorage.getItem(`campusride_${r}_token`)));
+              if (tokenRoles.length === 1) role = tokenRoles[0];
+            }
+          }
 
           const iconEl = document.getElementById('initial-loader-icon');
           const textEl = document.getElementById('initial-loader-text');
@@ -85,23 +97,23 @@
             if (role === 'driver') {
               iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-xl shadow-amber-500/25 animate-bounce';
               iconEl.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="15" rx="3"></rect><line x1="3" y1="10" x2="21" y2="10"></line><circle cx="7.5" cy="19" r="2"></circle><circle cx="16.5" cy="19" r="2"></circle></svg>';
-              textEl.textContent = 'Loading CampusRide Driver App...';
+              textEl.textContent = isMobilePath ? 'Loading Driver Mobile...' : 'Loading CampusRide Driver App...';
             } else if (role === 'parent') {
               iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-xl shadow-indigo-500/25 animate-bounce';
               iconEl.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>';
-              textEl.textContent = 'Loading CampusRide Parent App...';
+              textEl.textContent = isMobilePath ? 'Loading Parent Mobile...' : 'Loading CampusRide Parent App...';
             } else if (role === 'staff') {
               iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-700 to-indigo-600 flex items-center justify-center text-white shadow-xl shadow-blue-500/25 animate-bounce';
               iconEl.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>';
-              textEl.textContent = 'Loading CampusRide Gate & Staff Desk...';
+              textEl.textContent = isMobilePath ? 'Loading Gate Desk Mobile...' : 'Loading CampusRide Gate & Staff Desk...';
             } else if (role === 'admin') {
               iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-purple-700 to-indigo-700 flex items-center justify-center text-white shadow-xl shadow-purple-500/25 animate-bounce';
               iconEl.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>';
-              textEl.textContent = 'Loading CampusRide Master Admin...';
+              textEl.textContent = isMobilePath ? 'Loading Admin Mobile...' : 'Loading CampusRide Master Admin...';
             } else {
-              iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-slate-600 to-slate-800 flex items-center justify-center text-white shadow-xl shadow-slate-500/25 animate-pulse';
-              iconEl.innerHTML = '<span class="text-2xl">ðŸ”’</span>';
-              textEl.textContent = 'Please specify a role to continue...';
+              iconEl.className = 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-700 to-indigo-600 flex items-center justify-center text-white shadow-xl shadow-blue-500/25 animate-bounce';
+              iconEl.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="15" rx="3"></rect><line x1="3" y1="10" x2="21" y2="10"></line><circle cx="7.5" cy="19" r="2"></circle><circle cx="16.5" cy="19" r="2"></circle></svg>';
+              textEl.textContent = isMobilePath ? 'Loading CampusRide Mobile...' : 'Loading CampusRide...';
             }
           }
         } catch (e) {}
@@ -113,34 +125,34 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- Application Scripts (Cache-Busted v5.4) -->
-  <script src="/js/sounds.js?v=2026-12-08-6"></script>
-  <script src="/js/i18n.js?v=2026-12-08-6"></script>
-  <script src="/js/api.js?v=2026-12-08-6"></script>
-  <script src="/js/firebase-client.js?v=2026-12-08-6"></script>
-  <script src="/js/qr.js?v=2026-12-08-6"></script>
-  <script src="/js/components/Header.js?v=2026-12-08-6"></script>
-  <script src="/js/components/LanguageGate.js?v=2026-12-08-6"></script>
+  <script src="/js/sounds.js?v=2026-12-08-7"></script>
+  <script src="/js/i18n.js?v=2026-12-08-7"></script>
+  <script src="/js/api.js?v=2026-12-08-7"></script>
+  <script src="/js/firebase-client.js?v=2026-12-08-7"></script>
+  <script src="/js/qr.js?v=2026-12-08-7"></script>
+  <script src="/js/components/Header.js?v=2026-12-08-7"></script>
+  <script src="/js/components/LanguageGate.js?v=2026-12-08-7"></script>
 
-  <script src="/js/pages/Login.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/StaffRegister.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/DriverRegister.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/ParentRegister.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/ForgotPassword.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/ForgotUsername.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/AdminDashboard.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/StaffHome.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/EntryExitScanner.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/InfoScanner.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/RegistrationScanner.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/VanRegister.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/DriversRegistry.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/DriverHome.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/ParentHome.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/Directories.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/WorkingStaff.js?v=2026-12-08-6"></script>
-  <script src="/js/pages/Settings.js?v=2026-12-08-6"></script>
+  <script src="/js/pages/Login.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/StaffRegister.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/DriverRegister.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/ParentRegister.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/ForgotPassword.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/ForgotUsername.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/AdminDashboard.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/StaffHome.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/EntryExitScanner.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/InfoScanner.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/RegistrationScanner.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/VanRegister.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/DriversRegistry.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/DriverHome.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/ParentHome.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/Directories.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/WorkingStaff.js?v=2026-12-08-7"></script>
+  <script src="/js/pages/Settings.js?v=2026-12-08-7"></script>
 
-  <script src="/js/app.js?v=2026-12-08-6"></script>
+  <script src="/js/app.js?v=2026-12-08-7"></script>
 
     <!-- Service Worker Registration for Instant App Shell & Cold-Start Masking -->
   <script>

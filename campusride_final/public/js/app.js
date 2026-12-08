@@ -54,7 +54,21 @@
     if (hash === '#/staff' || hash.startsWith('#/staff')) return 'staff';
     if (hash === '#/admin' || hash.startsWith('#/admin')) return 'admin';
 
-    // Strictly DO NOT guess role from localStorage: Role MUST be explicitly specified in URL or locked HTML
+    // 4. Query parameter (?role=...)
+    const qRole = (new URLSearchParams(window.location.search || '').get('role') || '').toLowerCase();
+    if (qRole === 'driver' || qRole === 'parent' || qRole === 'staff' || qRole === 'admin') return qRole;
+
+    // 5. Generic /mobile route: use previously selected role if present
+    if (pathname === '/mobile' || pathname === '/mobile/') {
+      const savedRole = (localStorage.getItem('campusride_app_role') || '').toLowerCase();
+      if (savedRole === 'driver' || savedRole === 'parent' || savedRole === 'staff' || savedRole === 'admin') {
+        return savedRole;
+      }
+      const tokenRoles = ['driver', 'parent', 'staff', 'admin'].filter(r => Boolean(localStorage.getItem(`campusride_${r}_token`)));
+      if (tokenRoles.length === 1) return tokenRoles[0];
+    }
+
+    // Strictly DO NOT guess role from localStorage on root /: Role MUST be explicitly specified in URL or locked HTML
     return null;
   }
 
@@ -142,6 +156,7 @@
 
         // Clear stored role from previous sessions so it never defaults to admin or any role
         localStorage.removeItem('campusride_app_role');
+        const linkSuffix = (pathnameLower === '/mobile' || pathnameLower === '/mobile/') ? '/mobile' : '';
 
         appEl.innerHTML = `
           <div class="min-h-screen flex items-center justify-center p-4 relative z-10">
@@ -157,7 +172,7 @@
               </div>
 
               <div class="space-y-2.5 text-left">
-                <a href="/driver" class="flex items-center justify-between p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition group">
+                <a href="/driver${linkSuffix}" class="flex items-center justify-between p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition group">
                   <div class="flex items-center gap-3">
                     <span class="text-2xl">🚌</span>
                     <div>
@@ -165,10 +180,10 @@
                       <div class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">Students pickup & drop console</div>
                     </div>
                   </div>
-                  <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/60 px-2 py-0.5 rounded-md">/driver</span>
+                  <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/60 px-2 py-0.5 rounded-md">/driver${linkSuffix}</span>
                 </a>
 
-                <a href="/parent" class="flex items-center justify-between p-3.5 rounded-xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 transition group">
+                <a href="/parent${linkSuffix}" class="flex items-center justify-between p-3.5 rounded-xl border border-indigo-300 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 transition group">
                   <div class="flex items-center gap-3">
                     <span class="text-2xl">👨‍👩‍👧</span>
                     <div>
@@ -176,10 +191,10 @@
                       <div class="text-[11px] text-indigo-700 dark:text-indigo-400 font-medium">Student transit status & safety</div>
                     </div>
                   </div>
-                  <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900/60 px-2 py-0.5 rounded-md">/parent</span>
+                  <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900/60 px-2 py-0.5 rounded-md">/parent${linkSuffix}</span>
                 </a>
 
-                <a href="/staff" class="flex items-center justify-between p-3.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 transition group">
+                <a href="/staff${linkSuffix}" class="flex items-center justify-between p-3.5 rounded-xl border border-blue-300 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-100/80 dark:hover:bg-blue-900/40 transition group">
                   <div class="flex items-center gap-3">
                     <span class="text-2xl">🛂</span>
                     <div>
@@ -187,10 +202,10 @@
                       <div class="text-[11px] text-blue-700 dark:text-blue-400 font-medium">Entry/exit pass scanning</div>
                     </div>
                   </div>
-                  <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/60 px-2 py-0.5 rounded-md">/staff</span>
+                  <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/60 px-2 py-0.5 rounded-md">/staff${linkSuffix}</span>
                 </a>
 
-                <a href="/admin" class="flex items-center justify-between p-3.5 rounded-xl border border-purple-300 dark:border-purple-800 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/80 dark:hover:bg-purple-900/40 transition group">
+                <a href="/admin${linkSuffix}" class="flex items-center justify-between p-3.5 rounded-xl border border-purple-300 dark:border-purple-800 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/80 dark:hover:bg-purple-900/40 transition group">
                   <div class="flex items-center gap-3">
                     <span class="text-2xl">🛡️</span>
                     <div>
@@ -198,7 +213,7 @@
                       <div class="text-[11px] text-purple-700 dark:text-purple-400 font-medium">System administration</div>
                     </div>
                   </div>
-                  <span class="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-900/60 px-2 py-0.5 rounded-md">/admin</span>
+                  <span class="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 bg-purple-100 dark:bg-purple-900/60 px-2 py-0.5 rounded-md">/admin${linkSuffix}</span>
                 </a>
               </div>
             </div>

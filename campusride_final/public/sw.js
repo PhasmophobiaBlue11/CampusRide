@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.10';
+const CACHE_NAME = 'campusride-app-v10.11';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -101,7 +101,16 @@ self.addEventListener('fetch', (e) => {
           return networkRes;
         })
         .catch(async () => {
-          return (await caches.match(req)) || (await caches.match('/index.html'));
+          const p = url.pathname.toLowerCase();
+          const roleMatch = ['driver', 'parent', 'staff', 'admin'].find(r => p === `/${r}` || p.startsWith(`/${r}/`));
+          const roleFallback = roleMatch
+            ? (p.includes('/mobile') ? `/${roleMatch}-mobile.html` : `/${roleMatch}.html`)
+            : null;
+          return (
+            (await caches.match(req)) ||
+            (roleFallback ? await caches.match(roleFallback) : null) ||
+            (await caches.match('/index.html'))
+          );
         })
     );
     return;
