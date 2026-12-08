@@ -365,6 +365,12 @@ async function sendSingleFcmPush(subRow, payloadObj) {
           title: payloadObj.title || 'CampusRide Update',
           body: payloadObj.body || 'New transit update'
         },
+        data: {
+          title: String(payloadObj.title || 'CampusRide Update'),
+          body: String(payloadObj.body || 'New transit update'),
+          url: String(payloadObj.url || '/parent/mobile'),
+          eventType: String(payloadObj.eventType || 'alert')
+        },
         android: {
           priority: 'HIGH',
           notification: {
@@ -3010,8 +3016,14 @@ const server = http.createServer(async (req, res) => {
         const trackingChildren = driver.type === 'van'
           ? db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id)
           : [];
+        const trackingParents = driver.type === 'van'
+          ? db.prepare('SELECT user_id AS parent_id FROM parents WHERE selected_van_id = ?').all(driver.id)
+          : [];
         const formattedTime = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
-        const parentIdsForPush = [...new Set(trackingChildren.map(c => c.parent_id).filter(Boolean))];
+        const parentIdsForPush = [...new Set([
+          ...trackingChildren.map(c => c.parent_id),
+          ...trackingParents.map(p => p.parent_id)
+        ].filter(Boolean))];
 
         for (const parentId of parentIdsForPush) {
           const notifId = generateId('notif');
@@ -3696,8 +3708,8 @@ const server = http.createServer(async (req, res) => {
           const creds = getFcmCredentials();
           if (creds) {
             try {
-              const tok = await getFcmAccessToken(creds);
-              bgFcmOk = Boolean(tok);
+              const authRes = await getFcmAccessToken();
+              bgFcmOk = Boolean(authRes && authRes.accessToken);
             } catch {
               bgFcmOk = false;
             }
