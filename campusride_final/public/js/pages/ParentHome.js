@@ -642,9 +642,22 @@ class ParentHomePage {
     } catch {}
   }
 
+  static ensurePushBootstrapped(user) {
+    try {
+      const uid = (user && user.id) || (window.currentUser && window.currentUser.id) || '';
+      if (!uid) return;
+      if (window.__crPushBootUid === uid && window.__crPushBootStartedAt && (Date.now() - window.__crPushBootStartedAt < 4000)) {
+        return;
+      }
+      window.__crPushBootUid = uid;
+      window.__crPushBootStartedAt = Date.now();
+      ParentHomePage.initPushBanner(user);
+    } catch {}
+  }
+
   static async initNativeApkPush(container, user) {
     // Keep parent interface completely clean (no Test Alert, no Sync banner/button)
-    container.innerHTML = '';
+    if (container) container.innerHTML = '';
 
     const getW = () => window.WebToApk;
     const getA = () => window.AppMint;
@@ -670,6 +683,30 @@ class ParentHomePage {
     let lastRegError = '';
     let lastSyncError = '';
     let lastSyncOk = false;
+    let channelReady = false;
+
+    const ensureHighPriorityChannel = async (Cap) => {
+      if (channelReady || !Cap) return channelReady;
+      try {
+        const chOpts = {
+          id: 'campusride_alerts',
+          name: 'CampusRide Alerts',
+          description: 'Student pickup, drop-off & campus gate notifications',
+          importance: 5,
+          visibility: 1,
+          vibration: true,
+          lights: true
+        };
+        if (typeof Cap.nativePromise === 'function') {
+          await Cap.nativePromise('PushNotifications', 'createChannel', chOpts);
+          channelReady = true;
+        } else if (Cap.Plugins?.PushNotifications?.createChannel) {
+          await Cap.Plugins.PushNotifications.createChannel(chOpts);
+          channelReady = true;
+        }
+      } catch {}
+      return channelReady;
+    };
 
     const syncFcmToken = async (rawToken) => {
       const token = rawToken && (rawToken.value || rawToken.token || (typeof rawToken === 'string' ? rawToken : ''));
@@ -681,12 +718,18 @@ class ParentHomePage {
           localStorage.setItem('campusride_native_fcm_token', token);
         } catch {}
         try {
+          const Cap = getCap();
+          await ensureHighPriorityChannel(Cap);
+          const platformTag = channelReady ? 'android-fcm-ch2' : 'android-fcm';
           const res = await window.api.request('/api/push/fcm-subscribe', {
             method: 'POST',
-            body: JSON.stringify({ token, platform: 'android-fcm' })
+            body: JSON.stringify({ token, platform: platformTag })
           });
           if (res && res.success) {
-            try { if (uid) localStorage.setItem('campusride_native_fcm_synced_uid', uid); } catch {}
+            try {
+              if (uid) localStorage.setItem('campusride_native_fcm_synced_uid', uid);
+              localStorage.setItem('campusride_native_fcm_ch', platformTag);
+            } catch {}
             lastSyncOk = true;
             lastSyncError = '';
             lastRegError = '';
@@ -797,6 +840,7 @@ class ParentHomePage {
       }
 
       await attachCapListeners(Cap);
+      await ensureHighPriorityChannel(Cap);
 
       try {
         if (requestPerm) {
@@ -833,6 +877,7 @@ class ParentHomePage {
     const checkAndSyncCachedToken = async () => {
       const cachedToken = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
       const syncedUid = (() => { try { return localStorage.getItem('campusride_native_fcm_synced_uid') || ''; } catch { return ''; } })();
+      const syncedCh = (() => { try { return localStorage.getItem('campusride_native_fcm_ch') || ''; } catch { return ''; } })();
       if (cachedToken.length < 16) return false;
 
       let serverSubscribed = false;
@@ -842,7 +887,7 @@ class ParentHomePage {
         serverSubscribed = Boolean(st && st.thisDeviceSubscribed);
       } catch {}
 
-      if (serverSubscribed && syncedUid === uid) {
+      if (serverSubscribed && syncedUid === uid && syncedCh === 'android-fcm-ch2') {
         lastSyncOk = true;
         return true;
       }
@@ -884,7 +929,7 @@ class ParentHomePage {
     };
 
     const retryTokenRegistration = async (requestPerm = false) => {
-      const delays = [0, 1200, 2500, 5000, 9000];
+      const delays = [0, 800, 1800, 3500, 6000];
       for (let idx = 0; idx < delays.length; idx++) {
         if (delays[idx] > 0) await new Promise(r => setTimeout(r, delays[idx]));
         if (ParentHomePage.currentUserId && uid && ParentHomePage.currentUserId !== uid) break;
@@ -897,10 +942,10 @@ class ParentHomePage {
         const perm = await getDevicePermissionDetails();
         const isPermGranted = perm.state === 'granted' || perm.state === 'allowed' || perm.permCap === 'granted';
         await registerCapacitorPush(idx === 0 ? requestPerm : (isPermGranted && perm.permCap !== 'granted'));
-        if (idx === 0) {
+        if (idx === 0 || idx === 2) {
           setTimeout(() => {
-            if (!lastSyncOk) sendSilentDiag({ stage: 'after_attempt_1' });
-          }, 1200);
+            if (!lastSyncOk) sendSilentDiag({ stage: `after_attempt_${idx + 1}` });
+          }, 900);
         }
       }
 
@@ -952,11 +997,15 @@ class ParentHomePage {
     if (!initialGranted) {
       try {
         if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
-          setTimeout(() => {
-            if (!document.getElementById('language-gate-modal') && !document.getElementById('cr-mobile-browser-download-modal')) {
-              ParentHomePage.showPushPromptModal(enableAllNativePush);
+          let waitTries = 0;
+          const tryShowPrompt = () => {
+            if (document.getElementById('language-gate-modal') || document.getElementById('cr-mobile-browser-download-modal')) {
+              if (++waitTries < 25) setTimeout(tryShowPrompt, 900);
+              return;
             }
-          }, 600);
+            ParentHomePage.showPushPromptModal(enableAllNativePush);
+          };
+          setTimeout(tryShowPrompt, 600);
         }
       } catch {}
     }
@@ -964,8 +1013,7 @@ class ParentHomePage {
 
   static async initPushBanner(user) {
     const container = document.getElementById('parent-push-banner');
-    if (!container) return;
-    container.innerHTML = '';
+    if (container) container.innerHTML = '';
 
     // 1. Native Android APK mode (AppMint / WebToApk / Capacitor FCM)
     if (window.WebToApk || window.AppMint || window.Capacitor) {
@@ -1002,7 +1050,7 @@ class ParentHomePage {
         })
       }).catch(() => {});
     } catch {}
-    if (!supportsPush) {
+    if (!supportsPush || !container) {
       return;
     }
 

@@ -440,6 +440,9 @@
         pageHtml = await window.DriverHomePage.render(user);
         attachCallback = () => window.DriverHomePage.attachEvents(user);
       } else if (activeApp === 'parent') {
+        if (window.ParentHomePage && window.ParentHomePage.ensurePushBootstrapped) {
+          window.ParentHomePage.ensurePushBootstrapped(user);
+        }
         pageHtml = await window.ParentHomePage.render(user);
         attachCallback = () => window.ParentHomePage.attachEvents(user);
       } else if (activeApp === 'admin' && user.role === 'admin') {

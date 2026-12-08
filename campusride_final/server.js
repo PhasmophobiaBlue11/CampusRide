@@ -359,6 +359,17 @@ async function sendSingleFcmPush(subRow, payloadObj) {
       return { ok: false, skipped: true, reason: (auth && auth.error) || 'fcm_not_configured' };
     }
 
+    const hasCustomChannel = String(subRow && subRow.auth || '').includes('ch2');
+    const androidNotif = {
+      sound: 'default',
+      default_vibrate_timings: true,
+      notification_priority: 'PRIORITY_MAX',
+      visibility: 'PUBLIC'
+    };
+    if (hasCustomChannel) {
+      androidNotif.channel_id = 'campusride_alerts';
+    }
+
     const bodyStr = JSON.stringify({
       message: {
         token: fcmToken,
@@ -374,9 +385,7 @@ async function sendSingleFcmPush(subRow, payloadObj) {
         },
         android: {
           priority: 'HIGH',
-          notification: {
-            sound: 'default'
-          }
+          notification: androidNotif
         }
       }
     });
@@ -3706,7 +3715,7 @@ const server = http.createServer(async (req, res) => {
           ua: String(req.headers['user-agent'] || '').slice(0, 180),
           ...(body && typeof body === 'object' ? body : {})
         };
-        clientPushDiags = [entry, ...clientPushDiags].slice(0, 10);
+        clientPushDiags = [entry, ...clientPushDiags].slice(0, 20);
         return sendJson(res, 200, { ok: true });
       }
 
