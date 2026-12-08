@@ -734,12 +734,14 @@ class ParentHomePage {
     window.__crNativePushHandlers = {
       onToken: async (tok) => {
         try {
-          await syncFcmToken(tok);
+          const res = await syncFcmToken(tok);
+          sendSilentDiag({ stage: 'token_received', synced: Boolean(res && res.success) });
         } catch {}
       },
       onErr: (err) => {
-        lastRegError = (err && (err.error || err.message)) || 'FCM registration error';
+        lastRegError = (err && (err.error || err.message || JSON.stringify(err))) || 'FCM registration error';
         console.warn('[FCM Registration Error]', err);
+        sendSilentDiag({ stage: 'reg_error' });
       },
       onNotif: (notif) => {
         try {
@@ -807,14 +809,20 @@ class ParentHomePage {
             await Cap.Plugins.PushNotifications.requestPermissions().catch(() => null);
           }
         }
+        let regRes = null;
         if (typeof Cap.nativePromise === 'function') {
-          await Cap.nativePromise('PushNotifications', 'register').catch((e) => {
-            lastRegError = (e && e.message) || 'register failed';
+          regRes = await Cap.nativePromise('PushNotifications', 'register').catch((e) => {
+            lastRegError = (e && (e.message || e.code)) || 'register failed';
+            return null;
           });
         } else if (Cap.Plugins?.PushNotifications?.register) {
-          await Cap.Plugins.PushNotifications.register().catch((e) => {
-            lastRegError = (e && e.message) || 'register failed';
+          regRes = await Cap.Plugins.PushNotifications.register().catch((e) => {
+            lastRegError = (e && (e.message || e.code)) || 'register failed';
+            return null;
           });
+        }
+        if (regRes && (regRes.value || regRes.token)) {
+          await syncFcmToken(regRes);
         }
       } catch (e) {
         lastRegError = (e && e.message) || 'register exception';
@@ -848,6 +856,8 @@ class ParentHomePage {
         const perm = await getDevicePermissionDetails();
         const Cap = getCap();
         const tok = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
+        let isAvail = false;
+        try { isAvail = Boolean(Cap && typeof Cap.isPluginAvailable === 'function' && Cap.isPluginAvailable('PushNotifications')); } catch {}
         await window.api.request('/api/push/diag', {
           method: 'POST',
           body: JSON.stringify({
@@ -858,6 +868,7 @@ class ParentHomePage {
             hasCap: Boolean(Cap),
             hasNativePromise: Boolean(Cap && typeof Cap.nativePromise === 'function'),
             hasPluginsPush: Boolean(Cap && Cap.Plugins && Cap.Plugins.PushNotifications),
+            pushAvail: isAvail,
             permA: perm.permA,
             permW: perm.permW,
             permCap: perm.permCap,
@@ -873,7 +884,7 @@ class ParentHomePage {
     };
 
     const retryTokenRegistration = async (requestPerm = false) => {
-      const delays = [0, 1500, 3000, 5000, 8000, 12000];
+      const delays = [0, 1200, 2500, 5000, 9000];
       for (let idx = 0; idx < delays.length; idx++) {
         if (delays[idx] > 0) await new Promise(r => setTimeout(r, delays[idx]));
         if (ParentHomePage.currentUserId && uid && ParentHomePage.currentUserId !== uid) break;
@@ -886,9 +897,13 @@ class ParentHomePage {
         const perm = await getDevicePermissionDetails();
         const isPermGranted = perm.state === 'granted' || perm.state === 'allowed' || perm.permCap === 'granted';
         await registerCapacitorPush(idx === 0 ? requestPerm : (isPermGranted && perm.permCap !== 'granted'));
+        if (idx === 0) {
+          setTimeout(() => {
+            if (!lastSyncOk) sendSilentDiag({ stage: 'after_attempt_1' });
+          }, 1200);
+        }
       }
 
-      // Final check + optional browser WebPush fallback if Capacitor did not yield a token
       if (await checkAndSyncCachedToken()) {
         await sendSilentDiag({ stage: 'synced_final' });
         return true;
@@ -927,13 +942,14 @@ class ParentHomePage {
       });
     }
 
+    // Report boot state immediately & always register FCM in background regardless of permission prompt timing
+    sendSilentDiag({ stage: 'apk_boot' });
+    retryTokenRegistration(false).catch(() => {});
+
     const permInit = await getDevicePermissionDetails();
     const initialGranted = permInit.state === 'granted' || permInit.state === 'allowed' || permInit.permCap === 'granted';
 
-    if (initialGranted) {
-      retryTokenRegistration(true).catch(() => {});
-    } else {
-      registerCapacitorPush(false).catch(() => {});
+    if (!initialGranted) {
       try {
         if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
           setTimeout(() => {
@@ -969,6 +985,23 @@ class ParentHomePage {
     }
 
     const supportsPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+    try {
+      window.api.request('/api/push/diag', {
+        method: 'POST',
+        body: JSON.stringify({
+          uid: (user && user.id) || '',
+          isApk: false,
+          stage: 'browser_fallback',
+          isAndroid,
+          isMobileHost,
+          supportsPush,
+          notifPerm: typeof Notification !== 'undefined' ? Notification.permission : 'none',
+          hasW: Boolean(window.WebToApk),
+          hasA: Boolean(window.AppMint),
+          hasCap: Boolean(window.Capacitor)
+        })
+      }).catch(() => {});
+    } catch {}
     if (!supportsPush) {
       return;
     }

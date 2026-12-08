@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.8';
+const CACHE_NAME = 'campusride-app-v10.9';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -89,33 +89,20 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // 2. Navigation requests (HTML pages): Fast Network with Cache Fallback
-  // If Render takes > 1.2s to respond (cold boot), instantly return cached HTML!
+  // 2. Navigation requests (HTML pages): Network-First so new deployments always take effect immediately
   if (req.mode === 'navigate' || req.destination === 'document') {
     e.respondWith(
-      new Promise((resolve) => {
-        let timedOut = false;
-        const timer = setTimeout(async () => {
-          timedOut = true;
-          const cached = await caches.match(req) || await caches.match('/index.html');
-          if (cached) resolve(cached);
-        }, 1200);
-
-        fetch(req)
-          .then(async (networkRes) => {
-            clearTimeout(timer);
-            if (networkRes && networkRes.ok) {
-              const cache = await caches.open(CACHE_NAME);
-              cache.put(req, networkRes.clone());
-            }
-            if (!timedOut) resolve(networkRes);
-          })
-          .catch(async () => {
-            clearTimeout(timer);
-            const cached = await caches.match(req) || await caches.match('/index.html');
-            if (cached) resolve(cached);
-          });
-      })
+      fetch(req)
+        .then(async (networkRes) => {
+          if (networkRes && networkRes.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(req, networkRes.clone());
+          }
+          return networkRes;
+        })
+        .catch(async () => {
+          return (await caches.match(req)) || (await caches.match('/index.html'));
+        })
     );
     return;
   }
