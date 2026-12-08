@@ -701,7 +701,9 @@ function restoreBackupJson() {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const l of data.van_logs) {
-        insertLog.run(l.id, l.qr_identifier || '', l.driver_id, l.driver_name || '', l.driver_label || '', l.event_type, l.scanned_by || '', l.timestamp);
+        if (l && l.id && !isDeleted(l.id) && !isDeleted(l.driver_id)) {
+          insertLog.run(l.id, l.qr_identifier || '', l.driver_id, l.driver_name || '', l.driver_label || '', l.event_type, l.scanned_by || '', l.timestamp);
+        }
       }
     }
 
@@ -801,7 +803,7 @@ async function restoreFromFirebase() {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const l of Object.values(logsMap)) {
-      if (l && l.id && !isDeleted(l.driver_id)) {
+      if (l && l.id && !isDeleted(l.id) && !isDeleted(l.driver_id)) {
         insertLog.run(l.id, l.qr_identifier || '', l.driver_id, l.driver_name || '', l.driver_label || '', l.event_type, l.scanned_by || '', l.timestamp);
       }
     }
@@ -3141,24 +3143,78 @@ const server = http.createServer(async (req, res) => {
           whereClause += " AND (event_type = 'journey_start' OR event_type = 'journey_end')";
         }
         if (entityType === 'staff') {
-          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'staff') OR driver_label LIKE 'Staff%')";
+          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'staff') OR (driver_id NOT IN (SELECT id FROM drivers) AND driver_label LIKE 'Staff%'))";
         } else if (entityType === 'driver' || entityType === 'van') {
-          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR driver_label NOT LIKE 'Staff%')";
+          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR (driver_id NOT IN (SELECT id FROM drivers) AND (driver_label IS NULL OR driver_label NOT LIKE 'Staff%')))";
         }
 
         const toDeleteRows = db.prepare(`SELECT id FROM van_logs ${whereClause}`).all(...params);
         db.prepare(`DELETE FROM van_logs ${whereClause}`).run(...params);
 
+        if (toDeleteRows.length > 0) {
+          const nowIso = new Date().toISOString();
+          const insertDeletedStmt = db.prepare('INSERT OR IGNORE INTO deleted_entities (id, type, deleted_at) VALUES (?, ?, ?)');
+          db.exec('BEGIN TRANSACTION');
+          try {
+            for (const row of toDeleteRows) {
+              if (row && row.id) {
+                deletedIds.add(row.id);
+                insertDeletedStmt.run(row.id, 'van_log', nowIso);
+              }
+            }
+            db.exec('COMMIT');
+          } catch (txErr) {
+            db.exec('ROLLBACK');
+          }
+
+          for (let i = 0; i < toDeleteRows.length; i += 400) {
+            const deletedPatch = {};
+            for (const row of toDeleteRows.slice(i, i + 400)) {
+              if (row && row.id) deletedPatch[row.id] = { id: row.id, type: 'van_log', deleted_at: nowIso };
+            }
+            if (Object.keys(deletedPatch).length > 0) {
+              pushToFirebase('deleted_entities', deletedPatch, 'PATCH');
+            }
+          }
+        }
+
         if (!driverId && !date && !category && !entityType && !(olderThanDays > 0)) {
           pushToFirebase('van_logs', {});
-        } else {
-          for (const row of toDeleteRows) {
-            if (row && row.id) deleteFromFirebase(`van_logs/${row.id}`);
+        } else if (toDeleteRows.length > 0) {
+          for (let i = 0; i < toDeleteRows.length; i += 400) {
+            const nullPatch = {};
+            for (const row of toDeleteRows.slice(i, i + 400)) {
+              if (row && row.id) nullPatch[row.id] = null;
+            }
+            if (Object.keys(nullPatch).length > 0) {
+              pushToFirebase('van_logs', nullPatch, 'PATCH');
+            }
           }
         }
         saveBackupJson();
         broadcastEvent('logs_cleared', { driverId, date, entityType, category, olderThanDays });
         return sendJson(res, 200, { success: true, deletedCount: toDeleteRows.length });
+      }
+
+      // VAN & STAFF REGISTER: Delete a single log entry by ID
+      if (pathname.startsWith('/api/logs/') && req.method === 'DELETE') {
+        if (!user || (user.role !== 'admin' && !user.staffProfile && user.role !== 'staff')) {
+          return sendError(res, 403, 'Gate staff or admin access required to delete logs');
+        }
+        const logId = decodeURIComponent(pathname.slice('/api/logs/'.length)).trim();
+        if (!logId || logId.includes('/')) {
+          return sendError(res, 400, 'Invalid log ID');
+        }
+        const existing = db.prepare('SELECT id FROM van_logs WHERE id = ?').get(logId);
+        if (!existing) {
+          return sendError(res, 404, 'Log entry not found');
+        }
+        db.prepare('DELETE FROM van_logs WHERE id = ?').run(logId);
+        markEntityDeleted(logId, 'van_log');
+        deleteFromFirebase(`van_logs/${logId}`);
+        saveBackupJson();
+        broadcastEvent('log_deleted', { id: logId });
+        return sendJson(res, 200, { success: true, id: logId });
       }
 
       // DRIVER: Mark Student Picked Up or Dropped (Strict prerequisite: must be Picked Up before marking Dropped)

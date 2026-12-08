@@ -46,7 +46,7 @@ class AdminDashboardPage {
               <span>🛡️</span><span>Staff & Devices</span>
             </button>
             <button type="button" id="admin-mobile-tab-logs" class="py-2.5 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${mTab === 'logs' ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
-              <span>📋</span><span>Daily Logs (${logs.length})</span>
+              <span>📋</span><span id="admin-mobile-logs-label">Daily Logs (${logs.length})</span>
             </button>
           </div>
 
@@ -187,6 +187,14 @@ class AdminDashboardPage {
                 <button type="button" id="admin-log-filter-all" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
                 <button type="button" id="admin-log-filter-driver" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'driver' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚌 Vans</button>
                 <button type="button" id="admin-log-filter-staff" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                <button type="button" id="admin-delete-all-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black flex items-center justify-center gap-1">
+                  <span>🗑️</span><span>Delete All Driver Logs</span>
+                </button>
+                <button type="button" id="admin-delete-all-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black flex items-center justify-center gap-1">
+                  <span>🗑️</span><span>Delete All Staff Logs</span>
+                </button>
               </div>
             </div>
 
@@ -439,6 +447,12 @@ class AdminDashboardPage {
                   👔 Staff
                 </button>
               </div>
+              <button type="button" id="admin-delete-all-driver-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer transition">
+                🗑️ Delete All Driver Logs
+              </button>
+              <button type="button" id="admin-delete-all-staff-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold cursor-pointer transition">
+                🗑️ Delete All Staff Logs
+              </button>
             </div>
           </div>
 
@@ -446,15 +460,15 @@ class AdminDashboardPage {
           <div class="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 text-center py-2 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800">
             <div class="px-2">
               <div class="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400">🟢 In Campus</div>
-              <div class="text-2xl font-black text-slate-900 dark:text-white mt-0.5">${currentlyInside}</div>
+              <div id="admin-stat-inside" class="text-2xl font-black text-slate-900 dark:text-white mt-0.5">${currentlyInside}</div>
             </div>
             <div class="px-2">
               <div class="text-[11px] font-bold uppercase text-blue-600 dark:text-blue-400">🔵 Gate Entries</div>
-              <div class="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5">${stats.entry || 0}</div>
+              <div id="admin-stat-entry" class="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5">${stats.entry || 0}</div>
             </div>
             <div class="px-2">
               <div class="text-[11px] font-bold uppercase text-purple-600 dark:text-purple-400">🟣 Gate Exits</div>
-              <div class="text-2xl font-black text-purple-600 dark:text-purple-400 mt-0.5">${stats.exit || 0}</div>
+              <div id="admin-stat-exit" class="text-2xl font-black text-purple-600 dark:text-purple-400 mt-0.5">${stats.exit || 0}</div>
             </div>
           </div>
 
@@ -469,6 +483,7 @@ class AdminDashboardPage {
                   <th class="py-2.5 px-3">Vehicle Plate</th>
                   <th class="py-2.5 px-3">Event</th>
                   <th class="py-2.5 px-3">Gate Operator</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody id="admin-logs-tbody" class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -506,7 +521,7 @@ class AdminDashboardPage {
       if (window.CAMPUSRIDE_MOBILE_MODE) {
         return `<div class="cr-card p-8 text-center text-slate-400 text-xs">No logs found for this date.</div>`;
       }
-      return `<tr><td colspan="6" class="py-8 text-center text-slate-400">No logs found for this date.</td></tr>`;
+      return `<tr><td colspan="7" class="py-8 text-center text-slate-400">No logs found for this date.</td></tr>`;
     }
 
     const visible = filtered.slice(0, AdminDashboardPage.displayLimit);
@@ -543,9 +558,11 @@ class AdminDashboardPage {
                 ${isStaff ? '👔 Staff' : '🚌 Van'}
               </span>
             </div>
-            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span>Operator: <b class="text-slate-600 dark:text-slate-300">${l.scanned_by || 'Gate Staff'}</b></span>
-              <span class="text-emerald-600 dark:text-emerald-400 font-semibold">✓ Verified</span>
+            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span class="truncate">Operator: <b class="text-slate-600 dark:text-slate-300">${l.scanned_by || 'Gate Staff'}</b></span>
+              <button type="button" class="admin-delete-log-btn px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200 dark:border-rose-900/40 shrink-0" data-log-id="${l.id}" data-log-name="${(l.driver_name || l.driver_label || 'Log').replace(/"/g, '&quot;')}">
+                🗑️ Delete
+              </button>
             </div>
           </div>
         `;
@@ -571,6 +588,11 @@ class AdminDashboardPage {
             <span class="cr-badge ${badgeClass} text-[10px] font-black">${badgeLabel}</span>
           </td>
           <td class="py-2.5 px-3 text-slate-500 text-[11px]">${l.scanned_by || 'Gate Staff'}</td>
+          <td class="py-2.5 px-3 text-right">
+            <button type="button" class="admin-delete-log-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200 dark:border-rose-900/40 cursor-pointer transition" data-log-id="${l.id}" data-log-name="${(l.driver_name || l.driver_label || 'Log').replace(/"/g, '&quot;')}" title="Delete this log">
+              <span>🗑️</span><span>Delete</span>
+            </button>
+          </td>
         </tr>
       `;
     }).join('');
@@ -585,7 +607,7 @@ class AdminDashboardPage {
       } else {
         html += `
           <tr>
-            <td colspan="6" class="py-4 text-center">
+            <td colspan="7" class="py-4 text-center">
               <button type="button" id="admin-load-more-logs-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-5 font-bold cursor-pointer">
                 ⬇️ Show 80 More Logs (${remainingCount} remaining)
               </button>
@@ -783,54 +805,90 @@ class AdminDashboardPage {
       };
     }
 
-    if (datePicker) {
-      datePicker.onchange = async () => {
-        const seq = ++AdminDashboardPage.loadSeq;
-        AdminDashboardPage.displayLimit = 60;
-        AdminDashboardPage.selectedDate = datePicker.value;
-        const tb = document.getElementById('admin-logs-tbody');
-        const filterAllEl = document.getElementById('admin-log-filter-all');
+    const reloadAdminLogs = async (showSpinner = true) => {
+      const seq = ++AdminDashboardPage.loadSeq;
+      AdminDashboardPage.displayLimit = 60;
+      const tb = document.getElementById('admin-logs-tbody');
+      const filterAllEl = document.getElementById('admin-log-filter-all');
+      const mobileLogsLbl = document.getElementById('admin-mobile-logs-label');
+      if (tb && showSpinner) {
+        if (window.CAMPUSRIDE_MOBILE_MODE) {
+          tb.innerHTML = `
+            <div class="cr-card p-8 text-center text-slate-500 text-xs font-semibold flex flex-col items-center justify-center gap-2.5">
+              <span class="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin"></span>
+              <span>Loading logs...</span>
+            </div>
+          `;
+        } else {
+          tb.innerHTML = `
+            <tr>
+              <td colspan="7" class="py-10 text-center text-slate-500 text-xs font-semibold">
+                <span class="inline-block w-4 h-4 border-2 border-purple-600 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
+                <span>Loading logs...</span>
+              </td>
+            </tr>
+          `;
+        }
+      }
+      try {
+        const logsRes = await window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`);
+        if (seq !== AdminDashboardPage.loadSeq) return;
+        AdminDashboardPage.currentLogs = logsRes.logs || [];
+        const s = logsRes.stats || {};
+        const dIn = s.driver ? (s.driver.inside || 0) : Math.max(0, (s.entry || 0) - (s.exit || 0));
+        const stIn = s.staff ? (s.staff.inside || 0) : 0;
+        const insideEl = document.getElementById('admin-stat-inside');
+        const entryEl = document.getElementById('admin-stat-entry');
+        const exitEl = document.getElementById('admin-stat-exit');
+        if (insideEl) insideEl.textContent = dIn + stIn;
+        if (entryEl) entryEl.textContent = s.entry || 0;
+        if (exitEl) exitEl.textContent = s.exit || 0;
+        if (filterAllEl) filterAllEl.textContent = `All (${AdminDashboardPage.currentLogs.length})`;
+        if (mobileLogsLbl) mobileLogsLbl.textContent = `Daily Logs (${AdminDashboardPage.currentLogs.length})`;
+        if (tb) {
+          tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
+          AdminDashboardPage.bindLoadMore();
+        }
+      } catch (err) {
+        if (seq !== AdminDashboardPage.loadSeq) return;
         if (tb) {
           if (window.CAMPUSRIDE_MOBILE_MODE) {
-            tb.innerHTML = `
-              <div class="cr-card p-8 text-center text-slate-500 text-xs font-semibold flex flex-col items-center justify-center gap-2.5">
-                <span class="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin"></span>
-                <span>Loading logs...</span>
-              </div>
-            `;
+            tb.innerHTML = `<div class="cr-card p-8 text-center text-rose-500 text-xs font-semibold">Failed to load logs: ${err.message || 'Network error'}</div>`;
           } else {
-            tb.innerHTML = `
-              <tr>
-                <td colspan="6" class="py-10 text-center text-slate-500 text-xs font-semibold">
-                  <span class="inline-block w-4 h-4 border-2 border-purple-600 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
-                  <span>Loading logs...</span>
-                </td>
-              </tr>
-            `;
+            tb.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
           }
         }
-        try {
-          const logsRes = await window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`);
-          if (seq !== AdminDashboardPage.loadSeq) return;
-          AdminDashboardPage.currentLogs = logsRes.logs || [];
-          if (filterAllEl) filterAllEl.textContent = `All (${AdminDashboardPage.currentLogs.length})`;
-          if (tb) {
-            tb.innerHTML = AdminDashboardPage.renderLogRows(AdminDashboardPage.currentLogs, AdminDashboardPage.activeFilter, AdminDashboardPage.searchQuery);
-            AdminDashboardPage.bindLoadMore();
-          }
-        } catch (err) {
-          if (seq !== AdminDashboardPage.loadSeq) return;
-          if (tb) {
-            if (window.CAMPUSRIDE_MOBILE_MODE) {
-              tb.innerHTML = `<div class="cr-card p-8 text-center text-rose-500 text-xs font-semibold">Failed to load logs: ${err.message || 'Network error'}</div>`;
-            } else {
-              tb.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
-            }
-          }
-          window.showToast(err.message, 'error');
-        }
+        window.showToast(err.message, 'error');
+      }
+    };
+
+    if (datePicker) {
+      datePicker.onchange = () => {
+        AdminDashboardPage.selectedDate = datePicker.value;
+        reloadAdminLogs(true);
       };
     }
+
+    // Separate Delete All Driver Logs & Delete All Staff Logs buttons
+    const bindAdminDeleteAll = (btnId, entityType, entityLabel) => {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.onclick = async () => {
+        const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
+        if (!confirm(`Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`)) {
+          return;
+        }
+        try {
+          const res = await window.api.request(`/api/logs?entityType=${entityType}`, { method: 'DELETE' });
+          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)`, 'info');
+          reloadAdminLogs(false);
+        } catch (err) {
+          window.showToast(err.message || `Failed to delete ${entityLabel} logs`, 'error');
+        }
+      };
+    };
+    bindAdminDeleteAll('admin-delete-all-driver-logs-btn', 'driver', 'Driver');
+    bindAdminDeleteAll('admin-delete-all-staff-logs-btn', 'staff', 'Staff');
 
     // 8. Log filter buttons
     const filterAllBtn = document.getElementById('admin-log-filter-all');
@@ -864,6 +922,27 @@ class AdminDashboardPage {
     if (filterAllBtn) filterAllBtn.onclick = () => updateFilterUi('all');
     if (filterDriverBtn) filterDriverBtn.onclick = () => updateFilterUi('driver');
     if (filterStaffBtn) filterStaffBtn.onclick = () => updateFilterUi('staff');
+
+    // Delegated single-log delete handler
+    if (tbody) {
+      tbody.onclick = async (e) => {
+        const delBtn = e.target.closest('.admin-delete-log-btn');
+        if (!delBtn) return;
+        const logId = delBtn.getAttribute('data-log-id');
+        const logName = delBtn.getAttribute('data-log-name') || 'this entry';
+        if (!logId) return;
+        if (!confirm(`Delete this log for ${logName}? This action cannot be undone.`)) return;
+        delBtn.disabled = true;
+        try {
+          await window.api.request(`/api/logs/${encodeURIComponent(logId)}`, { method: 'DELETE' });
+          window.showToast('Log deleted successfully', 'info');
+          reloadAdminLogs(false);
+        } catch (err) {
+          delBtn.disabled = false;
+          window.showToast(err.message || 'Failed to delete log', 'error');
+        }
+      };
+    }
 
     // Mobile Segmented Tab Switcher
     const mTabAccess = document.getElementById('admin-mobile-tab-access');

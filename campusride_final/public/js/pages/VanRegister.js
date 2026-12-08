@@ -87,7 +87,15 @@ class VanRegisterPage {
               <input type="text" id="filter-search-input" placeholder="Filter table results..." class="cr-input flex-1 min-w-0 text-xs" />
               <span class="text-[11px] text-slate-500 font-bold shrink-0 px-1"><span id="filtered-records-count" class="text-slate-900 dark:text-white font-mono">0</span></span>
               <button id="print-register-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0 flex items-center justify-center" title="Print">🖨️</button>
-              <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear">🗑️ </button>
+              <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear Selected Date Logs">🧹</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" id="delete-all-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black flex items-center justify-center gap-1">
+                <span>🗑️</span><span>Delete All Driver Logs</span>
+              </button>
+              <button type="button" id="delete-all-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black flex items-center justify-center gap-1">
+                <span>🗑️</span><span>Delete All Staff Logs</span>
+              </button>
             </div>
           </div>
 
@@ -107,12 +115,18 @@ class VanRegisterPage {
             <span class="text-base font-black">←</span> <span>Back</span>
           </button>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button id="print-register-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition border border-slate-200 dark:border-slate-700 cursor-pointer">
               <span>🖨️</span> <span>Print Register</span>
             </button>
-            <button id="clear-day-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
-              <span>🗑️</span> <span>Clear View Logs</span>
+            <button id="clear-day-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition border border-slate-200 dark:border-slate-700 cursor-pointer">
+              <span>🧹</span> <span>Clear View Logs</span>
+            </button>
+            <button id="delete-all-driver-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-xs font-bold transition border border-amber-200 dark:border-amber-800/60 cursor-pointer">
+              <span>🗑️</span> <span>Delete All Driver Logs</span>
+            </button>
+            <button id="delete-all-staff-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
+              <span>🗑️</span> <span>Delete All Staff Logs</span>
             </button>
           </div>
         </div>
@@ -292,10 +306,11 @@ class VanRegisterPage {
                   <th class="py-3 px-2">Event Type</th>
                   <th class="py-3 px-2">Gate / Operator</th>
                   <th class="py-3 px-2 text-right">Verification</th>
+                  <th class="py-3 px-2 text-right">Action</th>
                 </tr>
               </thead>
               <tbody id="logs-table-body" class="divide-y divide-slate-100 dark:divide-slate-800">
-                <tr><td colspan="7" class="py-12 text-center text-slate-400">Loading audit records...</td></tr>
+                <tr><td colspan="8" class="py-12 text-center text-slate-400">Loading audit records...</td></tr>
               </tbody>
             </table>
           </div>
@@ -415,6 +430,49 @@ class VanRegisterPage {
           VanRegisterPage.loadLogs();
         } catch (err) {
           window.showToast(err.message || 'Failed to clear logs', 'error');
+        }
+      };
+    }
+
+    // Separate Delete All Driver Logs & Delete All Staff Logs buttons (across all dates)
+    const bindDeleteAllEntity = (btnId, entityType, entityLabel) => {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.onclick = async () => {
+        const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
+        if (!confirm(`Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`)) {
+          return;
+        }
+        try {
+          const res = await window.api.request(`/api/logs?entityType=${entityType}`, { method: 'DELETE' });
+          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)`, 'info');
+          VanRegisterPage.loadLogs();
+        } catch (err) {
+          window.showToast(err.message || `Failed to delete ${entityLabel} logs`, 'error');
+        }
+      };
+    };
+    bindDeleteAllEntity('delete-all-driver-logs-btn', 'driver', 'Driver');
+    bindDeleteAllEntity('delete-all-staff-logs-btn', 'staff', 'Staff');
+
+    // Delegated single-log delete handler
+    const tbody = document.getElementById('logs-table-body');
+    if (tbody) {
+      tbody.onclick = async (e) => {
+        const delBtn = e.target.closest('.van-delete-log-btn');
+        if (!delBtn) return;
+        const logId = delBtn.getAttribute('data-log-id');
+        const logName = delBtn.getAttribute('data-log-name') || 'this entry';
+        if (!logId) return;
+        if (!confirm(`Delete this log for ${logName}? This action cannot be undone.`)) return;
+        delBtn.disabled = true;
+        try {
+          await window.api.request(`/api/logs/${encodeURIComponent(logId)}`, { method: 'DELETE' });
+          window.showToast('Log deleted successfully', 'info');
+          VanRegisterPage.loadLogs();
+        } catch (err) {
+          delBtn.disabled = false;
+          window.showToast(err.message || 'Failed to delete log', 'error');
         }
       };
     }
@@ -625,7 +683,7 @@ class VanRegisterPage {
       } else {
         tbody.innerHTML = `
           <tr>
-            <td colspan="7" class="py-12 text-center text-slate-500 text-xs font-semibold">
+            <td colspan="8" class="py-12 text-center text-slate-500 text-xs font-semibold">
               <span class="inline-block w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin align-middle mr-2"></span>
               <span>Loading logs...</span>
             </td>
@@ -670,7 +728,7 @@ class VanRegisterPage {
         if (window.CAMPUSRIDE_MOBILE_MODE) {
           tbody.innerHTML = `<div class="cr-card p-8 text-center text-rose-500 text-xs font-semibold">Failed to load logs: ${err.message || 'Network error'}</div>`;
         } else {
-          tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8" class="py-12 text-center text-rose-500 font-semibold">Failed to load logs: ${err.message || 'Network error'}</td></tr>`;
         }
       }
     }
@@ -767,7 +825,7 @@ class VanRegisterPage {
       }
       tbody.innerHTML = `
         <tr>
-          <td colspan="7" class="py-12 text-center text-slate-400">
+          <td colspan="8" class="py-12 text-center text-slate-400">
             <div class="text-3xl mb-2">📋</div>
             <div class="font-bold text-slate-700 dark:text-slate-300">No ${entity === 'driver' ? 'Driver' : 'Staff'} ${catName} logs found.</div>
             <div class="text-xs text-slate-400 mt-1">Try selecting a different date or clearing the search filter.</div>
@@ -840,8 +898,11 @@ class VanRegisterPage {
               </div>
               <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">✓ Verified</span>
             </div>
-            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
-              Operator: <b class="text-slate-600 dark:text-slate-300">${l.scanned_by || (isJourneyStart || isJourneyEnd ? 'Driver App' : 'Gate Staff')}</b>
+            <div class="text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span class="truncate">Operator: <b class="text-slate-600 dark:text-slate-300">${l.scanned_by || (isJourneyStart || isJourneyEnd ? 'Driver App' : 'Gate Staff')}</b></span>
+              <button type="button" class="van-delete-log-btn px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200 dark:border-rose-900/40 shrink-0" data-log-id="${l.id}" data-log-name="${(l.driver_name || l.driver_label || 'Log').replace(/"/g, '&quot;')}">
+                🗑️ Delete
+              </button>
             </div>
           </div>
         `;
@@ -887,6 +948,13 @@ class VanRegisterPage {
               <span>✓</span> <span>Verified</span>
             </span>
           </td>
+
+          <!-- Action -->
+          <td class="py-3 px-2 text-right">
+            <button type="button" class="van-delete-log-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-bold border border-rose-200 dark:border-rose-900/40 cursor-pointer transition" data-log-id="${l.id}" data-log-name="${(l.driver_name || l.driver_label || 'Log').replace(/"/g, '&quot;')}" title="Delete this log">
+              <span>🗑️</span><span>Delete</span>
+            </button>
+          </td>
         </tr>
       `;
     }).join('');
@@ -901,7 +969,7 @@ class VanRegisterPage {
       } else {
         html += `
           <tr>
-            <td colspan="7" class="py-4 text-center">
+            <td colspan="8" class="py-4 text-center">
               <button type="button" id="van-load-more-logs-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-5 font-bold cursor-pointer">
                 ⬇️ Show 80 More Logs (${remainingCount} remaining)
               </button>
