@@ -3,8 +3,7 @@ class LanguageGate {
   static check() {
     const chosen = localStorage.getItem('campusride_lang');
     if (!chosen) {
-      localStorage.setItem('campusride_lang', 'en');
-      if (window.i18n) window.i18n.setLanguage('en');
+      LanguageGate.showModal();
     }
   }
 
@@ -13,7 +12,8 @@ class LanguageGate {
 
     const modal = document.createElement('div');
     modal.id = 'language-gate-modal';
-    modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4';
+    modal.setAttribute('data-no-i18n', '1');
+    modal.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4';
     modal.innerHTML = `
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md shadow-2xl p-6 text-center animate-fade-in-up">
         <!-- Logo Icon -->
@@ -72,7 +72,13 @@ class LanguageGate {
     modal.querySelectorAll('.lang-pick-btn').forEach(btn => {
       btn.onclick = () => {
         const lang = btn.getAttribute('data-lang');
-        window.i18n.setLanguage(lang);
+        if (window.i18n) window.i18n.setLanguage(lang);
+        const headerSel = document.getElementById('lang-selector');
+        if (headerSel) headerSel.value = lang;
+        document.querySelectorAll('.settings-lang-btn').forEach(b => {
+          const active = b.getAttribute('data-lang') === lang;
+          b.className = `settings-lang-btn cr-btn ${active ? 'cr-btn-primary' : 'cr-btn-secondary'} text-xs py-2`;
+        });
         modal.remove();
         if (window.sounds) window.sounds.playWelcome();
       };

@@ -4066,6 +4066,18 @@ const server = http.createServer(async (req, res) => {
   let filePath = path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname.replace(/^\//, ''));
 
   const host = (req.headers.host || '').toLowerCase();
+  const ua = String(req.headers['user-agent'] || '').toLowerCase();
+  const chMobile = String(req.headers['sec-ch-ua-mobile'] || '').trim();
+  const viewOverride = (urlObj.searchParams.get('view') || '').toLowerCase();
+  const isPhoneBrowser = (() => {
+    if (viewOverride === 'desktop' || urlObj.searchParams.get('desktop') === '1') return false;
+    if (viewOverride === 'mobile' || urlObj.searchParams.get('mobile') === '1') return true;
+    if (chMobile === '?1') return true;
+    if (chMobile === '?0') return false;
+    return /iphone|ipod|android.*mobile|windows phone|blackberry|iemobile|opera mini/i.test(ua);
+  })();
+
+  const roleHtml = (role) => (isPhoneBrowser ? `${role}-mobile.html` : `${role}.html`);
   let dedicatedHtml = null;
 
   if (pathname === '/parent/mobile' || pathname === '/parent/mobile/' || pathname === '/parent-mobile.html') {
@@ -4077,21 +4089,21 @@ const server = http.createServer(async (req, res) => {
   } else if (pathname === '/admin/mobile' || pathname === '/admin/mobile/' || pathname === '/admin-mobile.html') {
     dedicatedHtml = 'admin-mobile.html';
   } else if (pathname === '/parent' || pathname.startsWith('/parent/') || pathname === '/parent.html') {
-    dedicatedHtml = 'parent.html';
+    dedicatedHtml = roleHtml('parent');
   } else if (pathname === '/driver' || pathname.startsWith('/driver/') || pathname === '/driver.html') {
-    dedicatedHtml = 'driver.html';
+    dedicatedHtml = roleHtml('driver');
   } else if (pathname === '/staff' || pathname.startsWith('/staff/') || pathname === '/staff.html') {
-    dedicatedHtml = 'staff.html';
+    dedicatedHtml = roleHtml('staff');
   } else if (pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/admin.html') {
-    dedicatedHtml = 'admin.html';
+    dedicatedHtml = roleHtml('admin');
   } else if (host.includes('parent')) {
-    dedicatedHtml = 'parent.html';
+    dedicatedHtml = roleHtml('parent');
   } else if (host.includes('driver')) {
-    dedicatedHtml = 'driver.html';
+    dedicatedHtml = roleHtml('driver');
   } else if (host.includes('staff')) {
-    dedicatedHtml = 'staff.html';
+    dedicatedHtml = roleHtml('staff');
   } else if (host.includes('admin')) {
-    dedicatedHtml = 'admin.html';
+    dedicatedHtml = roleHtml('admin');
   }
 
   const isAsset = pathname.includes('.') && !pathname.endsWith('.html');

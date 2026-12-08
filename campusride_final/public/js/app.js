@@ -64,11 +64,45 @@
       const path = hash.split('?')[0];
       const activeApp = detectAppRole();
       const pathnameLower = window.location.pathname.toLowerCase();
-      const isMobileMode = Boolean(window.CAMPUSRIDE_MOBILE_MODE) || pathnameLower.includes('/mobile') || pathnameLower.includes('-mobile.html');
+      const searchParams = new URLSearchParams(window.location.search || '');
+      const viewOverride = (searchParams.get('view') || '').toLowerCase();
+      const detectedPhone = (() => {
+        try {
+          if (viewOverride === 'desktop' || searchParams.get('desktop') === '1') return false;
+          if (viewOverride === 'mobile' || searchParams.get('mobile') === '1') return true;
+          if (window.WebToApk || window.AppMint || window.Capacitor) return true;
+          if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+            return navigator.userAgentData.mobile;
+          }
+          const ua = navigator.userAgent || '';
+          if (/iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+            return true;
+          }
+          const smallViewport = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+          const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+          return Boolean(smallViewport && hasTouch);
+        } catch {
+          return false;
+        }
+      })();
+      window.CAMPUSRIDE_DEVICE_TYPE = detectedPhone ? 'mobile' : 'desktop';
+
+      const explicitMobile = Boolean(window.CAMPUSRIDE_MOBILE_MODE) || pathnameLower.includes('/mobile') || pathnameLower.includes('-mobile.html');
+      const isMobileMode = viewOverride === 'desktop' || searchParams.get('desktop') === '1'
+        ? false
+        : (explicitMobile || detectedPhone);
+
       if (isMobileMode) {
         window.CAMPUSRIDE_MOBILE_MODE = true;
         document.documentElement.classList.add('cr-mobile-mode');
         if (activeApp) document.documentElement.classList.add(`cr-mobile-${activeApp}`);
+        if (document.body) document.body.classList.add('cr-mobile-body');
+        if (!document.querySelector('link[href*="/css/mobile.css"]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = '/css/mobile.css?v=2026-12-06';
+          document.head.appendChild(link);
+        }
       }
 
       // STRICT ROLE SPECIFICATION REQUIREMENT:
@@ -734,9 +768,91 @@
     }
   };
 
+  function isActualMobileBrowser() {
+    try {
+      const ua = navigator.userAgent || '';
+      const isNativeOrWebView = Boolean(
+        window.WebToApk ||
+        window.AppMint ||
+        window.Capacitor ||
+        window.ReactNativeWebView ||
+        /; wv\)|\bwv\b/i.test(ua)
+      );
+      const isStandalonePwa = Boolean(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true ||
+        String(document.referrer || '').startsWith('android-app://')
+      );
+      if (isNativeOrWebView || isStandalonePwa) return false;
+
+      if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+        return navigator.userAgentData.mobile;
+      }
+      if (/iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+        return true;
+      }
+      const smallViewport = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+      const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+      return Boolean(smallViewport && hasTouch);
+    } catch {
+      return false;
+    }
+  }
+
+  function maybeShowMobileBrowserDownloadPrompt() {
+    if (!isActualMobileBrowser()) return;
+    try {
+      if (sessionStorage.getItem('campusride_app_download_dismissed') === '1') return;
+    } catch {}
+    if (document.getElementById('cr-mobile-browser-download-modal')) return;
+
+    const modal = document.createElement('div');
+    modal.id = 'cr-mobile-browser-download-modal';
+    modal.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in';
+    modal.innerHTML = `
+      <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-center space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-3xl shadow-sm">
+          📱
+        </div>
+        <div class="space-y-1.5">
+          <h3 class="text-lg font-black text-slate-900 dark:text-white">Download CampusRide App?</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            Want to download the CampusRide mobile app for faster access and instant alerts?
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button type="button" id="cr-download-no-btn" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition">
+            No, Stay Here
+          </button>
+          <button type="button" id="cr-download-yes-btn" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-black shadow-md shadow-indigo-600/25 cursor-pointer transition">
+            Yes, Download
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    if (window.i18n) window.i18n.translateDOM(modal);
+
+    const noBtn = document.getElementById('cr-download-no-btn');
+    const yesBtn = document.getElementById('cr-download-yes-btn');
+    if (noBtn) {
+      noBtn.onclick = () => {
+        try { sessionStorage.setItem('campusride_app_download_dismissed', '1'); } catch {}
+        modal.remove();
+      };
+    }
+    if (yesBtn) {
+      yesBtn.onclick = () => {
+        window.location.href = 'https://my-campusride.vercel.app/';
+      };
+    }
+  }
+
   function initApp() {
     if (window.LanguageGate) window.LanguageGate.check();
     route();
+    maybeShowMobileBrowserDownloadPrompt();
   }
 
   window.addEventListener('hashchange', route);

@@ -266,7 +266,11 @@ const DICTIONARY = {
     "Re-Detect Live GPS Location": "थेट GPS पुन्हा शोधा",
     "Save Location Changes": "स्थान बदल जतन करा",
     "Danger Zone — Delete Account": "खाते हटवा (सावधान)",
-    "Permanently Delete My Account": "माझे खाते कायमचे हटवा"
+    "Permanently Delete My Account": "माझे खाते कायमचे हटवा",
+    "Download CampusRide App?": "कॅम्पसराईड अॅप डाउनलोड करायचे का?",
+    "Want to download the CampusRide mobile app for faster access and instant alerts?": "जलद वापरासाठी आणि त्वरित सूचनांसाठी कॅम्पसराईड मोबाइल अॅप डाउनलोड करायचे का?",
+    "Yes, Download": "होय, डाउनलोड करा",
+    "No, Stay Here": "नाही, ब्राउझरमध्ये रहा"
   },
 
   hi: {
@@ -533,7 +537,11 @@ const DICTIONARY = {
     "Re-Detect Live GPS Location": "लाइव GPS पुनः खोजें",
     "Save Location Changes": "स्थान परिवर्तन सहेजें",
     "Danger Zone — Delete Account": "खाता हटाएं (सावधान)",
-    "Permanently Delete My Account": "मेरा खाता स्थायी रूप से हटाएं"
+    "Permanently Delete My Account": "मेरा खाता स्थायी रूप से हटाएं",
+    "Download CampusRide App?": "क्या आप कैम्पसराइड ऐप डाउनलोड करना चाहते हैं?",
+    "Want to download the CampusRide mobile app for faster access and instant alerts?": "तेज़ उपयोग और तुरंत अलर्ट के लिए क्या आप कैम्पसराइड मोबाइल ऐप डाउनलोड करना चाहते हैं?",
+    "Yes, Download": "हाँ, डाउनलोड करें",
+    "No, Stay Here": "नहीं, यहीं रहें"
   }
 };
 
