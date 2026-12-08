@@ -623,10 +623,37 @@ class ParentHomePage {
     };
   }
 
+  static showNativeAndroidNotification(title, body, tag = 'campusride') {
+    const W = window.WebToApk;
+    if (!W) return;
+    const t = String(title || 'CampusRide Update');
+    const b = String(body || '');
+    const tg = String(tag || 'campusride');
+    try {
+      if (typeof W.showNotification === 'function') {
+        W.showNotification(t, b, '', tg, '');
+        return;
+      }
+    } catch {}
+    try {
+      if (typeof W.notify === 'function') {
+        W.notify(JSON.stringify({ title: t, body: b, tag: tg }));
+      }
+    } catch {}
+  }
+
   static async initNativeApkPush(container, user) {
+    // Keep parent interface completely clean (no Test Alert, no Sync banner/button)
+    container.innerHTML = '';
+
     const getW = () => window.WebToApk;
     const getA = () => window.AppMint;
     const getCap = () => window.Capacitor;
+    const isCapReady = (c) => Boolean(
+      c &&
+      typeof c.nativePromise === 'function' &&
+      (typeof c.addListener === 'function' || (c.Plugins && c.Plugins.PushNotifications && typeof c.Plugins.PushNotifications.addListener === 'function'))
+    );
 
     const uid = (user && user.id) || (window.currentUser && window.currentUser.id) || '';
     const bindPushUserIdentity = () => {
@@ -639,99 +666,135 @@ class ParentHomePage {
     };
     bindPushUserIdentity();
 
-    let isSyncingToken = false;
+    let inflightSyncPromise = null;
     let lastRegError = '';
+    let lastSyncError = '';
+    let lastSyncOk = false;
+
     const syncFcmToken = async (rawToken) => {
       const token = rawToken && (rawToken.value || rawToken.token || (typeof rawToken === 'string' ? rawToken : ''));
-      if (!token || token.length < 16 || isSyncingToken) return null;
-      isSyncingToken = true;
-      try {
+      if (!token || token.length < 16) return null;
+      if (inflightSyncPromise) return inflightSyncPromise;
+
+      inflightSyncPromise = (async () => {
         try {
           localStorage.setItem('campusride_native_fcm_token', token);
-          if (uid) localStorage.setItem('campusride_native_fcm_uid', uid);
         } catch {}
-        lastRegError = '';
-        return await window.api.request('/api/push/fcm-subscribe', {
-          method: 'POST',
-          body: JSON.stringify({ token, platform: 'android-fcm' })
-        });
-      } finally {
-        isSyncingToken = false;
-      }
+        try {
+          const res = await window.api.request('/api/push/fcm-subscribe', {
+            method: 'POST',
+            body: JSON.stringify({ token, platform: 'android-fcm' })
+          });
+          if (res && res.success) {
+            try { if (uid) localStorage.setItem('campusride_native_fcm_synced_uid', uid); } catch {}
+            lastSyncOk = true;
+            lastSyncError = '';
+            lastRegError = '';
+          }
+          return res;
+        } catch (err) {
+          lastSyncOk = false;
+          lastSyncError = (err && err.message) || 'sync_failed';
+          return null;
+        } finally {
+          inflightSyncPromise = null;
+        }
+      })();
+      return inflightSyncPromise;
     };
 
-    const getDevicePermissionState = async () => {
+    const getDevicePermissionDetails = async () => {
+      let permA = 'none';
+      let permW = 'none';
+      let permCap = 'none';
+      let resolved = 'unknown';
       try {
         const A = getA();
         const W = getW();
         const Cap = getCap();
         if (A && typeof A.getNotificationState === 'function') {
-          const s = String(await A.getNotificationState() || '').toLowerCase();
-          if (s && s !== 'unavailable') return s;
+          permA = String(await A.getNotificationState() || '').toLowerCase();
+          if (permA && permA !== 'unavailable' && resolved === 'unknown') resolved = permA;
         }
         if (W && typeof W.getNotificationState === 'function') {
-          const s = String(W.getNotificationState() || '').toLowerCase();
-          if (s && s !== 'unavailable') return s;
+          permW = String(await W.getNotificationState() || '').toLowerCase();
+          if (permW && permW !== 'unavailable' && resolved === 'unknown') resolved = permW;
         }
         if (Cap && typeof Cap.nativePromise === 'function') {
           const perm = await Cap.nativePromise('PushNotifications', 'checkPermissions').catch(() => null);
-          if (perm && perm.receive) return String(perm.receive).toLowerCase();
+          if (perm && perm.receive) {
+            permCap = String(perm.receive).toLowerCase();
+            if (resolved === 'unknown') resolved = permCap;
+          }
         }
       } catch {}
-      return 'unknown';
+      return { state: resolved, permA, permW, permCap };
     };
 
-    const attachCapListeners = (Cap) => {
-      if (!Cap || Cap.__campusridePushListenersAttached) return;
-      const onToken = async (tok) => {
+    window.__crNativePushHandlers = {
+      onToken: async (tok) => {
         try {
           await syncFcmToken(tok);
-          renderNativeBanner();
         } catch {}
-      };
-      const onErr = (err) => {
+      },
+      onErr: (err) => {
         lastRegError = (err && (err.error || err.message)) || 'FCM registration error';
         console.warn('[FCM Registration Error]', err);
-        renderNativeBanner();
-      };
-      const onNotif = (notif) => {
+      },
+      onNotif: (notif) => {
         try {
           const title = (notif && (notif.title || notif.data?.title)) || 'CampusRide Update';
           const body = (notif && (notif.body || notif.data?.body)) || 'New pickup, drop, or gate update.';
           window.showToast(`${title}: ${body}`, 'info');
-          const W = getW();
-          if (W && typeof W.notify === 'function') {
-            try { W.notify(title, body); } catch {}
-          }
+          ParentHomePage.showNativeAndroidNotification(title, body, 'campusride-push');
         } catch {}
-      };
+      }
+    };
 
-      if (typeof Cap.addListener === 'function') {
-        Cap.__campusridePushListenersAttached = true;
-        Cap.addListener('PushNotifications', 'registration', onToken);
-        Cap.addListener('PushNotifications', 'registrationError', onErr);
-        Cap.addListener('PushNotifications', 'pushNotificationReceived', onNotif);
-      } else if (Cap.Plugins && Cap.Plugins.PushNotifications && typeof Cap.Plugins.PushNotifications.addListener === 'function') {
-        Cap.__campusridePushListenersAttached = true;
-        Cap.Plugins.PushNotifications.addListener('registration', onToken);
-        Cap.Plugins.PushNotifications.addListener('registrationError', onErr);
-        Cap.Plugins.PushNotifications.addListener('pushNotificationReceived', onNotif);
+    const attachCapListeners = async (Cap) => {
+      if (!Cap || Cap.__campusridePushListenersAttached) return;
+      const fireToken = (tok) => window.__crNativePushHandlers && window.__crNativePushHandlers.onToken(tok);
+      const fireErr = (err) => window.__crNativePushHandlers && window.__crNativePushHandlers.onErr(err);
+      const fireNotif = (n) => window.__crNativePushHandlers && window.__crNativePushHandlers.onNotif(n);
+
+      try {
+        if (typeof Cap.addListener === 'function') {
+          Cap.__campusridePushListenersAttached = true;
+          await Promise.allSettled([
+            Promise.resolve(Cap.addListener('PushNotifications', 'registration', fireToken)),
+            Promise.resolve(Cap.addListener('PushNotifications', 'registrationError', fireErr)),
+            Promise.resolve(Cap.addListener('PushNotifications', 'pushNotificationReceived', fireNotif))
+          ]);
+          await new Promise(r => setTimeout(r, 150));
+        } else if (Cap.Plugins && Cap.Plugins.PushNotifications && typeof Cap.Plugins.PushNotifications.addListener === 'function') {
+          Cap.__campusridePushListenersAttached = true;
+          await Promise.allSettled([
+            Promise.resolve(Cap.Plugins.PushNotifications.addListener('registration', fireToken)),
+            Promise.resolve(Cap.Plugins.PushNotifications.addListener('registrationError', fireErr)),
+            Promise.resolve(Cap.Plugins.PushNotifications.addListener('pushNotificationReceived', fireNotif))
+          ]);
+          await new Promise(r => setTimeout(r, 150));
+        }
+      } catch (e) {
+        lastRegError = (e && e.message) || 'listener attach failed';
       }
     };
 
     const registerCapacitorPush = async (requestPerm = false) => {
-      // Wait briefly if Capacitor native-bridge.js is still finishing injection
       let Cap = getCap();
-      if (!Cap) {
-        for (let i = 0; i < 16; i++) {
-          await new Promise(r => setTimeout(r, 300));
+      if (!isCapReady(Cap)) {
+        for (let i = 0; i < 24; i++) {
+          await new Promise(r => setTimeout(r, 250));
           Cap = getCap();
-          if (Cap) break;
+          if (isCapReady(Cap)) break;
         }
       }
-      if (!Cap) return { supported: false };
+      if (!isCapReady(Cap)) {
+        lastRegError = Cap ? 'capacitor_incomplete' : 'capacitor_missing';
+        return { supported: false };
+      }
 
-      attachCapListeners(Cap);
+      await attachCapListeners(Cap);
 
       try {
         if (requestPerm) {
@@ -759,16 +822,88 @@ class ParentHomePage {
       return { supported: true };
     };
 
-    const retryTokenRegistration = async (requestPerm = false) => {
-      const delays = [0, 1500, 3500, 6000];
-      for (const delay of delays) {
-        if (delay > 0) await new Promise(r => setTimeout(r, delay));
-        const curTok = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
-        const curUid = (() => { try { return localStorage.getItem('campusride_native_fcm_uid') || ''; } catch { return ''; } })();
-        if (curTok.length >= 16 && curUid === uid) break;
-        await registerCapacitorPush(delay === 0 ? requestPerm : false);
+    const checkAndSyncCachedToken = async () => {
+      const cachedToken = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
+      const syncedUid = (() => { try { return localStorage.getItem('campusride_native_fcm_synced_uid') || ''; } catch { return ''; } })();
+      if (cachedToken.length < 16) return false;
+
+      let serverSubscribed = false;
+      try {
+        const qs = new URLSearchParams({ token: cachedToken, bgCheck: '1' });
+        const st = await window.api.request(`/api/push/status?${qs.toString()}`);
+        serverSubscribed = Boolean(st && st.thisDeviceSubscribed);
+      } catch {}
+
+      if (serverSubscribed && syncedUid === uid) {
+        lastSyncOk = true;
+        return true;
       }
-      renderNativeBanner();
+
+      const res = await syncFcmToken(cachedToken);
+      return Boolean(res && res.success);
+    };
+
+    const sendSilentDiag = async (extra = {}) => {
+      try {
+        const perm = await getDevicePermissionDetails();
+        const Cap = getCap();
+        const tok = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
+        await window.api.request('/api/push/diag', {
+          method: 'POST',
+          body: JSON.stringify({
+            uid,
+            isApk: true,
+            hasW: Boolean(getW()),
+            hasA: Boolean(getA()),
+            hasCap: Boolean(Cap),
+            hasNativePromise: Boolean(Cap && typeof Cap.nativePromise === 'function'),
+            hasPluginsPush: Boolean(Cap && Cap.Plugins && Cap.Plugins.PushNotifications),
+            permA: perm.permA,
+            permW: perm.permW,
+            permCap: perm.permCap,
+            hasToken: tok.length >= 16,
+            tokenLen: tok.length,
+            syncOk: lastSyncOk,
+            syncErr: lastSyncError,
+            regErr: lastRegError,
+            ...extra
+          })
+        });
+      } catch {}
+    };
+
+    const retryTokenRegistration = async (requestPerm = false) => {
+      const delays = [0, 1500, 3000, 5000, 8000, 12000];
+      for (let idx = 0; idx < delays.length; idx++) {
+        if (delays[idx] > 0) await new Promise(r => setTimeout(r, delays[idx]));
+        if (ParentHomePage.currentUserId && uid && ParentHomePage.currentUserId !== uid) break;
+
+        if (await checkAndSyncCachedToken()) {
+          await sendSilentDiag({ stage: 'synced', attempt: idx + 1 });
+          return true;
+        }
+
+        const perm = await getDevicePermissionDetails();
+        const isPermGranted = perm.state === 'granted' || perm.state === 'allowed' || perm.permCap === 'granted';
+        await registerCapacitorPush(idx === 0 ? requestPerm : (isPermGranted && perm.permCap !== 'granted'));
+      }
+
+      // Final check + optional browser WebPush fallback if Capacitor did not yield a token
+      if (await checkAndSyncCachedToken()) {
+        await sendSilentDiag({ stage: 'synced_final' });
+        return true;
+      }
+
+      let fallbackWebPush = false;
+      try {
+        if ('serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          await ParentHomePage.subscribeDevicePush(false);
+          fallbackWebPush = true;
+        }
+      } catch {}
+
+      await sendSilentDiag({ stage: 'finished_unsubscribed', fallbackWebPush });
+      return fallbackWebPush;
     };
 
     const enableAllNativePush = async () => {
@@ -788,117 +923,33 @@ class ParentHomePage {
     if (!window.__campusridePermListenerAttached) {
       window.__campusridePermListenerAttached = true;
       window.addEventListener('appmint:permissions-changed', () => {
-        registerCapacitorPush(false).then(() => renderNativeBanner()).catch(() => {});
+        retryTokenRegistration(false).catch(() => {});
       });
     }
 
-    const renderNativeBanner = async () => {
-      const state = await getDevicePermissionState();
-      const cachedToken = (() => { try { return localStorage.getItem('campusride_native_fcm_token') || ''; } catch { return ''; } })();
-      const lastSyncedUid = (() => { try { return localStorage.getItem('campusride_native_fcm_uid') || ''; } catch { return ''; } })();
-      const hasLocalToken = Boolean(cachedToken && cachedToken.length >= 16);
+    const permInit = await getDevicePermissionDetails();
+    const initialGranted = permInit.state === 'granted' || permInit.state === 'allowed' || permInit.permCap === 'granted';
 
-      let serverStatus = { fcmConfigured: false, bgFcmOk: null, hasFcmToken: false, thisDeviceSubscribed: false };
-      try {
-        const qs = new URLSearchParams();
-        if (hasLocalToken) qs.set('token', cachedToken);
-        qs.set('bgCheck', '1');
-        serverStatus = await window.api.request(`/api/push/status?${qs.toString()}`);
-      } catch {}
-
-      if (hasLocalToken && (!serverStatus.thisDeviceSubscribed || lastSyncedUid !== uid)) {
-        try {
-          await syncFcmToken(cachedToken);
-          serverStatus.thisDeviceSubscribed = true;
-        } catch {}
-      }
-
-      const permGrantedOnThisPhone = state === 'granted' || state === 'allowed';
-      if (permGrantedOnThisPhone && (!hasLocalToken || !serverStatus.thisDeviceSubscribed)) {
-        registerCapacitorPush(false).catch(() => {});
-      }
-
-      const thisDeviceReady = permGrantedOnThisPhone && hasLocalToken && serverStatus.thisDeviceSubscribed;
-
-      if (permGrantedOnThisPhone) {
-        const bgReady = thisDeviceReady && serverStatus.fcmConfigured && serverStatus.bgFcmOk !== false;
-        container.innerHTML = `
-          <div class="p-3 rounded-2xl border ${bgReady ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25' : 'border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25'} flex items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-8 h-8 rounded-xl ${bgReady ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300'} flex items-center justify-center text-base shrink-0">🔔</span>
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold ${bgReady ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'} truncate">
-                  ${bgReady ? 'Android Push Alerts Connected' : 'Connecting Phone Alerts...'}
-                </div>
-                <div class="text-[10px] ${bgReady ? 'text-emerald-700/80 dark:text-emerald-400' : 'text-amber-700/80 dark:text-amber-300'} truncate">
-                  ${bgReady
-                    ? 'Active on this phone for your selected van & child updates.'
-                    : (lastRegError ? `Sync notice: ${ParentHomePage.escapeHtml(lastRegError)}` : (!serverStatus.fcmConfigured ? 'Device permitted. Waiting for Firebase key on Render.' : 'Registering this phone with Firebase...'))}
-                </div>
-              </div>
-            </div>
-            ${bgReady ? `
-              <span class="px-2.5 py-1 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-black shrink-0">
-                ✓ Active
-              </span>
-            ` : `
-              <button type="button" id="parent-native-sync-btn" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold shrink-0 cursor-pointer">
-                🔄 Sync
-              </button>
-            `}
-          </div>
-        `;
-        const syncBtn = document.getElementById('parent-native-sync-btn');
-        if (syncBtn) {
-          syncBtn.onclick = async () => {
-            syncBtn.disabled = true;
-            syncBtn.textContent = 'Syncing...';
-            await retryTokenRegistration(true);
-          };
-        }
-      } else {
-        container.innerHTML = `
-          <div class="p-3.5 rounded-2xl border-2 border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg shrink-0 shadow-sm">🔔</span>
-              <div class="min-w-0">
-                <div class="text-xs font-black text-slate-900 dark:text-white">Allow Phone Alerts for Your Child</div>
-                <div class="text-[11px] text-slate-600 dark:text-slate-300">Get instant alerts for Picked Up, Dropped & Campus Entry/Exit on this phone.</div>
-              </div>
-            </div>
-            <button type="button" id="parent-native-enable-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-black text-xs shrink-0 cursor-pointer shadow-md">
-              🔔 Enable Alerts
-            </button>
-          </div>
-        `;
-        const enBtn = document.getElementById('parent-native-enable-btn');
-        if (enBtn) {
-          enBtn.onclick = enableAllNativePush;
-        }
-        try {
-          if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
-            setTimeout(() => {
-              if (!document.getElementById('language-gate-modal') && !document.getElementById('cr-mobile-browser-download-modal')) {
-                ParentHomePage.showPushPromptModal(enableAllNativePush);
-              }
-            }, 600);
-          }
-        } catch {}
-      }
-    };
-
-    const initialState = await getDevicePermissionState();
-    if (initialState === 'granted' || initialState === 'allowed') {
-      retryTokenRegistration(false).catch(() => {});
+    if (initialGranted) {
+      retryTokenRegistration(true).catch(() => {});
     } else {
       registerCapacitorPush(false).catch(() => {});
+      try {
+        if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
+          setTimeout(() => {
+            if (!document.getElementById('language-gate-modal') && !document.getElementById('cr-mobile-browser-download-modal')) {
+              ParentHomePage.showPushPromptModal(enableAllNativePush);
+            }
+          }, 600);
+        }
+      } catch {}
     }
-    renderNativeBanner();
   }
 
   static async initPushBanner(user) {
     const container = document.getElementById('parent-push-banner');
     if (!container) return;
+    container.innerHTML = '';
 
     // 1. Native Android APK mode (AppMint / WebToApk / Capacitor FCM)
     if (window.WebToApk || window.AppMint || window.Capacitor) {
@@ -909,7 +960,7 @@ class ParentHomePage {
     const isAndroid = /Android/i.test(ua);
     const isMobileHost = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
     if (isAndroid && (/\bwv\b/i.test(ua) || isMobileHost)) {
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 16; i++) {
         await new Promise(r => setTimeout(r, 350));
         if (window.WebToApk || window.AppMint || window.Capacitor) {
           return ParentHomePage.initNativeApkPush(container, user);
@@ -917,10 +968,8 @@ class ParentHomePage {
       }
     }
 
-    const isWebView = isAndroid && /\bwv\b/i.test(ua);
-
+    const supportsPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
     if (!supportsPush) {
-      container.innerHTML = '';
       return;
     }
 
@@ -928,119 +977,27 @@ class ParentHomePage {
       const permResult = await Notification.requestPermission();
       if (permResult !== 'granted') {
         window.showToast('Please tap Allow when prompted by your browser.', 'warning');
-        await renderBannerState();
         return;
       }
       await ParentHomePage.subscribeDevicePush(false);
       window.showToast('🔔 Phone notifications enabled!', 'success');
-      await renderBannerState();
     };
 
-    const renderBannerState = async () => {
-      const perm = Notification.permission;
-      if (perm === 'granted') {
-        let isSub = false;
-        let syncErrMsg = '';
-        try {
-          await ParentHomePage.subscribeDevicePush(false);
-          isSub = true;
-        } catch (err) {
-          syncErrMsg = err.message || 'Sync error';
-          console.warn('[Push Sync]', syncErrMsg);
-        }
-
-        container.innerHTML = `
-          <div class="p-3 rounded-2xl border ${isSub ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/25' : 'border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30'} flex items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-8 h-8 rounded-xl ${isSub ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 text-amber-700'} flex items-center justify-center text-base shrink-0">🔔</span>
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold ${isSub ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'} truncate">
-                  ${isSub ? 'Phone Lock-Screen Alerts Active' : `Notification Sync Failed (${ParentHomePage.escapeHtml(syncErrMsg)})`}
-                </div>
-                <div class="text-[10px] ${isSub ? 'text-emerald-700/80 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'} truncate">
-                  ${isSub ? 'Alerts active for Picked Up, Dropped & Campus Entry/Exit.' : 'Tap Retry to connect push alerts to this phone.'}
-                </div>
-              </div>
-            </div>
-            ${isSub ? `
-              <span class="px-2.5 py-1 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-black shrink-0">
-                ✓ Active
-              </span>
-            ` : `
-              <button type="button" id="parent-retry-push-btn" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] shrink-0 cursor-pointer shadow-sm">
-                Retry
-              </button>
-            `}
-          </div>
-        `;
-        const retryBtn = document.getElementById('parent-retry-push-btn');
-        if (retryBtn) {
-          retryBtn.onclick = async () => {
-            retryBtn.disabled = true;
-            retryBtn.textContent = 'Syncing...';
-            try {
-              await ParentHomePage.subscribeDevicePush(false);
-              await renderBannerState();
-            } catch (err) {
-              window.showToast(err.message || 'Could not sync push', 'error');
-              retryBtn.disabled = false;
-              retryBtn.textContent = 'Retry';
+    if (Notification.permission === 'granted') {
+      ParentHomePage.subscribeDevicePush(false).catch((err) => {
+        console.warn('[Push Sync]', err && err.message);
+      });
+    } else if (Notification.permission === 'default') {
+      try {
+        if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
+          setTimeout(() => {
+            if (Notification.permission === 'default' && !document.getElementById('language-gate-modal') && !document.getElementById('cr-mobile-browser-download-modal')) {
+              ParentHomePage.showPushPromptModal(requestAndSubscribe);
             }
-          };
+          }, 600);
         }
-      } else if (perm === 'denied') {
-        container.innerHTML = `
-          <div class="p-3 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/25 flex items-center gap-2.5 text-xs text-rose-800 dark:text-rose-200">
-            <span class="text-lg shrink-0">🔕</span>
-            <div>
-              <b>Notifications Blocked:</b> Open Chrome site settings and allow <b>Notifications</b> to receive alerts when the app is closed.
-            </div>
-          </div>
-        `;
-      } else {
-        container.innerHTML = `
-          <div class="p-3.5 rounded-2xl border-2 border-blue-300 dark:border-blue-800 bg-blue-50/80 dark:bg-blue-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg shrink-0 shadow-sm">🔔</span>
-              <div class="min-w-0">
-                <div class="text-xs font-black text-slate-900 dark:text-white">Turn On Phone Alerts (Even When App Is Closed)</div>
-                <div class="text-[11px] text-slate-600 dark:text-slate-300">Get instant lock-screen alerts when your child is Picked Up, Dropped, or Van Enters/Leaves Campus.</div>
-              </div>
-            </div>
-            <button type="button" id="parent-enable-push-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-black text-xs shrink-0 cursor-pointer shadow-md">
-              🔔 Enable Notifications
-            </button>
-          </div>
-        `;
-        const enableBtn = document.getElementById('parent-enable-push-btn');
-        if (enableBtn) {
-          enableBtn.onclick = async () => {
-            enableBtn.disabled = true;
-            enableBtn.textContent = 'Enabling...';
-            try {
-              await requestAndSubscribe();
-            } catch (err) {
-              window.showToast(err.message || 'Could not enable notifications', 'error');
-              enableBtn.disabled = false;
-              enableBtn.textContent = '🔔 Enable Notifications';
-            }
-          };
-        }
-
-        // Automatically show an in-app popup prompt once per session when permission is still 'default'
-        try {
-          if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
-            setTimeout(() => {
-              if (Notification.permission === 'default' && !document.getElementById('language-gate-modal') && !document.getElementById('cr-mobile-browser-download-modal')) {
-                ParentHomePage.showPushPromptModal(requestAndSubscribe);
-              }
-            }, 600);
-          }
-        } catch {}
-      }
-    };
-
-    renderBannerState();
+      } catch {}
+    }
   }
 
   static attachEvents(user) {
@@ -1100,14 +1057,10 @@ class ParentHomePage {
           const meta = ParentHomePage.formatTransitMeta(payload.event_type, payload.location_type);
           if (payload.event_type === 'picked_up') {
             window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'}) — Tap Refresh to update list`, 'success');
-            if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-              try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`); } catch {}
-            }
+            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`, `campusride-student-${payload.child_id || '1'}-picked_up`);
           } else if (payload.event_type === 'dropped') {
             window.showToast(`${meta.icon} ${name}: ${meta.status} safely! — Tap Refresh to update list`, 'info');
-            if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-              try { window.WebToApk.notify(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`); } catch {}
-            }
+            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`, `campusride-student-${payload.child_id || '1'}-dropped`);
           }
         } catch {}
       });
@@ -1125,9 +1078,7 @@ class ParentHomePage {
 
           const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Left Campus';
           window.showToast(`🛂 Security Gate: ${data.driver.label || 'Van'} ${typeStr} — Tap Refresh to update list`, 'info');
-          if (window.WebToApk && typeof window.WebToApk.notify === 'function') {
-            try { window.WebToApk.notify(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`); } catch {}
-          }
+          ParentHomePage.showNativeAndroidNotification(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`, `campusride-gate-${data.driver.id || 'van'}-${data.event_type || 'scan'}`);
         } catch {}
       });
     }

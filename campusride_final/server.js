@@ -347,6 +347,7 @@ function getFcmAccessToken() {
 }
 
 let lastPushDiag = null;
+let clientPushDiags = [];
 
 async function sendSingleFcmPush(subRow, payloadObj) {
   try {
@@ -1692,7 +1693,8 @@ const server = http.createServer(async (req, res) => {
             keyHead: creds ? creds.keyHead : '',
             fcmCount,
             webCount,
-            lastPushDiag
+            lastPushDiag,
+            clientPushDiags
           };
         }
         return sendJson(res, 200, {
@@ -3693,6 +3695,19 @@ const server = http.createServer(async (req, res) => {
           id: subId,
           fcmConfigured: Boolean(getFcmCredentials())
         });
+      }
+
+      // WEB PUSH / FCM: Silent client diagnostic telemetry (no UI)
+      if (pathname === '/api/push/diag' && req.method === 'POST') {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const entry = {
+          time: new Date().toISOString(),
+          userId: (user && user.id) || (body && body.uid) || '',
+          ua: String(req.headers['user-agent'] || '').slice(0, 180),
+          ...(body && typeof body === 'object' ? body : {})
+        };
+        clientPushDiags = [entry, ...clientPushDiags].slice(0, 10);
+        return sendJson(res, 200, { ok: true });
       }
 
       // WEB PUSH / FCM: Check current subscription & server configuration status
