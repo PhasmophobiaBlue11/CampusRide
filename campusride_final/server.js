@@ -3013,7 +3013,8 @@ const server = http.createServer(async (req, res) => {
             label: driver.label,
             name: driver.driver_name,
             van_no: driver.van_no,
-            vehicle_type: driver.vehicle_type
+            vehicle_type: driver.vehicle_type,
+            type: driver.type
           },
           timestamp: now
         };
