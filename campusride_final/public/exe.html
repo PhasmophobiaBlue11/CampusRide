@@ -169,6 +169,43 @@
 
     </section>
 
+    <!-- Windows SmartScreen Warning Help (Prominent Guide Below Files) -->
+    <section class="rounded-3xl bg-amber-50/90 dark:bg-amber-950/25 border-2 border-amber-300 dark:border-amber-800/70 p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-sm">
+          🛡️
+        </div>
+        <div class="space-y-1">
+          <h3 id="exe-smart-title" class="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+            Seeing &ldquo;Windows protected your PC&rdquo; Warning?
+          </h3>
+          <p id="exe-smart-desc" class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            Some Windows PCs show a blue protection popup on newly launched apps. CampusRide is completely safe &mdash; open it in 2 quick clicks:
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 p-4 flex items-start gap-3 shadow-xs">
+          <span class="w-7 h-7 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div id="exe-smart-step1" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+            Click <b>&ldquo;More info&rdquo;</b> (or <b>&ldquo;Learn more&rdquo;</b>) on the blue Windows SmartScreen warning box.
+          </div>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 p-4 flex items-start gap-3 shadow-xs">
+          <span class="w-7 h-7 rounded-full bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div id="exe-smart-step2" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+            A new <b>&ldquo;Run anyway&rdquo;</b> button will appear at the bottom &mdash; click <b>&ldquo;Run anyway&rdquo;</b> to launch the app.
+          </div>
+        </div>
+      </div>
+
+      <p id="exe-smart-note" class="text-[11px] sm:text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+        <span>✅</span>
+        <span>You only need to do this once &mdash; Windows remembers your choice next time.</span>
+      </p>
+    </section>
+
     <!-- Step-by-Step Windows Run Instructions -->
     <section class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
       <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -241,6 +278,11 @@
           staffBtn: 'कर्मचारी EXE डाउनलोड करा',
           guideTitle: 'विंडोज PC वर .exe कसे चालवावे',
           guideSub: 'कोणत्याही अतिरिक्त सेटअपशिवाय Windows 10 आणि 11 वर चालते',
+          smartTitle: '“Windows protected your PC” चेतावणी दिसत आहे का?',
+          smartDesc: 'काही विंडोज PC वर नवीन अॅप्स उघडताना निळी सुरक्षा चेतावणी दिसते. CampusRide अॅप सुरक्षित आहे — उघडण्यासाठी फक्त २ क्लिक करा:',
+          smartStep1: 'निळ्या Windows चेतावणीवर असलेल्या <b>“More info”</b> (किंवा <b>“Learn more”</b>) वर क्लिक करा.',
+          smartStep2: 'खाली <b>“Run anyway”</b> हे नवीन बटण दिसेल — अॅप सुरू करण्यासाठी <b>“Run anyway”</b> वर क्लिक करा.',
+          smartNote: 'हे फक्त पहिल्यांदाच करावे लागते — पुढच्या वेळी अॅप थेट उघडते.',
           steps: [
             '<b>तुमच्या भूमिकेचे .exe डाउनलोड करा:</b> वरून <b>पालक</b>, <b>चालक</b> किंवा <b>कर्मचारी</b> बटणावर क्लिक करा. Chrome/Edge ने विचारल्यास <b>Keep</b> निवडा.',
             '<b>फाईलवर डबल-क्लिक करा:</b> डाउनलोड केलेली <code>.exe</code> फाईल डेस्कटॉपवर ठेवा आणि उघडण्यासाठी डबल-क्लिक करा.',
@@ -268,6 +310,11 @@
           staffBtn: 'कर्मचारी EXE डाउनलोड करें',
           guideTitle: 'विंडोज़ PC पर .exe कैसे चलाएं',
           guideSub: 'बिना किसी अतिरिक्त सेटअप के Windows 10 और 11 पर चलता है',
+          smartTitle: '“Windows protected your PC” चेतावनी दिख रही है?',
+          smartDesc: 'कुछ विंडोज़ PC पर नया ऐप खोलने पर नीली सुरक्षा चेतावनी आती है। CampusRide ऐप सुरक्षित है — खोलने के लिए 2 आसान क्लिक करें:',
+          smartStep1: 'नीली Windows चेतावनी पर दिख रहे <b>“More info”</b> (या <b>“Learn more”</b>) पर क्लिक करें।',
+          smartStep2: 'नीचे एक नया <b>“Run anyway”</b> बटन आ जाएगा — ऐप खोलने के लिए <b>“Run anyway”</b> पर क्लिक करें।',
+          smartNote: 'यह सिर्फ़ पहली बार करना होता है — अगली बार ऐप सीधे खुल जाएगा।',
           steps: [
             '<b>अपनी भूमिका का .exe डाउनलोड करें:</b> ऊपर से <b>अभिभावक</b>, <b>ड्राइवर</b> या <b>कर्मचारी</b> बटन दबाएं। Chrome/Edge पूछने पर <b>Keep</b> चुनें।',
             '<b>फ़ाइल पर डबल-क्लिक करें:</b> डाउनलोड की गई <code>.exe</code> फ़ाइल को डेस्कटॉप पर रखें और खोलने के लिए डबल-क्लिक करें।',
@@ -297,6 +344,11 @@
         staffBtn: document.querySelector('.exe-dl-btn-label[data-role="staff"]').textContent,
         guideTitle: document.getElementById('exe-guide-title').textContent,
         guideSub: document.getElementById('exe-guide-sub').textContent,
+        smartTitle: document.getElementById('exe-smart-title').textContent,
+        smartDesc: document.getElementById('exe-smart-desc').textContent,
+        smartStep1: document.getElementById('exe-smart-step1').innerHTML,
+        smartStep2: document.getElementById('exe-smart-step2').innerHTML,
+        smartNote: document.querySelector('#exe-smart-note span:last-child').textContent,
         steps: Array.from(document.querySelectorAll('#exe-steps-list li > div')).map(d => d.innerHTML),
         backText: document.getElementById('exe-back-text').textContent
       };
@@ -321,6 +373,11 @@
         document.querySelector('.exe-dl-btn-label[data-role="staff"]').textContent = c.staffBtn;
         document.getElementById('exe-guide-title').textContent = c.guideTitle;
         document.getElementById('exe-guide-sub').textContent = c.guideSub;
+        document.getElementById('exe-smart-title').textContent = c.smartTitle;
+        document.getElementById('exe-smart-desc').textContent = c.smartDesc;
+        document.getElementById('exe-smart-step1').innerHTML = c.smartStep1;
+        document.getElementById('exe-smart-step2').innerHTML = c.smartStep2;
+        document.querySelector('#exe-smart-note span:last-child').textContent = c.smartNote;
         document.querySelectorAll('#exe-steps-list li > div').forEach((div, i) => { if (c.steps[i]) div.innerHTML = c.steps[i]; });
         document.getElementById('exe-back-text').textContent = c.backText;
       }

@@ -821,8 +821,8 @@
     try {
       const p = window.location.pathname || '/';
       return (
-        p === '/apk' || p === '/apk/' || p === '/apk.html' ||
-        p === '/exe' || p === '/exe/' || p === '/exe.html' ||
+        p === '/apk-9f4k2m7q8w3x5r1n6v' || p === '/apk-9f4k2m7q8w3x5r1n6v/' ||
+        p === '/exe-7h3p8z2c9t4b6m1y5d' || p === '/exe-7h3p8z2c9t4b6m1y5d/' ||
         p.startsWith('/downloads/')
       );
     } catch {
@@ -856,7 +856,7 @@
     if (existing) return;
 
     const isMobile = isMobileBrowserDevice();
-    const targetUrl = isMobile ? '/apk' : '/exe';
+    const targetUrl = isMobile ? '/apk-9f4k2m7q8w3x5r1n6v' : '/exe-7h3p8z2c9t4b6m1y5d';
 
     const fab = document.createElement('button');
     fab.type = 'button';
@@ -896,7 +896,7 @@
     } catch {}
     if (document.getElementById('cr-mobile-browser-download-modal')) return;
 
-    const targetUrl = isMobile ? '/apk' : '/exe';
+    const targetUrl = isMobile ? '/apk-9f4k2m7q8w3x5r1n6v' : '/exe-7h3p8z2c9t4b6m1y5d';
     const titleText = isMobile ? 'Download CampusRide App?' : 'Download CampusRide PC App?';
     const descText = isMobile
       ? 'Want to download the CampusRide mobile app for faster access and instant alerts?'

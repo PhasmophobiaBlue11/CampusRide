@@ -4450,9 +4450,19 @@ const server = http.createServer(async (req, res) => {
   const roleHtml = (role) => (isPhoneBrowser ? `${role}-mobile.html` : `${role}.html`);
   let dedicatedHtml = null;
 
-  if (pathname === '/apk' || pathname === '/apk/' || pathname === '/apk.html') {
+  // Hide predictable /apk and /exe short URLs so download portals only open from our website's secret paths
+  if (
+    pathname === '/apk' || pathname === '/apk/' || pathname === '/apk.html' ||
+    pathname === '/exe' || pathname === '/exe/' || pathname === '/exe.html'
+  ) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+
+  if (pathname === '/apk-9f4k2m7q8w3x5r1n6v' || pathname === '/apk-9f4k2m7q8w3x5r1n6v/') {
     dedicatedHtml = 'apk.html';
-  } else if (pathname === '/exe' || pathname === '/exe/' || pathname === '/exe.html') {
+  } else if (pathname === '/exe-7h3p8z2c9t4b6m1y5d' || pathname === '/exe-7h3p8z2c9t4b6m1y5d/') {
     dedicatedHtml = 'exe.html';
   } else if (pathname === '/parent/mobile' || pathname === '/parent/mobile/' || pathname === '/parent-mobile.html') {
     dedicatedHtml = 'parent-mobile.html';
