@@ -786,9 +786,18 @@
     }
   };
 
-  function isActualMobileBrowser() {
+  function isInstalledAppEnv() {
     try {
       const ua = navigator.userAgent || '';
+      const params = new URLSearchParams(window.location.search || '');
+      if (params.get('app') === 'exe') {
+        try { sessionStorage.setItem('campusride_exe_session', '1'); } catch {}
+        return true;
+      }
+      try {
+        if (sessionStorage.getItem('campusride_exe_session') === '1') return true;
+      } catch {}
+
       const isNativeOrWebView = Boolean(
         window.WebToApk ||
         window.AppMint ||
@@ -796,13 +805,34 @@
         window.ReactNativeWebView ||
         /; wv\)|\bwv\b/i.test(ua)
       );
-      const isStandalonePwa = Boolean(
+      const isStandaloneApp = Boolean(
         (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) ||
         window.navigator.standalone === true ||
         String(document.referrer || '').startsWith('android-app://')
       );
-      if (isNativeOrWebView || isStandalonePwa) return false;
+      return isNativeOrWebView || isStandaloneApp;
+    } catch {
+      return false;
+    }
+  }
 
+  function isDownloadPortalPath() {
+    try {
+      const p = window.location.pathname || '/';
+      return (
+        p === '/apk' || p === '/apk/' || p === '/apk.html' ||
+        p === '/exe' || p === '/exe/' || p === '/exe.html' ||
+        p.startsWith('/downloads/')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function isMobileBrowserDevice() {
+    try {
+      const ua = navigator.userAgent || '';
       if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
         return navigator.userAgentData.mobile;
       }
@@ -817,12 +847,60 @@
     }
   }
 
-  function maybeShowMobileBrowserDownloadPrompt() {
-    if (!isActualMobileBrowser()) return;
+  function ensureFloatingBrowserDownloadBtn() {
+    const existing = document.getElementById('cr-browser-download-fab');
+    if (isInstalledAppEnv() || isDownloadPortalPath()) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+
+    const isMobile = isMobileBrowserDevice();
+    const targetUrl = isMobile ? '/apk' : '/exe';
+
+    const fab = document.createElement('button');
+    fab.type = 'button';
+    fab.id = 'cr-browser-download-fab';
+    fab.setAttribute('aria-label', isMobile ? 'Download CampusRide Mobile App' : 'Download CampusRide PC App');
+    fab.className = [
+      'fixed',
+      isMobile ? 'bottom-20 right-3.5' : 'bottom-5 right-5',
+      'z-[75] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full',
+      'bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white',
+      'text-xs font-black tracking-tight shadow-xl shadow-indigo-600/35',
+      'border border-indigo-400/40 cursor-pointer transition-all'
+    ].join(' ');
+    fab.innerHTML = `
+      <span class="text-sm leading-none">${isMobile ? '📱' : '💻'}</span>
+      <span>${isMobile ? 'Download App' : 'Download PC App'}</span>
+    `;
+    fab.onclick = () => {
+      window.location.href = targetUrl;
+    };
+
+    document.body.appendChild(fab);
+    if (window.i18n) window.i18n.translateDOM(fab);
+  }
+
+  function maybeShowBrowserDownloadPrompt() {
+    if (isInstalledAppEnv() || isDownloadPortalPath()) return;
+    if (document.getElementById('language-gate-modal')) {
+      setTimeout(maybeShowBrowserDownloadPrompt, 450);
+      return;
+    }
+
+    const isMobile = isMobileBrowserDevice();
     try {
       if (sessionStorage.getItem('campusride_app_download_dismissed') === '1') return;
+      if (!isMobile && localStorage.getItem('campusride_pc_download_never') === '1') return;
     } catch {}
     if (document.getElementById('cr-mobile-browser-download-modal')) return;
+
+    const targetUrl = isMobile ? '/apk' : '/exe';
+    const titleText = isMobile ? 'Download CampusRide App?' : 'Download CampusRide PC App?';
+    const descText = isMobile
+      ? 'Want to download the CampusRide mobile app for faster access and instant alerts?'
+      : 'Want to download the CampusRide Windows desktop app (.exe) for quick launch directly from your PC?';
 
     const modal = document.createElement('div');
     modal.id = 'cr-mobile-browser-download-modal';
@@ -830,14 +908,20 @@
     modal.innerHTML = `
       <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-center space-y-4">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-3xl shadow-sm">
-          📱
+          ${isMobile ? '📱' : '💻'}
         </div>
         <div class="space-y-1.5">
-          <h3 class="text-lg font-black text-slate-900 dark:text-white">Download CampusRide App?</h3>
+          <h3 class="text-lg font-black text-slate-900 dark:text-white">${titleText}</h3>
           <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Want to download the CampusRide mobile app for faster access and instant alerts?
+            ${descText}
           </p>
         </div>
+        ${!isMobile ? `
+          <label class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+            <input type="checkbox" id="cr-download-never-cb" class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <span>Don't show again for next time</span>
+          </label>
+        ` : ''}
         <div class="grid grid-cols-2 gap-2.5 pt-1">
           <button type="button" id="cr-download-no-btn" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition">
             No, Stay Here
@@ -852,17 +936,27 @@
     document.body.appendChild(modal);
     if (window.i18n) window.i18n.translateDOM(modal);
 
+    const persistPcNeverIfChecked = () => {
+      if (isMobile) return;
+      const neverCb = document.getElementById('cr-download-never-cb');
+      if (neverCb && neverCb.checked) {
+        try { localStorage.setItem('campusride_pc_download_never', '1'); } catch {}
+      }
+    };
+
     const noBtn = document.getElementById('cr-download-no-btn');
     const yesBtn = document.getElementById('cr-download-yes-btn');
     if (noBtn) {
       noBtn.onclick = () => {
         try { sessionStorage.setItem('campusride_app_download_dismissed', '1'); } catch {}
+        persistPcNeverIfChecked();
         modal.remove();
       };
     }
     if (yesBtn) {
       yesBtn.onclick = () => {
-        window.location.href = '/apk';
+        persistPcNeverIfChecked();
+        window.location.href = targetUrl;
       };
     }
   }
@@ -870,7 +964,8 @@
   function initApp() {
     if (window.LanguageGate) window.LanguageGate.check();
     route();
-    maybeShowMobileBrowserDownloadPrompt();
+    ensureFloatingBrowserDownloadBtn();
+    maybeShowBrowserDownloadPrompt();
   }
 
   window.addEventListener('hashchange', route);

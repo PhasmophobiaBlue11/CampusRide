@@ -1,5 +1,6 @@
 // CampusRide — Driver Console & Student Pickup / Drop Tracker
-// Asks Morning vs Afternoon every time the app opens, and tracks Morning and Afternoon trip states independently
+// Strict sequential lifecycle: Morning (Home -> School) auto-switches smoothly to Afternoon (School -> Home)
+// when all active students are dropped at school, and stays locked in Afternoon until all active students are dropped at home.
 class DriverHomePage {
   static currentVanId = null;
   static currentVanLabel = null;
@@ -9,8 +10,27 @@ class DriverHomePage {
   static currentUserId = null;
   static cachedStudents = [];
   static searchQuery = '';
-  static tripMode = null; // null (ask on every app open) | 'morning' | 'afternoon'
+  static tripMode = 'morning'; // 'morning' | 'afternoon' (server-enforced sequential lock)
+  static absentChildIds = null;
   static isCampusPresent = false;
+  static isTransitioning = false;
+
+  static getSavedPhase(vanId) {
+    if (!vanId) return 'morning';
+    try {
+      const v = localStorage.getItem(`campusride_trip_phase_${vanId}`);
+      return v === 'afternoon' ? 'afternoon' : 'morning';
+    } catch {
+      return 'morning';
+    }
+  }
+
+  static savePhase(vanId, phase) {
+    if (!vanId) return;
+    try {
+      localStorage.setItem(`campusride_trip_phase_${vanId}`, phase === 'afternoon' ? 'afternoon' : 'morning');
+    } catch {}
+  }
 
   static getTodayKey() {
     try {
@@ -21,6 +41,9 @@ class DriverHomePage {
   }
 
   static getAbsentSet(vanId) {
+    if (Array.isArray(DriverHomePage.absentChildIds)) {
+      return new Set(DriverHomePage.absentChildIds.map(String));
+    }
     if (!vanId) return new Set();
     try {
       const raw = localStorage.getItem(`campusride_absent_${vanId}_${DriverHomePage.getTodayKey()}`);
@@ -31,9 +54,11 @@ class DriverHomePage {
   }
 
   static saveAbsentSet(vanId, setObj) {
+    const arr = [...setObj].map(String);
+    DriverHomePage.absentChildIds = arr;
     if (!vanId) return;
     try {
-      localStorage.setItem(`campusride_absent_${vanId}_${DriverHomePage.getTodayKey()}`, JSON.stringify([...setObj]));
+      localStorage.setItem(`campusride_absent_${vanId}_${DriverHomePage.getTodayKey()}`, JSON.stringify(arr));
     } catch {}
   }
 
@@ -152,8 +177,8 @@ class DriverHomePage {
       const tripState = DriverHomePage.getStudentTripState(s, mode);
       const isPickedUp = tripState.event === 'picked_up';
       const isDropped = tripState.event === 'dropped';
-      const isAbsent = mode === 'afternoon' && !isPickedUp && absentSet.has(s.id);
-      const canPickUp = !isPickedUp;
+      const isAbsent = !isPickedUp && !isDropped && (Boolean(s.isAbsent) || absentSet.has(s.id));
+      const canPickUp = !isPickedUp && !isDropped;
       const canDrop = isPickedUp;
 
       const pickedTime = DriverHomePage.formatTimeShort(tripState.pickedAt);
@@ -169,10 +194,11 @@ class DriverHomePage {
         `;
       } else if (isDropped) {
         const dropEmoji = mode === 'morning' ? '🏫' : '🏠';
+        const dropDoneLabel = mode === 'morning' ? 'At School' : 'At Home';
         statusBadge = `
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
             <span>${dropEmoji}</span>
-            <span>Dropped${droppedTime ? ` • ${droppedTime}` : ''}</span>
+            <span>${dropDoneLabel}${droppedTime ? ` • ${droppedTime}` : ''}</span>
           </span>
         `;
       } else if (isAbsent) {
@@ -192,9 +218,14 @@ class DriverHomePage {
       }
 
       const cardPadding = isMobile ? 'p-4' : 'p-5';
+      const pickupBtnLabel = isPickedUp
+        ? 'On Van'
+        : isDropped
+          ? (mode === 'morning' ? 'At School ✓' : 'At Home ✓')
+          : labels.pickupBtn;
 
       return `
-        <div class="${cardPadding} rounded-2xl border-2 ${isPickedUp ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10' : isAbsent ? 'border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/10 opacity-80' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'} transition space-y-3" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
+        <div class="${cardPadding} rounded-2xl border-2 ${isPickedUp ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10' : isDropped ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/10 opacity-90' : isAbsent ? 'border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/10 opacity-80' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'} transition space-y-3" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
           <div class="flex items-start justify-between gap-2.5">
             <div class="flex items-start gap-3 flex-1 min-w-0">
               <div class="w-10 h-10 rounded-xl ${isPickedUp ? 'bg-emerald-600 text-white' : isDropped ? 'bg-indigo-600 text-white' : isAbsent ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300' : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'} font-black flex items-center justify-center shrink-0 text-base">
@@ -212,7 +243,7 @@ class DriverHomePage {
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1.5">
               ${statusBadge}
-              ${mode === 'afternoon' && !isPickedUp ? `
+              ${!isPickedUp && !isDropped ? `
                 <button type="button" data-toggle-absent="${DriverHomePage.escapeHtml(s.id)}" class="text-xs font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer ${isAbsent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-300 dark:border-slate-700 hover:border-rose-300 hover:text-rose-600'}">
                   ${isAbsent ? '✓ Absent (Undo)' : '🚫 Absent Today'}
                 </button>
@@ -230,11 +261,11 @@ class DriverHomePage {
               class="py-3.5 px-3 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
                 canPickUp
                   ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-md shadow-emerald-600/20 cursor-pointer'
-                  : 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 opacity-70 cursor-not-allowed border border-emerald-200 dark:border-emerald-900'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 opacity-75 cursor-not-allowed border border-slate-300/70 dark:border-slate-700'
               }"
             >
-              <span class="text-lg">${isPickedUp ? '✓' : labels.pickupIcon}</span>
-              <span>${isPickedUp ? 'On Van' : labels.pickupBtn}</span>
+              <span class="text-lg">${isPickedUp || isDropped ? '✓' : labels.pickupIcon}</span>
+              <span>${pickupBtnLabel}</span>
             </button>
 
             <button
@@ -250,7 +281,7 @@ class DriverHomePage {
               }"
             >
               <span class="text-lg">${labels.dropIcon}</span>
-              <span>${labels.dropBtn}</span>
+              <span>${isDropped ? 'Dropped ✓' : labels.dropBtn}</span>
             </button>
           </div>
         </div>
@@ -262,16 +293,26 @@ class DriverHomePage {
     const mode = DriverHomePage.tripMode || 'morning';
     const students = DriverHomePage.cachedStudents || [];
     const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
+    const activeStudents = students.filter(s => {
+      const ev = DriverHomePage.getStudentTripState(s, mode).event;
+      return ev === 'picked_up' || ev === 'dropped' || (!s.isAbsent && !absentSet.has(s.id));
+    });
     const pickedCount = students.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'picked_up').length;
-    const eligibleAfternoonPickupCount = students.filter(s => DriverHomePage.getStudentTripState(s, 'afternoon').event !== 'picked_up' && !absentSet.has(s.id)).length;
-    const absentCount = students.filter(s => DriverHomePage.getStudentTripState(s, 'afternoon').event !== 'picked_up' && absentSet.has(s.id)).length;
+    const droppedCount = activeStudents.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'dropped').length;
+    const totalActive = activeStudents.length;
+    const progressPct = totalActive > 0 ? Math.min(100, Math.round((droppedCount / totalActive) * 100)) : 0;
+
+    const eligibleAfternoonPickupCount = students.filter(s => {
+      const ev = DriverHomePage.getStudentTripState(s, 'afternoon').event;
+      return ev !== 'picked_up' && ev !== 'dropped' && !s.isAbsent && !absentSet.has(s.id);
+    }).length;
 
     const tabBtnCls = (active, color) => {
       const pad = isMobile ? 'py-3 px-2.5 text-sm' : 'py-3 px-4 text-sm';
       if (active) {
-        return `${pad} rounded-xl font-black transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer ${color === 'amber' ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}`;
+        return `${pad} rounded-xl font-black transition-all duration-300 shadow-sm flex items-center justify-center gap-1.5 ${color === 'amber' ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}`;
       }
-      return `${pad} rounded-xl font-bold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/60 transition flex items-center justify-center gap-1.5 cursor-pointer`;
+      return `${pad} rounded-xl font-bold text-slate-400 dark:text-slate-500 bg-slate-200/60 dark:bg-slate-800/70 flex items-center justify-center gap-1.5 cursor-not-allowed opacity-75`;
     };
 
     const actionCard = mode === 'morning'
@@ -303,7 +344,7 @@ class DriverHomePage {
             }"
           >
             <span class="text-lg">🏫</span>
-            <span>${eligibleAfternoonPickupCount > 0 ? `Pick Up All (${eligibleAfternoonPickupCount})` : 'All Students Picked Up'}</span>
+            <span>${eligibleAfternoonPickupCount > 0 ? `Pick Up All (${eligibleAfternoonPickupCount})` : 'All Picked Up'}</span>
           </button>
           ${pickedCount > 0 ? `
             <button
@@ -318,16 +359,36 @@ class DriverHomePage {
         </div>
       `;
 
+    const progressMsg = mode === 'morning'
+      ? `🏫 Dropped at School: ${droppedCount} / ${totalActive}`
+      : `🏠 Dropped at Home: ${droppedCount} / ${totalActive}`;
+
     return `
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl">
           <button type="button" id="driver-mode-morning-btn" class="${tabBtnCls(mode === 'morning', 'amber')}">
-            <span>🌅</span><span>Morning Trip</span>
+            <span>${mode === 'morning' ? '🌅' : '🔒'}</span><span>Morning Trip</span>
           </button>
           <button type="button" id="driver-mode-afternoon-btn" class="${tabBtnCls(mode === 'afternoon', 'indigo')}">
-            <span>🌇</span><span>Afternoon Trip</span>
+            <span>${mode === 'afternoon' ? '🌇' : '🔒'}</span><span>Afternoon Trip</span>
           </button>
         </div>
+        ${totalActive > 0 ? `
+          <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
+              <span>${progressMsg}</span>
+              <span class="${mode === 'morning' ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}">${progressPct}%</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-500 ease-out ${mode === 'morning' ? 'bg-amber-500' : 'bg-indigo-600'}" style="width: ${progressPct}%"></div>
+            </div>
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              ${mode === 'morning'
+                ? 'Drop all students at school to switch to Afternoon Trip automatically.'
+                : 'Drop all students at home to complete the trip and return to Morning.'}
+            </div>
+          </div>
+        ` : ''}
         ${actionCard}
       </div>
     `;
@@ -426,7 +487,7 @@ class DriverHomePage {
   static buildConsoleHtml(user) {
     const isMobile = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
     if (!DriverHomePage.tripMode) {
-      return DriverHomePage.renderTripPromptHtml(user, isMobile);
+      DriverHomePage.tripMode = DriverHomePage.getSavedPhase(DriverHomePage.currentVanId);
     }
 
     const vanLabel = DriverHomePage.currentVanLabel || 'Van 1';
@@ -528,7 +589,7 @@ class DriverHomePage {
     DriverHomePage.currentUser = user;
     if (DriverHomePage.currentUserId !== user.id) {
       DriverHomePage.currentUserId = user.id;
-      DriverHomePage.tripMode = null;
+      DriverHomePage.tripMode = 'morning';
     }
     DriverHomePage.driverName = user.display_name || user.email;
     let vanId = user.driverProfile?.selected_van_id;
@@ -562,6 +623,7 @@ class DriverHomePage {
     DriverHomePage.currentVanId = vanId;
     DriverHomePage.currentVanLabel = vanLabel;
     DriverHomePage.currentVanPlate = vanPlate;
+    DriverHomePage.tripMode = DriverHomePage.getSavedPhase(vanId);
 
     let students = DriverHomePage.getDeviceStudents(vanId) || [];
     let isCampusPresent = false;
@@ -571,6 +633,13 @@ class DriverHomePage {
         if (res && Array.isArray(res.students)) {
           students = res.students;
           isCampusPresent = Boolean(res.isCampusPresent);
+          if (res.tripPhase === 'morning' || res.tripPhase === 'afternoon') {
+            DriverHomePage.tripMode = res.tripPhase;
+            DriverHomePage.savePhase(vanId, res.tripPhase);
+          }
+          if (Array.isArray(res.absentChildIds)) {
+            DriverHomePage.saveAbsentSet(vanId, new Set(res.absentChildIds));
+          }
           DriverHomePage.saveDeviceStudents(vanId, students);
         }
       } catch (err) {
@@ -583,13 +652,73 @@ class DriverHomePage {
     return `<div id="driver-home-root">${DriverHomePage.buildConsoleHtml(user)}</div>`;
   }
 
-  static rerenderWholeConsole() {
+  static rerenderWholeConsole(withSlideAnimation = false) {
     const root = document.getElementById('driver-home-root');
     if (root && DriverHomePage.currentUser) {
       root.innerHTML = DriverHomePage.buildConsoleHtml(DriverHomePage.currentUser);
+      if (withSlideAnimation && root.firstElementChild) {
+        root.firstElementChild.classList.add('cr-console-slide-switch');
+      }
       DriverHomePage.attachEvents(DriverHomePage.currentUser);
-      if (window.i18n) window.i18n.translateDOM();
+      if (window.i18n) window.i18n.translateDOM(root);
     }
+  }
+
+  static async playTripTransitionAnimation(transition) {
+    if (!transition || DriverHomePage.isTransitioning) return;
+    DriverHomePage.isTransitioning = true;
+    const toPhase = transition.to === 'afternoon' ? 'afternoon' : 'morning';
+    DriverHomePage.tripMode = toPhase;
+    DriverHomePage.savePhase(DriverHomePage.currentVanId, toPhase);
+
+    const existing = document.getElementById('driver-trip-transition-overlay');
+    if (existing) existing.remove();
+
+    const isToAfternoon = toPhase === 'afternoon';
+    const overlay = document.createElement('div');
+    overlay.id = 'driver-trip-transition-overlay';
+    overlay.className = 'fixed inset-0 z-[95] flex items-center justify-center p-5 bg-slate-950/75 backdrop-blur-md cr-trip-overlay-enter';
+    overlay.innerHTML = `
+      <div class="w-full max-w-sm rounded-3xl p-7 text-center text-white shadow-2xl cr-trip-card-pop bg-gradient-to-br ${
+        isToAfternoon
+          ? 'from-amber-500 via-orange-500 to-indigo-600'
+          : 'from-indigo-600 via-violet-600 to-emerald-500'
+      }">
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-4xl shadow-lg cr-trip-icon-morph mb-4">
+          ${isToAfternoon ? '🌇' : '🌅'}
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-[11px] font-black uppercase tracking-wider mb-2">
+          <span>${isToAfternoon ? 'Morning → Afternoon' : 'Trip Completed'}</span>
+        </div>
+        <h3 class="text-xl font-black leading-tight">
+          ${isToAfternoon ? 'All Students Dropped at School!' : 'All Students Dropped at Home!'}
+        </h3>
+        <p class="text-xs sm:text-sm font-semibold text-white/90 mt-2 leading-relaxed">
+          ${isToAfternoon
+            ? 'Automatically switching to Afternoon Trip (Pick Up from School → Drop at Home).'
+            : 'All home drops finished cleanly. Returning to Morning Trip.'}
+        </p>
+        <div class="mt-5 h-2 w-full rounded-full bg-white/25 overflow-hidden">
+          <div class="h-full rounded-full bg-white cr-trip-bar-fill"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    if (window.i18n) window.i18n.translateDOM(overlay);
+
+    await DriverHomePage.refreshStudentsFromServer({ silentTransition: true });
+
+    await new Promise(resolve => setTimeout(resolve, 1450));
+    overlay.style.transition = 'opacity 0.32s ease, transform 0.32s ease';
+    overlay.style.opacity = '0';
+    overlay.style.transform = 'scale(1.03)';
+
+    DriverHomePage.rerenderWholeConsole(true);
+
+    setTimeout(() => {
+      try { overlay.remove(); } catch {}
+      DriverHomePage.isTransitioning = false;
+    }, 340);
   }
 
   static updateStudentsDOM() {
@@ -607,21 +736,45 @@ class DriverHomePage {
       listEl.innerHTML = DriverHomePage.renderStudentRows(students, DriverHomePage.searchQuery, isMobile);
       DriverHomePage.bindStudentActionButtons();
     }
+    if (window.i18n) {
+      if (bulkPanelEl) window.i18n.translateDOM(bulkPanelEl);
+      if (listEl) window.i18n.translateDOM(listEl);
+    }
   }
 
-  static async refreshStudentsFromServer() {
+  static async refreshStudentsFromServer(opts = {}) {
     const vanId = DriverHomePage.currentVanId;
     if (!vanId) return;
     try {
+      const prevPhase = DriverHomePage.tripMode || 'morning';
       const res = await window.api.request(`/api/my-students?vanId=${vanId}`);
       if (res && Array.isArray(res.students)) {
         DriverHomePage.isCampusPresent = Boolean(res.isCampusPresent);
         DriverHomePage.cachedStudents = res.students;
+        if (Array.isArray(res.absentChildIds)) {
+          DriverHomePage.saveAbsentSet(vanId, new Set(res.absentChildIds));
+        }
         DriverHomePage.saveDeviceStudents(vanId, res.students);
+
+        if (res.tripPhase === 'morning' || res.tripPhase === 'afternoon') {
+          const phaseChanged = prevPhase !== res.tripPhase;
+          DriverHomePage.tripMode = res.tripPhase;
+          DriverHomePage.savePhase(vanId, res.tripPhase);
+          if (phaseChanged && !opts.silentTransition) {
+            await DriverHomePage.playTripTransitionAnimation({ from: prevPhase, to: res.tripPhase });
+            return;
+          }
+          if (phaseChanged) {
+            DriverHomePage.rerenderWholeConsole(true);
+            return;
+          }
+        }
         DriverHomePage.updateStudentsDOM();
       }
     } catch (err) {
-      window.showToast('Unable to refresh students right now.', 'error');
+      if (!opts.silentTransition) {
+        window.showToast('Unable to refresh students right now.', 'error');
+      }
     }
   }
 
@@ -630,7 +783,7 @@ class DriverHomePage {
     const mode = DriverHomePage.tripMode || 'morning';
     if (!vanId) return;
     const absentSet = DriverHomePage.getAbsentSet(vanId);
-    const excludeChildIds = (action === 'picked_up' && mode === 'afternoon') ? [...absentSet] : [];
+    const excludeChildIds = [...absentSet];
 
     const confirmMsg = action === 'dropped' && locationType === 'school'
       ? 'Mark ALL students currently on the van as Dropped at School? Parents will be notified.'
@@ -651,7 +804,6 @@ class DriverHomePage {
         method: 'POST',
         body: JSON.stringify({ vanId, action, locationType, tripMode: mode, excludeChildIds })
       });
-      await DriverHomePage.refreshStudentsFromServer();
       const count = res.updatedCount || 0;
       if (action === 'dropped' && locationType === 'school') {
         window.showToast(`🏫 ${count} student(s) marked Dropped at School!`, 'success');
@@ -660,12 +812,19 @@ class DriverHomePage {
       } else {
         window.showToast(`🏠 ${count} student(s) marked Dropped at Home!`, 'success');
       }
+
+      if (res.transition) {
+        await DriverHomePage.playTripTransitionAnimation(res.transition);
+      } else {
+        await DriverHomePage.refreshStudentsFromServer({ silentTransition: false });
+      }
     } catch (err) {
       window.showToast(err.message || 'Bulk update failed', 'error');
       if (triggerBtn) {
         triggerBtn.disabled = false;
         triggerBtn.innerHTML = origHtml;
       }
+      await DriverHomePage.refreshStudentsFromServer({ silentTransition: true });
     }
   }
 
@@ -678,14 +837,16 @@ class DriverHomePage {
 
     if (morningBtn) {
       morningBtn.onclick = () => {
-        DriverHomePage.tripMode = 'morning';
-        DriverHomePage.updateStudentsDOM();
+        if (DriverHomePage.tripMode === 'afternoon') {
+          window.showToast('Complete all student home drops in Afternoon Trip first.', 'warning');
+        }
       };
     }
     if (afternoonBtn) {
       afternoonBtn.onclick = () => {
-        DriverHomePage.tripMode = 'afternoon';
-        DriverHomePage.updateStudentsDOM();
+        if (DriverHomePage.tripMode === 'morning') {
+          window.showToast('Drop all students at school in Morning Trip to switch to Afternoon.', 'info');
+        }
       };
     }
     if (dropSchoolBtn) {
@@ -704,17 +865,34 @@ class DriverHomePage {
     if (!listEl) return;
 
     listEl.querySelectorAll('button[data-toggle-absent]').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const childId = btn.getAttribute('data-toggle-absent');
-        if (!childId) return;
-        const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
-        if (absentSet.has(childId)) {
-          absentSet.delete(childId);
-        } else {
-          absentSet.add(childId);
+        const vanId = DriverHomePage.currentVanId;
+        if (!childId || !vanId) return;
+        const absentSet = DriverHomePage.getAbsentSet(vanId);
+        const nextAbsent = !absentSet.has(childId);
+        btn.disabled = true;
+        try {
+          const res = await window.api.request('/api/van-trip/absent', {
+            method: 'POST',
+            body: JSON.stringify({ vanId, childId, absent: nextAbsent })
+          });
+          if (Array.isArray(res.absentChildIds)) {
+            DriverHomePage.saveAbsentSet(vanId, new Set(res.absentChildIds));
+          } else {
+            if (nextAbsent) absentSet.add(childId);
+            else absentSet.delete(childId);
+            DriverHomePage.saveAbsentSet(vanId, absentSet);
+          }
+          if (res.transition) {
+            await DriverHomePage.playTripTransitionAnimation(res.transition);
+          } else {
+            await DriverHomePage.refreshStudentsFromServer({ silentTransition: true });
+          }
+        } catch (err) {
+          window.showToast(err.message || 'Could not update absent status', 'error');
+          btn.disabled = false;
         }
-        DriverHomePage.saveAbsentSet(DriverHomePage.currentVanId, absentSet);
-        DriverHomePage.updateStudentsDOM();
       };
     });
 
@@ -738,6 +916,15 @@ class DriverHomePage {
           window.showToast(`${student.name} is already marked Picked Up for this ${mode} trip.`, 'info');
           return;
         }
+        if (action === 'picked_up' && tripState.event === 'dropped') {
+          window.showToast(
+            mode === 'morning'
+              ? `${student.name} is already Dropped at School. Finish Afternoon home drops first.`
+              : `${student.name} is already Dropped at Home for this trip.`,
+            'warning'
+          );
+          return;
+        }
 
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
@@ -755,12 +942,8 @@ class DriverHomePage {
             })
           });
 
-          if (action === 'picked_up' && mode === 'afternoon') {
-            const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
-            if (absentSet.has(childId)) {
-              absentSet.delete(childId);
-              DriverHomePage.saveAbsentSet(DriverHomePage.currentVanId, absentSet);
-            }
+          if (action === 'picked_up' && Array.isArray(res.absentChildIds)) {
+            DriverHomePage.saveAbsentSet(DriverHomePage.currentVanId, new Set(res.absentChildIds));
           }
 
           const resolvedLoc = res.locationType || locationType;
@@ -779,7 +962,6 @@ class DriverHomePage {
           }
 
           DriverHomePage.saveDeviceStudents(DriverHomePage.currentVanId, DriverHomePage.cachedStudents);
-          DriverHomePage.updateStudentsDOM();
 
           if (action === 'picked_up') {
             const locText = resolvedLoc === 'school' ? 'from School' : resolvedLoc === 'home' ? 'from Home' : '';
@@ -789,11 +971,17 @@ class DriverHomePage {
             const icon = resolvedLoc === 'school' ? '🏫' : '🏠';
             window.showToast(`${icon} ${student.name} Dropped ${locText}! Parent notified.`, 'success');
           }
+
+          if (res.transition) {
+            await DriverHomePage.playTripTransitionAnimation(res.transition);
+          } else {
+            DriverHomePage.updateStudentsDOM();
+          }
         } catch (err) {
           window.showToast(err.message || 'Action failed', 'error');
           btn.disabled = false;
           btn.innerHTML = originalHtml;
-          DriverHomePage.refreshStudentsFromServer();
+          DriverHomePage.refreshStudentsFromServer({ silentTransition: false });
         }
       };
     });
