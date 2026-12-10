@@ -4529,7 +4529,8 @@ const server = http.createServer(async (req, res) => {
       '.ico': 'image/x-icon',
       '.mp4': 'video/mp4',
       '.apk': 'application/vnd.android.package-archive',
-      '.exe': 'application/vnd.microsoft.portable-executable'
+      '.exe': 'application/vnd.microsoft.portable-executable',
+      '.zip': 'application/zip'
     };
 
     const contentType = mimeTypes[ext] || 'application/octet-stream';
@@ -4543,7 +4544,7 @@ const server = http.createServer(async (req, res) => {
     if (activeStats && activeStats.size) {
       headers['Content-Length'] = activeStats.size;
     }
-    if (ext === '.apk' || ext === '.exe') {
+    if (ext === '.apk' || ext === '.exe' || ext === '.zip') {
       headers['Content-Disposition'] = `attachment; filename="${path.basename(filePath)}"`;
     }
     res.writeHead(200, headers);
