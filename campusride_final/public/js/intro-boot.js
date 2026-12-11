@@ -6,7 +6,7 @@
   if (window.__crIntroBooted) return;
   window.__crIntroBooted = true;
 
-  const VERSION_TAG = '2026-12-11-5';
+  const VERSION_TAG = '2026-12-11-6';
   const callbacks = [];
   let finished = false;
   let active = false;
@@ -98,7 +98,7 @@
 
   const overlay = document.createElement('div');
   overlay.id = 'cr-startup-intro-overlay';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#03070d;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:opacity 0.36s ease;';
+  overlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;background:#03070d;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:0;padding:0;transition:opacity 0.36s ease;';
   overlay.innerHTML = `
     <video
       id="cr-startup-intro-video"
@@ -107,7 +107,7 @@
       playsinline
       webkit-playsinline
       preload="auto"
-      style="width:100%;height:100%;object-fit:contain;background:#03070d;pointer-events:none;display:block;"
+      style="width:100%;height:100%;object-fit:cover;object-position:center center;background:#03070d;pointer-events:none;display:block;margin:0;padding:0;"
     ></video>
     <button
       type="button"
