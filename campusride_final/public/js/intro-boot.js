@@ -6,7 +6,7 @@
   if (window.__crIntroBooted) return;
   window.__crIntroBooted = true;
 
-  const VERSION_TAG = '2026-12-11-3';
+  const VERSION_TAG = '2026-12-11-4';
   const callbacks = [];
   let finished = false;
   let active = false;
