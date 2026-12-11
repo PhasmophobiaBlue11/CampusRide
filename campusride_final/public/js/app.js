@@ -961,11 +961,131 @@
     }
   }
 
+  function playStartupIntroThen(onIntroDone) {
+    if (isDownloadPortalPath()) {
+      onIntroDone();
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('campusride_intro_played') === '1') {
+        onIntroDone();
+        return;
+      }
+      sessionStorage.setItem('campusride_intro_played', '1');
+    } catch {}
+
+    if (document.getElementById('cr-startup-intro-overlay')) {
+      onIntroDone();
+      return;
+    }
+
+    const role = detectAppRole();
+    const videoSrc = role
+      ? `/assets/intro-${role}.mp4?v=2026-12-11-1`
+      : '/assets/intro-campus.mp4?v=2026-12-11-1';
+
+    const overlay = document.createElement('div');
+    overlay.id = 'cr-startup-intro-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#03070d;display:flex;align-items:center;justify-content:center;transition:opacity 0.38s ease;';
+    overlay.innerHTML = `
+      <video
+        id="cr-startup-intro-video"
+        src="${videoSrc}"
+        playsinline
+        webkit-playsinline
+        preload="auto"
+        style="width:100%;height:100%;max-width:1280px;max-height:100vh;object-fit:contain;pointer-events:none;"
+      ></video>
+      <button
+        type="button"
+        id="cr-intro-sound-btn"
+        class="hidden"
+        style="position:fixed;top:18px;right:18px;z-index:10000;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,0.72);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);"
+      >🔇 Tap for Sound</button>
+      <button
+        type="button"
+        id="cr-intro-skip-btn"
+        style="position:fixed;bottom:22px;right:22px;z-index:10000;padding:7px 14px;border-radius:999px;background:rgba(15,23,42,0.65);color:#cbd5e1;border:1px solid rgba(148,163,184,0.28);font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);"
+      >Skip ›</button>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const video = document.getElementById('cr-startup-intro-video');
+    const soundBtn = document.getElementById('cr-intro-sound-btn');
+    const skipBtn = document.getElementById('cr-intro-skip-btn');
+
+    let finished = false;
+    let loadFailSafe = null;
+    let playFailSafe = null;
+
+    const finishIntro = () => {
+      if (finished) return;
+      finished = true;
+      if (loadFailSafe) clearTimeout(loadFailSafe);
+      if (playFailSafe) clearTimeout(playFailSafe);
+      try { if (video) video.pause(); } catch {}
+      overlay.style.opacity = '0';
+      setTimeout(() => {
+        try { overlay.remove(); } catch {}
+        onIntroDone();
+      }, 360);
+    };
+
+    if (skipBtn) skipBtn.onclick = finishIntro;
+    if (soundBtn && video) {
+      soundBtn.onclick = () => {
+        try {
+          video.muted = false;
+          soundBtn.classList.add('hidden');
+        } catch {}
+      };
+    }
+
+    // Load failsafe if network is offline or slow on initial fetch
+    loadFailSafe = setTimeout(finishIntro, 4000);
+
+    if (!video) {
+      finishIntro();
+      return;
+    }
+
+    video.addEventListener('playing', () => {
+      if (loadFailSafe) { clearTimeout(loadFailSafe); loadFailSafe = null; }
+      if (!playFailSafe) {
+        playFailSafe = setTimeout(finishIntro, 4300);
+      }
+    }, { once: true });
+
+    video.addEventListener('ended', finishIntro, { once: true });
+    video.addEventListener('error', finishIntro, { once: true });
+
+    // Try unmuted autoplay first; if blocked by browser policy, play muted seamlessly
+    const startPlayback = () => {
+      video.muted = false;
+      const p = video.play();
+      if (p && typeof p.then === 'function') {
+        p.catch(() => {
+          video.muted = true;
+          if (soundBtn) soundBtn.classList.remove('hidden');
+          const p2 = video.play();
+          if (p2 && typeof p2.catch === 'function') {
+            p2.catch(() => finishIntro());
+          }
+        });
+      }
+    };
+
+    startPlayback();
+  }
+
   function initApp() {
-    if (window.LanguageGate) window.LanguageGate.check();
     route();
-    ensureFloatingBrowserDownloadBtn();
-    maybeShowBrowserDownloadPrompt();
+    playStartupIntroThen(() => {
+      if (window.LanguageGate) window.LanguageGate.check();
+      ensureFloatingBrowserDownloadBtn();
+      maybeShowBrowserDownloadPrompt();
+    });
   }
 
   window.addEventListener('hashchange', route);

@@ -566,6 +566,11 @@ function syncBackupToFirebase(backup) {
       backup.push_subscriptions.forEach(ps => { if (ps && ps.id) psMap[ps.id] = ps; });
       pushToFirebase('push_subscriptions', psMap, 'PATCH');
     }
+    if (Array.isArray(backup.van_trip_state) && backup.van_trip_state.length > 0) {
+      const vtsMap = {};
+      backup.van_trip_state.forEach(vts => { if (vts && vts.van_id) vtsMap[vts.van_id] = vts; });
+      pushToFirebase('van_trip_state', vtsMap, 'PATCH');
+    }
     // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
     // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
   } catch (e) {}
@@ -4536,16 +4541,40 @@ const server = http.createServer(async (req, res) => {
     const contentType = mimeTypes[ext] || 'application/octet-stream';
     const headers = {
       'Content-Type': contentType,
-      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0',
+      'Cache-Control': ext === '.mp4' ? 'public, max-age=86400' : 'no-store, no-cache, must-revalidate, proxy-revalidate',
       'X-Content-Type-Options': 'nosniff'
     };
-    if (activeStats && activeStats.size) {
-      headers['Content-Length'] = activeStats.size;
+    if (ext !== '.mp4') {
+      headers['Pragma'] = 'no-cache';
+      headers['Expires'] = '0';
     }
     if (ext === '.apk' || ext === '.exe' || ext === '.zip') {
       headers['Content-Disposition'] = `attachment; filename="${path.basename(filePath)}"`;
+    }
+
+    const totalSize = activeStats ? activeStats.size : 0;
+    const rangeHeader = req.headers.range;
+    if (ext === '.mp4' && rangeHeader && totalSize > 0) {
+      const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
+      if (match) {
+        const start = parseInt(match[1], 10);
+        const end = match[2] ? Math.min(parseInt(match[2], 10), totalSize - 1) : totalSize - 1;
+        if (start <= end && start < totalSize) {
+          headers['Content-Range'] = `bytes ${start}-${end}/${totalSize}`;
+          headers['Accept-Ranges'] = 'bytes';
+          headers['Content-Length'] = (end - start) + 1;
+          res.writeHead(206, headers);
+          fs.createReadStream(filePath, { start, end }).pipe(res);
+          return;
+        }
+      }
+    }
+
+    if (ext === '.mp4') {
+      headers['Accept-Ranges'] = 'bytes';
+    }
+    if (totalSize) {
+      headers['Content-Length'] = totalSize;
     }
     res.writeHead(200, headers);
 
