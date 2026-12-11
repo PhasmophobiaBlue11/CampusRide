@@ -981,8 +981,8 @@
 
     const role = detectAppRole();
     const videoSrc = role
-      ? `/assets/intro-${role}.mp4?v=2026-12-11-1`
-      : '/assets/intro-campus.mp4?v=2026-12-11-1';
+      ? `/assets/intro-${role}.mp4?v=2026-12-11-2`
+      : '/assets/intro-campus.mp4?v=2026-12-11-2';
 
     const overlay = document.createElement('div');
     overlay.id = 'cr-startup-intro-overlay';
@@ -1001,7 +1001,7 @@
         id="cr-intro-sound-btn"
         class="hidden"
         style="position:fixed;top:18px;right:18px;z-index:10000;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,0.72);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px);"
-      >🔇 Tap for Sound</button>
+      >🔇 Tap Anywhere for Sound</button>
       <button
         type="button"
         id="cr-intro-skip-btn"
@@ -1019,9 +1019,26 @@
     let loadFailSafe = null;
     let playFailSafe = null;
 
+    const enableSound = () => {
+      try {
+        if (video) {
+          video.muted = false;
+          video.volume = 1.0;
+        }
+        if (soundBtn) soundBtn.classList.add('hidden');
+      } catch {}
+    };
+
+    const removeGestureUnlock = () => {
+      document.removeEventListener('pointerdown', enableSound, true);
+      document.removeEventListener('touchstart', enableSound, true);
+      document.removeEventListener('keydown', enableSound, true);
+    };
+
     const finishIntro = () => {
       if (finished) return;
       finished = true;
+      removeGestureUnlock();
       if (loadFailSafe) clearTimeout(loadFailSafe);
       if (playFailSafe) clearTimeout(playFailSafe);
       try { if (video) video.pause(); } catch {}
@@ -1032,18 +1049,11 @@
       }, 360);
     };
 
-    if (skipBtn) skipBtn.onclick = finishIntro;
-    if (soundBtn && video) {
-      soundBtn.onclick = () => {
-        try {
-          video.muted = false;
-          soundBtn.classList.add('hidden');
-        } catch {}
-      };
-    }
+    if (skipBtn) skipBtn.onclick = (e) => { e.stopPropagation(); finishIntro(); };
+    if (soundBtn) soundBtn.onclick = (e) => { e.stopPropagation(); enableSound(); };
 
     // Load failsafe if network is offline or slow on initial fetch
-    loadFailSafe = setTimeout(finishIntro, 4000);
+    loadFailSafe = setTimeout(finishIntro, 4500);
 
     if (!video) {
       finishIntro();
@@ -1053,21 +1063,26 @@
     video.addEventListener('playing', () => {
       if (loadFailSafe) { clearTimeout(loadFailSafe); loadFailSafe = null; }
       if (!playFailSafe) {
-        playFailSafe = setTimeout(finishIntro, 4300);
+        playFailSafe = setTimeout(finishIntro, 5200);
       }
     }, { once: true });
 
     video.addEventListener('ended', finishIntro, { once: true });
     video.addEventListener('error', finishIntro, { once: true });
 
-    // Try unmuted autoplay first; if blocked by browser policy, play muted seamlessly
+    // Default sound ON: attempt unmuted playback first (works automatically in installed Desktop EXEs and permitted contexts).
+    // If browser tab policy rejects unmuted autoplay before user interaction, fall back silently and unmute on first tap anywhere.
     const startPlayback = () => {
       video.muted = false;
+      video.volume = 1.0;
       const p = video.play();
       if (p && typeof p.then === 'function') {
         p.catch(() => {
           video.muted = true;
           if (soundBtn) soundBtn.classList.remove('hidden');
+          document.addEventListener('pointerdown', enableSound, { once: true, capture: true });
+          document.addEventListener('touchstart', enableSound, { once: true, capture: true });
+          document.addEventListener('keydown', enableSound, { once: true, capture: true });
           const p2 = video.play();
           if (p2 && typeof p2.catch === 'function') {
             p2.catch(() => finishIntro());
