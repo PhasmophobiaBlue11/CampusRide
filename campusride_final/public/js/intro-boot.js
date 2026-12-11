@@ -6,7 +6,7 @@
   if (window.__crIntroBooted) return;
   window.__crIntroBooted = true;
 
-  const VERSION_TAG = '2026-12-11-4';
+  const VERSION_TAG = '2026-12-11-5';
   const callbacks = [];
   let finished = false;
   let active = false;
@@ -91,8 +91,10 @@
 
   active = true;
   const role = detectAppRole() || 'campus';
-  const suffix = isPhonePortrait() ? '-mobile' : '';
+  const portrait = isPhonePortrait();
+  const suffix = portrait ? '-mobile' : '';
   const videoSrc = `/assets/intro-${role}${suffix}.mp4?v=${VERSION_TAG}`;
+  const soundPromptText = portrait ? '🔇 Tap Anywhere for Sound' : '🔇 Click Anywhere for Sound';
 
   const overlay = document.createElement('div');
   overlay.id = 'cr-startup-intro-overlay';
@@ -101,6 +103,7 @@
     <video
       id="cr-startup-intro-video"
       src="${videoSrc}"
+      autoplay
       playsinline
       webkit-playsinline
       preload="auto"
@@ -110,7 +113,7 @@
       type="button"
       id="cr-intro-sound-btn"
       style="display:none;position:fixed;top:18px;right:18px;z-index:100000;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,0.78);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);font-size:12px;font-weight:700;font-family:Inter,sans-serif;cursor:pointer;backdrop-filter:blur(8px);"
-    >🔇 Tap Anywhere for Sound</button>
+    >${soundPromptText}</button>
     <button
       type="button"
       id="cr-intro-skip-btn"
@@ -130,8 +133,13 @@
   const enableSound = () => {
     try {
       if (video) {
+        video.defaultMuted = false;
         video.muted = false;
         video.volume = 1.0;
+        if (video.paused) {
+          const r = video.play();
+          if (r && typeof r.catch === 'function') r.catch(() => {});
+        }
       }
       if (soundBtn) soundBtn.style.display = 'none';
     } catch {}
@@ -139,6 +147,7 @@
 
   const removeGestureUnlock = () => {
     document.removeEventListener('pointerdown', enableSound, true);
+    document.removeEventListener('click', enableSound, true);
     document.removeEventListener('touchstart', enableSound, true);
     document.removeEventListener('keydown', enableSound, true);
   };
@@ -178,24 +187,37 @@
   video.addEventListener('ended', finishIntro, { once: true });
   video.addEventListener('error', finishIntro, { once: true });
 
-  try {
-    video.muted = false;
-    video.volume = 1.0;
-    const p = video.play();
-    if (p && typeof p.then === 'function') {
-      p.catch(() => {
-        video.muted = true;
-        if (soundBtn) soundBtn.style.display = 'inline-flex';
-        document.addEventListener('pointerdown', enableSound, { once: true, capture: true });
-        document.addEventListener('touchstart', enableSound, { once: true, capture: true });
-        document.addEventListener('keydown', enableSound, { once: true, capture: true });
-        const p2 = video.play();
-        if (p2 && typeof p2.catch === 'function') {
-          p2.catch(() => finishIntro());
-        }
-      });
+  const tryPlayUnmuted = (allowRetry) => {
+    try {
+      video.defaultMuted = false;
+      video.muted = false;
+      video.volume = 1.0;
+      const p = video.play();
+      if (p && typeof p.then === 'function') {
+        p.catch((err) => {
+          const isPolicyBlock = err && err.name === 'NotAllowedError';
+          if (!isPolicyBlock && allowRetry) {
+            video.addEventListener('canplay', () => tryPlayUnmuted(false), { once: true });
+            return;
+          }
+          // Browser tab autoplay policy blocked unmuted playback before user interaction:
+          // run silently and unmute immediately on any click/tap/key.
+          video.muted = true;
+          if (soundBtn) soundBtn.style.display = 'inline-flex';
+          document.addEventListener('pointerdown', enableSound, { once: true, capture: true });
+          document.addEventListener('click', enableSound, { once: true, capture: true });
+          document.addEventListener('touchstart', enableSound, { once: true, capture: true });
+          document.addEventListener('keydown', enableSound, { once: true, capture: true });
+          const p2 = video.play();
+          if (p2 && typeof p2.catch === 'function') {
+            p2.catch(() => finishIntro());
+          }
+        });
+      }
+    } catch {
+      finishIntro();
     }
-  } catch {
-    finishIntro();
-  }
+  };
+
+  tryPlayUnmuted(true);
 })();
