@@ -125,6 +125,8 @@ class ParentHomePage {
     const van = assignedVans[0] || null;
     ParentHomePage.currentVanId = van ? van.id : null;
     ParentHomePage.currentUserId = user.id;
+    window.__crParentChildren = children;
+    if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge(children);
     ParentHomePage.myChildIds = new Set(children.map(c => c.id));
     ParentHomePage.myVanIds = new Set(
       (Array.isArray(boards.myVanIds) && boards.myVanIds.length > 0)
@@ -624,11 +626,20 @@ class ParentHomePage {
   }
 
   static showNativeAndroidNotification(title, body, tag = 'campusride') {
-    const W = window.WebToApk;
-    if (!W) return;
+    const N = window.CampusRideAndroid;
     const t = String(title || 'CampusRide Update');
     const b = String(body || '');
     const tg = String(tag || 'campusride');
+    if (N) {
+      try {
+        if (typeof N.showNotification === 'function') {
+          N.showNotification(t, b, tg);
+          return;
+        }
+      } catch {}
+    }
+    const W = window.WebToApk;
+    if (!W) return;
     try {
       if (typeof W.showNotification === 'function') {
         W.showNotification(t, b, '', tg, '');
@@ -658,6 +669,20 @@ class ParentHomePage {
   static async initNativeApkPush(container, user) {
     // Keep parent interface completely clean (no Test Alert, no Sync banner/button)
     if (container) container.innerHTML = '';
+
+    // Native custom-coded CampusRide Android APK (direct Firebase + Render DB notification service)
+    if (window.CampusRideAndroid) {
+      if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
+      try {
+        const permState = String(window.CampusRideAndroid.getNotificationState() || '').toLowerCase();
+        if (permState !== 'granted' && !sessionStorage.getItem('campusride_push_prompt_dismissed')) {
+          ParentHomePage.showPushPromptModal(async () => {
+            try { window.CampusRideAndroid.requestNotificationPermission(); } catch {}
+          });
+        }
+      } catch {}
+      return;
+    }
 
     const getW = () => window.WebToApk;
     const getA = () => window.AppMint;
@@ -1015,8 +1040,8 @@ class ParentHomePage {
     const container = document.getElementById('parent-push-banner');
     if (container) container.innerHTML = '';
 
-    // 1. Native Android APK mode (AppMint / WebToApk / Capacitor FCM)
-    if (window.WebToApk || window.AppMint || window.Capacitor) {
+    // 1. Native Android APK mode (Custom CampusRideAndroid / legacy adapters)
+    if (window.CampusRideAndroid || window.WebToApk || window.AppMint || window.Capacitor) {
       return ParentHomePage.initNativeApkPush(container, user);
     }
 
@@ -1026,7 +1051,7 @@ class ParentHomePage {
     if (isAndroid && (/\bwv\b/i.test(ua) || isMobileHost)) {
       for (let i = 0; i < 16; i++) {
         await new Promise(r => setTimeout(r, 350));
-        if (window.WebToApk || window.AppMint || window.Capacitor) {
+        if (window.CampusRideAndroid || window.WebToApk || window.AppMint || window.Capacitor) {
           return ParentHomePage.initNativeApkPush(container, user);
         }
       }

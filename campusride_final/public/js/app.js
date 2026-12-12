@@ -794,11 +794,17 @@
         try { sessionStorage.setItem('campusride_exe_session', '1'); } catch {}
         return true;
       }
+      if (params.get('app') === 'apk') {
+        try { sessionStorage.setItem('campusride_apk_session', '1'); } catch {}
+        return true;
+      }
       try {
-        if (sessionStorage.getItem('campusride_exe_session') === '1') return true;
+        if (sessionStorage.getItem('campusride_exe_session') === '1' || sessionStorage.getItem('campusride_apk_session') === '1') return true;
       } catch {}
 
       const isNativeOrWebView = Boolean(
+        window.CampusRideAndroid ||
+        /CampusRideNativeAPK/i.test(ua) ||
         window.WebToApk ||
         window.AppMint ||
         window.Capacitor ||
@@ -973,14 +979,46 @@
     onIntroDone();
   }
 
+  window.syncCampusRideNativeBridge = function(childrenArr) {
+    try {
+      const bridge = window.CampusRideAndroid;
+      if (!bridge || typeof bridge.syncSession !== 'function') return;
+      const role = detectAppRole() || (window.currentUser && window.currentUser.role) || 'campus';
+      const token = (window.api && window.api.token) || '';
+      const user = window.currentUser || {};
+      if (!token) {
+        if (typeof bridge.clearSession === 'function') bridge.clearSession();
+        return;
+      }
+      const list = Array.isArray(childrenArr) ? childrenArr : (Array.isArray(window.__crParentChildren) ? window.__crParentChildren : []);
+      const cIds = list.map(c => c && c.id).filter(Boolean);
+      const cVans = list.map(c => c && c.van_id).filter(Boolean);
+      const vanId = (user.driverProfile && user.driverProfile.selected_van_id) || (user.parentProfile && user.parentProfile.selected_van_id) || cVans[0] || '';
+      bridge.syncSession(
+        String(role),
+        String(user.id || ''),
+        String(token),
+        String(user.display_name || user.username || ''),
+        JSON.stringify(cIds),
+        String(vanId),
+        JSON.stringify(cVans)
+      );
+    } catch {}
+  };
+
   function initApp() {
     route();
+    window.syncCampusRideNativeBridge();
     playStartupIntroThen(() => {
       if (window.LanguageGate) window.LanguageGate.check();
       ensureFloatingBrowserDownloadBtn();
       maybeShowBrowserDownloadPrompt();
     });
   }
+
+  window.addEventListener('campusride_event', () => {
+    if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
+  });
 
   window.addEventListener('hashchange', route);
   if (document.readyState === 'loading') {
