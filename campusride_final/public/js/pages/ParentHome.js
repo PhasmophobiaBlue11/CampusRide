@@ -151,7 +151,7 @@ class ParentHomePage {
       return `
         <div class="space-y-2.5 animate-fade-in-up">
           <!-- 1. Compact Mobile Transit Hero Card -->
-          <div class="bg-gradient-to-r from-indigo-700 via-blue-700 to-indigo-900 text-white p-3.5 rounded-2xl shadow-md space-y-1.5">
+          <div class="bg-gradient-to-r from-blue-700 via-blue-600 to-blue-800 text-white p-3.5 rounded-2xl shadow-md space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-wider">
                 <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : anyPickedUp ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
@@ -163,7 +163,7 @@ class ParentHomePage {
             </div>
             <div>
               <h1 class="text-lg font-black leading-tight">${ParentHomePage.escapeHtml(vanName)}</h1>
-              <p class="text-[11px] text-indigo-100 mt-0.5 truncate">
+              <p class="text-[11px] text-blue-100 mt-0.5 truncate">
                 ${van ? `Driver: <b>${ParentHomePage.escapeHtml(driverName)}</b> • ${children.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')}` : 'Tap + Add Student below to search and select your campus van.'}
               </p>
             </div>
@@ -173,16 +173,16 @@ class ParentHomePage {
           <div id="parent-push-banner"></div>
 
           <!-- 2. Student Picked Up & Dropped Notification Board -->
-          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5">
+          <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 space-y-2.5">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div class="flex items-center gap-2">
-                <span class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-base">🎒</span>
+                <span class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center text-base">🎒</span>
                 <div>
                   <h2 class="font-bold text-xs text-slate-900 dark:text-white leading-tight">Pickup & Drop Notifications</h2>
                   <p class="text-[10px] text-slate-500">Child picked up & dropped updates</p>
                 </div>
               </div>
-              <span class="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg">${pickupDropLogs.length} events</span>
+              <span class="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-lg">${pickupDropLogs.length} events</span>
             </div>
 
             ${anyPickedUp ? `
@@ -205,9 +205,9 @@ class ParentHomePage {
                 const meta = ParentHomePage.formatTransitMeta(log.event_type, log.location_type);
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
-                  <div class="p-2.5 rounded-xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} space-y-1">
+                  <div class="p-2.5 rounded-xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20'} space-y-1">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${isPickup ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'}">
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${isPickup ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300'}">
                         <span>${meta.icon}</span>
                         <span>${meta.badge}</span>
                       </span>
@@ -301,7 +301,7 @@ class ParentHomePage {
                 return `
                   <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/40">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
+                      <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
                         ${meta.icon}
                       </div>
                       <div class="min-w-0">
@@ -327,7 +327,7 @@ class ParentHomePage {
       <div class="max-w-4xl mx-auto px-4 py-6 space-y-6">
         
         <!-- Live Status Hero Card -->
-        <div class="bg-gradient-to-r from-indigo-700 via-blue-700 to-indigo-900 text-white p-6 sm:p-8 rounded-3xl shadow-xl space-y-4">
+        <div class="bg-gradient-to-r from-blue-700 via-blue-600 to-blue-800 text-white p-6 sm:p-8 rounded-3xl shadow-xl space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold mb-2">
@@ -335,7 +335,7 @@ class ParentHomePage {
                 <span id="parent-hero-badge">${!van ? 'NO VAN ASSIGNED YET' : anyPickedUp ? 'CHILD PICKED UP • IN TRANSIT' : isInside ? 'VAN INSIDE CAMPUS' : 'SAFE & WAITING'}</span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-black">${ParentHomePage.escapeHtml(vanName)}</h1>
-              <p class="text-xs sm:text-sm text-indigo-100 mt-1">
+              <p class="text-xs sm:text-sm text-blue-100 mt-1">
                 ${van ? `Driver: <b>${ParentHomePage.escapeHtml(driverName)}</b> • Student: <b>${children.map(c => ParentHomePage.escapeHtml(c.name)).join(', ')}</b>` : 'Tap <b>+ Add Student</b> below to search and select your campus van.'}
               </p>
             </div>
@@ -358,10 +358,10 @@ class ParentHomePage {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
           <!-- BOARD 1: Student Picked Up & Dropped Notifications -->
-          <div class="cr-card p-5 sm:p-6 space-y-4 border-2 border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900">
+          <div class="cr-card p-5 sm:p-6 space-y-4 border-2 border-blue-200 dark:border-blue-900/60 bg-white dark:bg-slate-900">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-xl shadow-sm">
+                <div class="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center text-xl shadow-sm">
                   🎒
                 </div>
                 <div>
@@ -369,7 +369,7 @@ class ParentHomePage {
                   <p class="text-[11px] text-slate-500 dark:text-slate-400">Morning pickup & afternoon drop-off logs</p>
                 </div>
               </div>
-              <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">
+              <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-lg border border-blue-200 dark:border-blue-800">
                 ${pickupDropLogs.length} events
               </span>
             </div>
@@ -405,9 +405,9 @@ class ParentHomePage {
                 const meta = ParentHomePage.formatTransitMeta(log.event_type, log.location_type);
                 const formatted = ParentHomePage.formatDateTime(log.timestamp);
                 return `
-                  <div class="p-3.5 rounded-2xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/20'} board-item-enter space-y-1.5">
+                  <div class="p-3.5 rounded-2xl border ${isPickup ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20'} board-item-enter space-y-1.5">
                     <div class="flex items-center justify-between">
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPickup ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800' : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800'}">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPickup ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800' : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-800'}">
                         <span>${meta.icon}</span>
                         <span>${meta.badge}</span>
                       </span>
@@ -513,7 +513,7 @@ class ParentHomePage {
               return `
                 <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
                   <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center">
+                    <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center">
                       ${meta.icon}
                     </div>
                     <div>
@@ -626,6 +626,7 @@ class ParentHomePage {
   }
 
   static showNativeAndroidNotification(title, body, tag = 'campusride') {
+    if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) return;
     const N = window.CampusRideAndroid;
     const t = String(title || 'CampusRide Update');
     const b = String(body || '');
@@ -669,6 +670,10 @@ class ParentHomePage {
   static async initNativeApkPush(container, user) {
     // Keep parent interface completely clean (no Test Alert, no Sync banner/button)
     if (container) container.innerHTML = '';
+    if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) {
+      if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
+      return;
+    }
 
     // Native custom-coded CampusRide Android APK (direct Firebase + Render DB notification service)
     if (window.CampusRideAndroid) {
@@ -1045,6 +1050,10 @@ class ParentHomePage {
       return ParentHomePage.initNativeApkPush(container, user);
     }
 
+    if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) {
+      return;
+    }
+
     const ua = navigator.userAgent || '';
     const isAndroid = /Android/i.test(ua);
     const isMobileHost = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
@@ -1165,12 +1174,14 @@ class ParentHomePage {
             : (payload.event_type === 'picked_up' ? 'home' : 'school'));
           const meta = ParentHomePage.formatTransitMeta(payload.event_type, locType);
           const notifTag = `campusride-student-${payload.child_id || '1'}-${payload.event_type}-${locType}-${payload.id || Date.now()}`;
-          if (payload.event_type === 'picked_up') {
-            window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'}) — Tap Refresh to update list`, 'success');
-            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`, notifTag);
-          } else if (payload.event_type === 'dropped') {
-            window.showToast(`${meta.icon} ${name}: ${meta.status} safely! — Tap Refresh to update list`, 'info');
-            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`, notifTag);
+          if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+            if (payload.event_type === 'picked_up') {
+              window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'}) — Tap Refresh to update list`, 'success');
+              ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`, notifTag);
+            } else if (payload.event_type === 'dropped') {
+              window.showToast(`${meta.icon} ${name}: ${meta.status} safely! — Tap Refresh to update list`, 'info');
+              ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`, notifTag);
+            }
           }
         } catch {}
       });
@@ -1187,8 +1198,10 @@ class ParentHomePage {
           ParentHomePage.seenSseIds.add(scanKey);
 
           const typeStr = data.event_type === 'entry' ? 'Entered Campus' : 'Left Campus';
-          window.showToast(`🛂 Security Gate: ${data.driver.label || 'Van'} ${typeStr} — Tap Refresh to update list`, 'info');
-          ParentHomePage.showNativeAndroidNotification(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`, `campusride-gate-${data.driver.id || 'van'}-${data.event_type || 'scan'}`);
+          if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+            window.showToast(`🛂 Security Gate: ${data.driver.label || 'Van'} ${typeStr} — Tap Refresh to update list`, 'info');
+            ParentHomePage.showNativeAndroidNotification(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`, `campusride-gate-${data.driver.id || 'van'}-${data.event_type || 'scan'}`);
+          }
         } catch {}
       });
     }
@@ -1230,9 +1243,9 @@ class ParentHomePage {
 
             <!-- Selected Van Indicator -->
             <input type="hidden" id="modal-child-van" value="" />
-            <div id="modal-van-selected-pill" class="hidden p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200 font-semibold flex items-center justify-between">
+            <div id="modal-van-selected-pill" class="hidden p-2 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-xs text-blue-800 dark:text-blue-200 font-semibold flex items-center justify-between">
               <span id="modal-van-selected-text"></span>
-              <button type="button" id="modal-van-clear-sel" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline ml-2 cursor-pointer">Change</button>
+              <button type="button" id="modal-van-clear-sel" class="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline ml-2 cursor-pointer">Change</button>
             </div>
 
             <!-- Scrollable Matching Driver Cards -->
@@ -1302,7 +1315,7 @@ class ParentHomePage {
         const plateSafe = escapeHtml(v.van_no || 'No Plate');
         return `
           <button type="button"
-                  class="modal-van-option w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/60 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300 dark:hover:border-indigo-700'}"
+                  class="modal-van-option w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${isSelected ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/60 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-blue-300 dark:hover:border-blue-700'}"
                   data-id="${escapeHtml(v.id)}">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
@@ -1313,7 +1326,7 @@ class ParentHomePage {
                 🚘 ${plateSafe}
               </div>
             </div>
-            <span class="text-xs font-black shrink-0 ${isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-300 dark:text-slate-600'}">
+            <span class="text-xs font-black shrink-0 ${isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-slate-300 dark:text-slate-600'}">
               ${isSelected ? '✓ Selected' : 'Select'}
             </span>
           </button>

@@ -3,16 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#4f46e5" />
+  <meta name="theme-color" content="#1d4ed8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>CampusRide Parent App — Student Transit & Campus Safety</title>
 
   <!-- Favicon & Brand Icons -->
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2026-12-13-2" />
-  <link rel="alternate icon" type="image/x-icon" href="/favicon.ico?v=2026-12-13-2" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=2026-12-13-2" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png?v=2026-12-13-2" />
+  <link rel="icon" type="image/x-icon" href="/assets/favicon-parent.ico?v=2026-12-13-6" />
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/favicon-parent.ico?v=2026-12-13-6" />
   <link rel="apple-touch-icon" sizes="192x192" href="/assets/apple-icon-parent.png?v=2026-12-13-4" />
 
   <!-- PWA Manifest -->
@@ -36,6 +34,7 @@
   <script>
     window.CAMPUSRIDE_LOCKED_ROLE = 'parent';
     localStorage.setItem('campusride_app_role', 'parent');
+    document.documentElement.setAttribute('data-theme', localStorage.getItem('campusride-theme-parent') || 'ocean');
   </script>
   <script id="cr-security-guard" src="/js/security-guard.js?v=2026-12-13-3"></script>
 </head>
@@ -51,7 +50,7 @@
   <!-- Main SPA Container -->
   <div id="app" class="relative z-10 min-h-screen flex flex-col">
     <div class="min-h-screen flex flex-col items-center justify-center space-y-4">
-      <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-xl shadow-indigo-500/25 animate-bounce">
+      <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-700 to-blue-600 flex items-center justify-center text-white shadow-xl shadow-blue-500/25 animate-bounce">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
           <circle cx="9" cy="7" r="4"></circle>

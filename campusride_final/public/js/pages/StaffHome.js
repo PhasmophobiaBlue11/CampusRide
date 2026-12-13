@@ -95,13 +95,13 @@ class StaffHomePage {
           </div>
 
           <!-- Primary Gate Guard Action CTA -->
-          <a href="#/entry-exit-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 text-white p-4 shadow-lg shadow-blue-600/25 active:scale-[0.98] transition">
+          <a href="#/entry-exit-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-emerald-600 to-green-700 text-white p-4 shadow-lg shadow-emerald-600/25 active:scale-[0.98] transition">
             <div class="flex items-center justify-between gap-3">
               <div class="flex items-center gap-3">
                 <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📷</div>
                 <div>
                   <div class="font-black text-base leading-tight">Scan Gate QR Pass</div>
-                  <div class="text-[11px] text-blue-100 mt-0.5">Record Van & Staff Entry / Exit</div>
+                  <div class="text-[11px] text-emerald-100 mt-0.5">Record Van & Staff Entry / Exit</div>
                 </div>
               </div>
               <span class="text-xl font-black">→</span>
@@ -149,7 +149,7 @@ class StaffHomePage {
               <h2 class="font-black text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                 <span>⏱️</span><span>Recent Gate Activity</span>
               </h2>
-              <a href="#/van-register" class="text-xs font-bold text-blue-600 dark:text-blue-400">See All →</a>
+              <a href="#/van-register" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">See All →</a>
             </div>
 
             <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
@@ -213,9 +213,9 @@ class StaffHomePage {
             <span class="text-xs text-slate-400">Registry directory view</span>
           </div>
 
-          <a href="#/directories" class="cr-card p-5 no-underline text-inherit border-2 border-transparent hover:border-indigo-500 transition group flex items-center justify-between shadow-sm hover:shadow-md">
+          <a href="#/directories" class="cr-card p-5 no-underline text-inherit border-2 border-transparent hover:border-emerald-500 transition group flex items-center justify-between shadow-sm hover:shadow-md">
             <div class="flex items-center gap-4">
-              <div class="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-3xl group-hover:scale-110 transition shadow-sm shrink-0">
+              <div class="w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl group-hover:scale-110 transition shadow-sm shrink-0">
                 👥
               </div>
               <div>
@@ -226,7 +226,7 @@ class StaffHomePage {
                   Browse registered Parents, transport Drivers, and personally added Staff passes.
                 </p>
                 <div class="flex items-center gap-3 mt-2 text-xs font-semibold">
-                  <span class="text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                  <span class="text-blue-600 dark:text-blue-400 flex items-center gap-1">
                     <span>👨‍👩‍👧</span> Parents
                   </span>
                   <span class="text-amber-600 dark:text-amber-400 flex items-center gap-1">
@@ -238,7 +238,7 @@ class StaffHomePage {
                 </div>
               </div>
             </div>
-            <div class="text-indigo-600 dark:text-indigo-400 font-black text-2xl group-hover:translate-x-1.5 transition ml-2">
+            <div class="text-emerald-600 dark:text-emerald-400 font-black text-2xl group-hover:translate-x-1.5 transition ml-2">
               →
             </div>
           </a>
@@ -246,8 +246,8 @@ class StaffHomePage {
 
         <!-- Quick Access Feature Grid (4 Core Cards: Pass Scanner, Info QR Scanner, Working Staffs, Daily Log Register) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <a href="#/entry-exit-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-blue-500 transition">
-            <div class="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
+          <a href="#/entry-exit-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-emerald-500 transition">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
               📷
             </div>
             <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Pass Scanner</h3>
@@ -300,7 +300,7 @@ class StaffHomePage {
               </button>
             </div>
 
-            <a href="#/van-register" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+            <a href="#/van-register" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
               View Complete Register →
             </a>
           </div>

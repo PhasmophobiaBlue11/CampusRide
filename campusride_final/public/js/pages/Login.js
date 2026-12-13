@@ -296,14 +296,14 @@ class LoginPage {
                        isAdmin ? '🛡️' : '🛂';
 
     const portalAccent = isDriver ? 'from-amber-500 to-orange-600' :
-                         isParent ? 'from-indigo-600 to-purple-600' :
+                         isParent ? 'from-blue-700 to-blue-600' :
                          isAdmin ? 'from-purple-700 to-indigo-700' :
-                         'from-blue-700 to-indigo-600';
+                         'from-emerald-600 to-green-600';
 
     const btnClass = isDriver ? 'bg-amber-500 hover:bg-amber-400 text-white shadow-amber-500/25' :
-                     isParent ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25' :
+                     isParent ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/25' :
                      isAdmin ? 'bg-purple-700 hover:bg-purple-600 text-white shadow-purple-500/25' :
-                     'cr-btn-primary shadow-blue-500/25';
+                     'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-500/25';
 
     const usernamePlaceholder = isDriver ? 'Enter driver username' :
                                 isParent ? 'Enter parent username' :
@@ -946,15 +946,15 @@ class AppLaunchpadPage {
               </div>
             </a>
 
-            <a href="#/parent" onclick="localStorage.setItem('campusride_app_role', 'parent')" class="block p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-indigo-500/5 to-transparent hover:from-indigo-500/20 border border-indigo-300/40 dark:border-indigo-700/40 transition group cursor-pointer shadow-sm hover:shadow-md">
+            <a href="#/parent" onclick="localStorage.setItem('campusride_app_role', 'parent')" class="block p-4 rounded-2xl bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-transparent hover:from-blue-500/20 border border-blue-300/40 dark:border-blue-700/40 transition group cursor-pointer shadow-sm hover:shadow-md">
               <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-110 transition">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-700 to-blue-600 text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-110 transition">
                   👨‍👩‍👧
                 </div>
                 <div class="flex-1">
                   <div class="flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 dark:text-white text-base">Parent App</h3>
-                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
                       /parent
                     </span>
                   </div>
@@ -962,21 +962,21 @@ class AppLaunchpadPage {
                     Student transit status, campus arrival alerts, driver contact & emergency SOS.
                   </p>
                 </div>
-                <div class="text-indigo-600 dark:text-indigo-400 font-bold text-lg group-hover:translate-x-1 transition">
+                <div class="text-blue-600 dark:text-blue-400 font-bold text-lg group-hover:translate-x-1 transition">
                   →
                 </div>
               </div>
             </a>
 
-            <a href="#/staff" onclick="localStorage.setItem('campusride_app_role', 'staff')" class="block p-4 rounded-2xl bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-transparent hover:from-blue-500/20 border border-blue-300/40 dark:border-blue-700/40 transition group cursor-pointer shadow-sm hover:shadow-md">
+            <a href="#/staff" onclick="localStorage.setItem('campusride_app_role', 'staff')" class="block p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent hover:from-emerald-500/20 border border-emerald-300/40 dark:border-emerald-700/40 transition group cursor-pointer shadow-sm hover:shadow-md">
               <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-110 transition">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-tr from-emerald-600 to-green-600 text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-110 transition">
                   🛂
                 </div>
                 <div class="flex-1">
                   <div class="flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 dark:text-white text-base">Gate Staff Desk</h3>
-                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
                       /staff
                     </span>
                   </div>
@@ -984,7 +984,7 @@ class AppLaunchpadPage {
                     Entry/exit pass scanning, Info QR scanner, daily log audit, and student arrivals.
                   </p>
                 </div>
-                <div class="text-blue-600 dark:text-blue-400 font-bold text-lg group-hover:translate-x-1 transition">
+                <div class="text-emerald-600 dark:text-emerald-400 font-bold text-lg group-hover:translate-x-1 transition">
                   →
                 </div>
               </div>

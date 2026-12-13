@@ -1,7 +1,14 @@
 // CampusRide — Single Page Application (SPA) Master Controller & Router
 (function() {
-  // Initialize Theme from localStorage
-  const savedTheme = localStorage.getItem('campusride-theme') || 'ocean';
+  // Initialize Theme from role-aware defaults (Staff -> Green/forest, Parent -> Royal Blue/ocean)
+  const bootPath = (window.location.pathname || '').toLowerCase();
+  const bootRole = window.CAMPUSRIDE_LOCKED_ROLE ||
+                   (bootPath.includes('/staff') ? 'staff' :
+                    bootPath.includes('/parent') ? 'parent' :
+                    (localStorage.getItem('campusride_app_role') || '').toLowerCase());
+  const savedTheme = bootRole === 'staff' ? (localStorage.getItem('campusride-theme-staff') || 'forest') :
+                     bootRole === 'parent' ? (localStorage.getItem('campusride-theme-parent') || 'ocean') :
+                     (localStorage.getItem('campusride-theme') || 'ocean');
   const savedDark = localStorage.getItem('campusride-dark') === 'true';
 
   document.documentElement.setAttribute('data-theme', savedTheme);
@@ -295,9 +302,9 @@
       // If token still exists but user is null, server is cold booting (Render free tier wake-up)
       if (!user && window.api.getToken()) {
         const warmupGradient = activeApp === 'driver' ? 'from-amber-500 to-orange-600 shadow-amber-500/25' :
-                               activeApp === 'parent' ? 'from-indigo-600 to-purple-600 shadow-indigo-500/25' :
+                               activeApp === 'parent' ? 'from-blue-700 to-blue-600 shadow-blue-500/25' :
                                activeApp === 'admin' ? 'from-purple-700 to-indigo-700 shadow-purple-500/25' :
-                               'from-blue-700 to-indigo-600 shadow-blue-500/25';
+                               'from-emerald-600 to-green-600 shadow-emerald-500/25';
         const warmupTitle = activeApp === 'driver' ? 'Connecting to Driver Console...' :
                             activeApp === 'parent' ? 'Connecting to Parent Portal...' :
                             activeApp === 'admin' ? 'Connecting to Admin Suite...' :
@@ -607,11 +614,11 @@
       // 👨‍👩‍👧 Parent App Navigation: Transit Status, Settings
       bottomNavHtml = `
         <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 px-10 py-2.5 flex items-center justify-around text-[11px] font-bold text-slate-500 shadow-lg">
-          <a href="#/" class="flex flex-col items-center gap-1 ${path === '/' || path === '' ? 'text-indigo-600 dark:text-indigo-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/" class="flex flex-col items-center gap-1 ${path === '/' || path === '' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-xl">👨‍👩‍👧</span>
             <span>Transit Status</span>
           </a>
-          <a href="#/settings" class="flex flex-col items-center gap-1 ${path === '/settings' ? 'text-indigo-600 dark:text-indigo-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/settings" class="flex flex-col items-center gap-1 ${path === '/settings' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-xl">⚙️</span>
             <span>Settings</span>
           </a>
@@ -635,19 +642,19 @@
       // 🏢 Gate Staff Navigation (Dedicated Options for Drivers & Parents)
       bottomNavHtml = `
         <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 px-2 py-2 flex items-center justify-around text-[10px] font-bold text-slate-500 shadow-lg">
-          <a href="#/" class="flex flex-col items-center gap-1 ${path === '/' || path === '' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/" class="flex flex-col items-center gap-1 ${path === '/' || path === '' ? 'text-emerald-600 dark:text-emerald-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-lg">🏢</span>
             <span>Gate Desk</span>
           </a>
-          <a href="#/entry-exit-scanner" class="flex flex-col items-center gap-1 ${path === '/entry-exit-scanner' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/entry-exit-scanner" class="flex flex-col items-center gap-1 ${path === '/entry-exit-scanner' ? 'text-emerald-600 dark:text-emerald-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-lg">📷</span>
             <span>Scan Pass</span>
           </a>
-          <a href="#/directories" class="flex flex-col items-center gap-1 ${path === '/directories' || path === '/parents' || path === '/drivers' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/directories" class="flex flex-col items-center gap-1 ${path === '/directories' || path === '/parents' || path === '/drivers' ? 'text-emerald-600 dark:text-emerald-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-lg">👥</span>
             <span>Accounts</span>
           </a>
-          <a href="#/settings" class="flex flex-col items-center gap-1 ${path === '/settings' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+          <a href="#/settings" class="flex flex-col items-center gap-1 ${path === '/settings' ? 'text-emerald-600 dark:text-emerald-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-lg">⚙️</span>
             <span>Settings</span>
           </a>
@@ -979,6 +986,91 @@
     onIntroDone();
   }
 
+  window.CampusRideNotif = {
+    getRole() {
+      try {
+        const r = detectAppRole() || (window.currentUser && window.currentUser.role) || localStorage.getItem('campusride_app_role') || 'app';
+        return String(r).toLowerCase();
+      } catch {
+        return 'app';
+      }
+    },
+    isEnabled() {
+      try {
+        return localStorage.getItem('campusride_notif_enabled_' + this.getRole()) !== 'false';
+      } catch {
+        return true;
+      }
+    },
+    syncBellButtons() {
+      const enabled = this.isEnabled();
+      document.querySelectorAll('#alerts-bell-btn').forEach((btn) => {
+        btn.textContent = enabled ? '🔔' : '🔕';
+        btn.classList.toggle('opacity-60', !enabled);
+        btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        btn.setAttribute('title', enabled ? 'Notifications ON — Click to turn off' : 'Notifications OFF — Click to turn on');
+      });
+    },
+    async setEnabled(enabled) {
+      const next = Boolean(enabled);
+      try {
+        localStorage.setItem('campusride_notif_enabled_' + this.getRole(), next ? 'true' : 'false');
+      } catch {}
+      this.syncBellButtons();
+
+      // Sync native Android APK background service (all 4 APKs support syncSession / clearSession)
+      if (window.syncCampusRideNativeBridge) {
+        window.syncCampusRideNativeBridge();
+      }
+      if (next && window.CampusRideAndroid && typeof window.CampusRideAndroid.requestNotificationPermission === 'function') {
+        try {
+          const st = typeof window.CampusRideAndroid.getNotificationState === 'function'
+            ? String(window.CampusRideAndroid.getNotificationState() || '').toLowerCase()
+            : 'granted';
+          if (st !== 'granted') window.CampusRideAndroid.requestNotificationPermission();
+        } catch {}
+      }
+
+      // Sync Browser / Desktop Web Push subscription
+      try {
+        if (!next) {
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration('/');
+            const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+            if (sub) {
+              try {
+                await window.api.request('/api/push/unsubscribe', {
+                  method: 'POST',
+                  body: JSON.stringify({ endpoint: sub.endpoint })
+                });
+              } catch {}
+              try { await sub.unsubscribe(); } catch {}
+            }
+          }
+        } else if ('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window) {
+          let perm = Notification.permission;
+          if (perm === 'default') {
+            perm = await Notification.requestPermission();
+          }
+          if (perm === 'granted' && window.ParentHomePage && typeof window.ParentHomePage.subscribeDevicePush === 'function') {
+            window.ParentHomePage.subscribeDevicePush(false).catch(() => {});
+          }
+        }
+      } catch {}
+
+      if (typeof window.showToast === 'function') {
+        window.showToast(
+          next ? '🔔 Notifications turned ON' : '🔕 Notifications turned OFF',
+          next ? 'success' : 'info'
+        );
+      }
+      return next;
+    },
+    toggle() {
+      return this.setEnabled(!this.isEnabled());
+    }
+  };
+
   window.syncCampusRideNativeBridge = function(childrenArr) {
     try {
       const bridge = window.CampusRideAndroid;
@@ -986,7 +1078,7 @@
       const role = detectAppRole() || (window.currentUser && window.currentUser.role) || 'campus';
       const token = (window.api && window.api.token) || '';
       const user = window.currentUser || {};
-      if (!token) {
+      if (!token || (window.CampusRideNotif && !window.CampusRideNotif.isEnabled())) {
         if (typeof bridge.clearSession === 'function') bridge.clearSession();
         return;
       }

@@ -17,16 +17,17 @@ class HeaderComponent {
 
     const roleBadgeClass = isAdmin ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800' :
                            isDriver ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800' :
-                           isParent ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800' :
-                           'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-800';
+                           isParent ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-800' :
+                           'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800';
 
     const logoGradient = isDriver ? 'bg-gradient-to-tr from-amber-500 to-orange-600 shadow-amber-500/20' :
-                         isParent ? 'bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-indigo-500/20' :
+                         isParent ? 'bg-gradient-to-tr from-blue-700 to-blue-600 shadow-blue-500/20' :
                          isAdmin ? 'bg-gradient-to-tr from-purple-700 to-indigo-700 shadow-purple-500/20' :
-                         'bg-gradient-to-tr from-blue-700 to-indigo-600 shadow-blue-500/20';
+                         'bg-gradient-to-tr from-emerald-600 to-green-600 shadow-emerald-500/20';
 
     const currentTheme = document.documentElement.getAttribute('data-theme') || 'ocean';
     const isDark = document.documentElement.classList.contains('dark');
+    const notifOn = !window.CampusRideNotif || window.CampusRideNotif.isEnabled();
     const hash = window.location.hash || '';
     const isNotHome = Boolean(hash && hash !== '#/' && hash !== '#' && hash !== '#/login' && hash !== '#/admin');
     const isMobileMode = Boolean(window.CAMPUSRIDE_MOBILE_MODE) || document.documentElement.classList.contains('cr-mobile-mode');
@@ -67,9 +68,8 @@ class HeaderComponent {
                 </button>
               ` : ''}
 
-              <button id="alerts-bell-btn" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Safety Alerts">
-                🔔
-                <span id="alerts-unread-badge" class="hidden absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+              <button id="alerts-bell-btn" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Tap to turn off' : 'Notifications OFF — Tap to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
+                ${notifOn ? '🔔' : '🔕'}
               </button>
 
               <button id="dark-toggle-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Toggle Theme">
@@ -139,12 +139,9 @@ class HeaderComponent {
               ${isDark ? '☀️' : '🌙'}
             </button>
 
-            <!-- Safety Ride Alerts Bell -->
-            <button id="alerts-bell-btn" class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0" title="Safety Alerts">
-              🔔
-              <span id="alerts-unread-badge" class="hidden absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                0
-              </span>
+            <!-- Notifications Toggle Bell -->
+            <button id="alerts-bell-btn" class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Click to turn off' : 'Notifications OFF — Click to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
+              ${notifOn ? '🔔' : '🔕'}
             </button>
 
             <!-- Emergency Phone Directory CTA (Drivers & Parents Only) -->
@@ -184,11 +181,15 @@ class HeaderComponent {
     }
 
     // Theme Swatches
+    const roleThemeKey = user && user.role === 'admin' ? 'admin' :
+                         user && user.driverProfile ? 'driver' :
+                         user && user.parentProfile ? 'parent' : 'staff';
     document.querySelectorAll('.theme-swatch').forEach(btn => {
       btn.onclick = () => {
         const t = btn.getAttribute('data-theme');
         document.documentElement.setAttribute('data-theme', t);
         localStorage.setItem('campusride-theme', t);
+        localStorage.setItem(`campusride-theme-${roleThemeKey}`, t);
         document.querySelectorAll('.theme-swatch').forEach(b => b.classList.remove('ring-2'));
         btn.classList.add('ring-2');
       };
@@ -204,10 +205,14 @@ class HeaderComponent {
       };
     }
 
-    // Alerts Bell Modal
+    // Notifications On/Off Toggle Bell
     const alertsBtn = document.getElementById('alerts-bell-btn');
     if (alertsBtn) {
-      alertsBtn.onclick = () => HeaderComponent.openAlertsModal();
+      alertsBtn.onclick = () => {
+        if (window.CampusRideNotif) {
+          window.CampusRideNotif.toggle();
+        }
+      };
     }
 
     // Emergency Call SOS Drawer (Drivers and Parents only)
@@ -231,8 +236,10 @@ class HeaderComponent {
       };
     }
 
-    // Check alerts badge
-    HeaderComponent.refreshAlertsBadge();
+    // Sync bell icon state with notification setting
+    if (window.CampusRideNotif) {
+      window.CampusRideNotif.syncBellButtons();
+    }
   }
 
   static async refreshAlertsBadge() {

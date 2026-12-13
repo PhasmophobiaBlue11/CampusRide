@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.32';
+const CACHE_NAME = 'campusride-app-v10.35';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -13,12 +13,9 @@ const PRECACHE_ASSETS = [
   '/parent-mobile.html',
   '/staff-mobile.html',
   '/admin-mobile.html',
-  '/favicon.svg',
   '/favicon.ico',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
-  '/assets/favicon-32x32.png',
-  '/assets/favicon-16x16.png',
   '/css/tailwind.css?v=2026-12-13-5',
   '/css/app.css',
   '/css/mobile.css',
@@ -165,7 +162,7 @@ self.addEventListener('push', (e) => {
   const options = {
     body: payload.body || 'Tap to view latest pickup, drop, or gate update.',
     icon: '/assets/icon-192.png?v=logo-van-2026',
-    badge: '/assets/favicon-32x32.png?v=logo-van-2026',
+    badge: '/assets/icon-192.png?v=logo-van-2026',
     vibrate: [200, 100, 200],
     tag: payload.tag || 'campusride-alert',
     renotify: true,

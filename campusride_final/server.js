@@ -4430,26 +4430,31 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // Dynamic Mobile APK / PWA Manifests (keeps zero extra static files)
-  if (pathname === '/manifest-admin-mobile.json' || pathname === '/manifest-staff-mobile.json' || pathname === '/manifest-driver-mobile.json' || pathname === '/manifest-parent-mobile.json') {
-    const manifestMeta = {
-      '/manifest-admin-mobile.json': { name: 'CampusRide Admin Mobile', short_name: 'Admin', start_url: '/admin/mobile', scope: '/admin/mobile', theme_color: '#6b21a8' },
-      '/manifest-staff-mobile.json': { name: 'CampusRide Gate Desk Mobile', short_name: 'Gate Desk', start_url: '/staff/mobile', scope: '/staff/mobile', theme_color: '#1d4ed8' },
-      '/manifest-driver-mobile.json': { name: 'CampusRide Driver Mobile', short_name: 'Driver', start_url: '/driver/mobile', scope: '/driver/mobile', theme_color: '#d97706' },
-      '/manifest-parent-mobile.json': { name: 'CampusRide Parent Mobile', short_name: 'Parent', start_url: '/parent/mobile', scope: '/parent/mobile', theme_color: '#4f46e5' }
-    }[pathname];
+  // Dynamic PWA & Mobile Manifests (keeps zero extra static files)
+  const manifestMap = {
+    '/manifest.json': { name: 'CampusRide — Campus Transit Management', short_name: 'CampusRide', start_url: '/', scope: '/', orientation: 'any', bg: '#0f172a', theme_color: '#1e40af', icon: '/assets/icon-192.png' },
+    '/manifest-admin.json': { name: 'CampusRide Master Admin', short_name: 'Admin', start_url: '/admin.html', scope: '/', orientation: 'portrait', bg: '#0f172a', theme_color: '#7c3aed', icon: '/assets/apple-icon-admin.png' },
+    '/manifest-staff.json': { name: 'CampusRide Gate & Staff Desk', short_name: 'Gate Staff', start_url: '/staff.html', scope: '/', orientation: 'portrait', bg: '#ffffff', theme_color: '#16a34a', icon: '/assets/apple-icon-staff.png' },
+    '/manifest-driver.json': { name: 'CampusRide Transport Driver', short_name: 'Driver', start_url: '/driver.html', scope: '/', orientation: 'portrait', bg: '#ffffff', theme_color: '#eab308', icon: '/assets/apple-icon-driver.png' },
+    '/manifest-parent.json': { name: 'CampusRide Parent Portal', short_name: 'Parent', start_url: '/parent.html', scope: '/', orientation: 'portrait', bg: '#ffffff', theme_color: '#1d4ed8', icon: '/assets/apple-icon-parent.png' },
+    '/manifest-admin-mobile.json': { name: 'CampusRide Admin Mobile', short_name: 'Admin', start_url: '/admin/mobile', scope: '/admin/mobile', orientation: 'portrait', bg: '#0f172a', theme_color: '#7c3aed', icon: '/assets/apple-icon-admin.png' },
+    '/manifest-staff-mobile.json': { name: 'CampusRide Gate Desk Mobile', short_name: 'Gate Desk', start_url: '/staff/mobile', scope: '/staff/mobile', orientation: 'portrait', bg: '#0f172a', theme_color: '#16a34a', icon: '/assets/apple-icon-staff.png' },
+    '/manifest-driver-mobile.json': { name: 'CampusRide Driver Mobile', short_name: 'Driver', start_url: '/driver/mobile', scope: '/driver/mobile', orientation: 'portrait', bg: '#0f172a', theme_color: '#eab308', icon: '/assets/apple-icon-driver.png' },
+    '/manifest-parent-mobile.json': { name: 'CampusRide Parent Mobile', short_name: 'Parent', start_url: '/parent/mobile', scope: '/parent/mobile', orientation: 'portrait', bg: '#0f172a', theme_color: '#1d4ed8', icon: '/assets/apple-icon-parent.png' }
+  };
+  if (manifestMap[pathname]) {
+    const manifestMeta = manifestMap[pathname];
     return sendJson(res, 200, {
       name: manifestMeta.name,
       short_name: manifestMeta.short_name,
       start_url: manifestMeta.start_url,
       scope: manifestMeta.scope,
       display: 'standalone',
-      orientation: 'portrait',
-      background_color: '#0f172a',
+      orientation: manifestMeta.orientation,
+      background_color: manifestMeta.bg,
       theme_color: manifestMeta.theme_color,
       icons: [
-        { src: '/assets/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-        { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        { src: manifestMeta.icon, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }
       ]
     });
   }

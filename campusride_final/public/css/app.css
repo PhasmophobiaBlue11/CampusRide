@@ -600,9 +600,15 @@ html, body {
 }
 
 .role-parent .upi-show-btn {
-  color: #4f46e5;
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(99, 102, 241, 0.3);
+  color: #1d4ed8;
+  background: rgba(29, 78, 216, 0.1);
+  border-color: rgba(29, 78, 216, 0.3);
+}
+
+.role-staff .upi-show-btn {
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.1);
+  border-color: rgba(22, 163, 74, 0.3);
 }
 
 .role-admin .upi-show-btn {
@@ -663,8 +669,13 @@ html, body {
 }
 
 .role-parent .upi-pin-box.active {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25), 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.25), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.role-staff .upi-pin-box.active {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25), 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 .role-admin .upi-pin-box.active {
@@ -684,7 +695,8 @@ html, body {
 }
 
 .role-driver .upi-pin-box.active::after { background-color: #f59e0b; }
-.role-parent .upi-pin-box.active::after { background-color: #6366f1; }
+.role-parent .upi-pin-box.active::after { background-color: #1d4ed8; }
+.role-staff .upi-pin-box.active::after { background-color: #16a34a; }
 .role-admin .upi-pin-box.active::after { background-color: #7c3aed; }
 
 @keyframes upiCursorBlink {
@@ -821,9 +833,9 @@ html, body {
 
 .role-parent .upi-key-btn:active,
 .role-parent .upi-key-btn.is-active {
-  background: #6366f1 !important;
+  background: #1d4ed8 !important;
   color: #ffffff !important;
-  border-color: #4f46e5 !important;
+  border-color: #1e40af !important;
 }
 
 .role-admin .upi-key-btn:active,
@@ -835,9 +847,9 @@ html, body {
 
 .role-staff .upi-key-btn:active,
 .role-staff .upi-key-btn.is-active {
-  background: #2563eb !important;
+  background: #16a34a !important;
   color: #ffffff !important;
-  border-color: #1d4ed8 !important;
+  border-color: #15803d !important;
 }
 
 /* Action Keys (Clear / Backspace) */
