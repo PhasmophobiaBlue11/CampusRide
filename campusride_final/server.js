@@ -1812,6 +1812,9 @@ function readJsonBody(req) {
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization'
@@ -1930,6 +1933,25 @@ const server = http.createServer(async (req, res) => {
           deleteSession(authHeader.slice(7).trim());
         }
         return sendJson(res, 200, { success: true });
+      }
+
+      // SECURITY GUARD: Revoke active session immediately if Inspect / Tampering detected in browser
+      if (pathname === '/api/security-alert' && req.method === 'POST') {
+        const body = await parseBody(req);
+        const authHeader = req.headers['authorization'];
+        const tok = (authHeader && authHeader.startsWith('Bearer ')) ? authHeader.slice(7).trim() : null;
+        if (tok) {
+          deleteSession(tok);
+        }
+        const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+        console.warn('[SecurityGuard] Client kicked:', {
+          ip,
+          userId: userId || null,
+          role: body && body.role ? String(body.role).slice(0, 24) : 'unknown',
+          path: body && body.path ? String(body.path).slice(0, 64) : '/',
+          reason: body && body.reason ? String(body.reason).slice(0, 140) : 'unspecified'
+        });
+        return sendJson(res, 200, { ok: true, revoked: Boolean(tok) });
       }
 
       // AUTH: Check if a Username exists (for availability & device check)
@@ -4542,7 +4564,10 @@ const server = http.createServer(async (req, res) => {
     const headers = {
       'Content-Type': contentType,
       'Cache-Control': ext === '.mp4' ? 'public, max-age=86400' : 'no-store, no-cache, must-revalidate, proxy-revalidate',
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'same-origin',
+      'Permissions-Policy': 'geolocation=(), microphone=()'
     };
     if (ext !== '.mp4') {
       headers['Pragma'] = 'no-cache';
