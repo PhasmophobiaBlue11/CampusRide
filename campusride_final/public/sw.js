@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.30';
+const CACHE_NAME = 'campusride-app-v10.31';
 
 const PRECACHE_ASSETS = [
   '/',

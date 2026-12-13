@@ -4557,7 +4557,8 @@ const server = http.createServer(async (req, res) => {
       '.mp4': 'video/mp4',
       '.apk': 'application/vnd.android.package-archive',
       '.exe': 'application/vnd.microsoft.portable-executable',
-      '.zip': 'application/zip'
+      '.zip': 'application/zip',
+      '.mobileconfig': 'application/x-apple-aspen-config'
     };
 
     const contentType = mimeTypes[ext] || 'application/octet-stream';
