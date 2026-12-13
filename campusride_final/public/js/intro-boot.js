@@ -6,7 +6,7 @@
   if (window.__crIntroBooted) return;
   window.__crIntroBooted = true;
 
-  const VERSION_TAG = '2026-12-12-2';
+  const VERSION_TAG = '2026-12-13-2';
   const callbacks = [];
   let finished = false;
   let active = false;
@@ -103,11 +103,12 @@
     <video
       id="cr-startup-intro-video"
       src="${videoSrc}"
+      poster="data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs="
       autoplay
       playsinline
       webkit-playsinline
       preload="auto"
-      style="width:100%;height:100%;object-fit:cover;object-position:center center;background:#03070d;pointer-events:none;display:block;margin:0;padding:0;"
+      style="width:100%;height:100%;object-fit:cover;object-position:center center;background:#03070d;pointer-events:none;display:block;margin:0;padding:0;opacity:0;transition:opacity 0.16s ease;"
     ></video>
     <button
       type="button"
@@ -177,12 +178,21 @@
     return;
   }
 
+  const revealVideo = () => {
+    try { if (video) video.style.opacity = '1'; } catch {}
+  };
+
   video.addEventListener('playing', () => {
+    revealVideo();
     if (loadFailSafe) { clearTimeout(loadFailSafe); loadFailSafe = null; }
     if (!playFailSafe) {
       playFailSafe = setTimeout(finishIntro, 5200);
     }
   }, { once: true });
+
+  video.addEventListener('timeupdate', () => {
+    if (video.currentTime > 0) revealVideo();
+  });
 
   video.addEventListener('ended', finishIntro, { once: true });
   video.addEventListener('error', finishIntro, { once: true });

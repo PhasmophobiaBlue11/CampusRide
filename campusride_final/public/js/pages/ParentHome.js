@@ -1160,13 +1160,17 @@ class ParentHomePage {
           }
 
           const name = payload.child_name || 'Student';
-          const meta = ParentHomePage.formatTransitMeta(payload.event_type, payload.location_type);
+          const locType = payload.location_type || (payload.trip_period === 'afternoon'
+            ? (payload.event_type === 'picked_up' ? 'school' : 'home')
+            : (payload.event_type === 'picked_up' ? 'home' : 'school'));
+          const meta = ParentHomePage.formatTransitMeta(payload.event_type, locType);
+          const notifTag = `campusride-student-${payload.child_id || '1'}-${payload.event_type}-${locType}-${payload.id || Date.now()}`;
           if (payload.event_type === 'picked_up') {
             window.showToast(`${meta.icon} ${name}: ${meta.status} (${payload.van_label || 'Van'}) — Tap Refresh to update list`, 'success');
-            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`, `campusride-student-${payload.child_id || '1'}-picked_up`);
+            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} by ${payload.van_label || 'Van'}.`, notifTag);
           } else if (payload.event_type === 'dropped') {
             window.showToast(`${meta.icon} ${name}: ${meta.status} safely! — Tap Refresh to update list`, 'info');
-            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`, `campusride-student-${payload.child_id || '1'}-dropped`);
+            ParentHomePage.showNativeAndroidNotification(`${meta.icon} ${name} ${meta.status}`, `${name} was ${meta.status.toLowerCase()} safely by ${payload.van_label || 'Van'}.`, notifTag);
           }
         } catch {}
       });
