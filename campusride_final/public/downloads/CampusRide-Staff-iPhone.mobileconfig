@@ -376,7 +376,7 @@
 			5mXkoq3wAAAAAElFTkSuQmCC
 			</data>
 			<key>IgnoreManifestScope</key>
-			<false/>
+			<true/>
 			<key>IsRemovable</key>
 			<true/>
 			<key>Label</key>

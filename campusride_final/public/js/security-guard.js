@@ -243,8 +243,8 @@
     const style = document.createElement('style');
     style.id = 'cr-sec-style';
     style.textContent =
-      'html, body, body * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } ' +
-      'input, textarea, select, [data-allow-select="true"] { -webkit-user-select: text !important; user-select: text !important; }';
+      'body *:not(input):not(textarea):not(select):not([data-allow-select="true"]) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } ' +
+      'input, textarea, select, [data-allow-select="true"] { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; }';
     (document.head || document.documentElement).appendChild(style);
   } catch {}
 
