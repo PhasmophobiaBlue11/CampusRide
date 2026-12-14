@@ -968,7 +968,7 @@ class CampusRideScannerEngine {
       }
     }
 
-    this.scheduleTick(this.barcodeDetector ? 90 : 110);
+    this.scheduleTick(this.barcodeDetector ? 45 : 65);
   }
 
   sampleBrightness(video) {

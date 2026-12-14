@@ -6,6 +6,11 @@ class EntryExitScannerPage {
   static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
+  static lastAutoAcceptedKey = null;
+  static lastAutoAcceptedAt = 0;
+  static scanInFlight = false;
+  static activeScanKey = null;
+  static queuedScan = null;
 
   static render() {
     const isEntry = EntryExitScannerPage.currentMode === 'entry';
@@ -149,6 +154,12 @@ class EntryExitScannerPage {
   static switchMode(mode) {
     if (EntryExitScannerPage.currentMode === mode) return;
     EntryExitScannerPage.currentMode = mode;
+    // Reset same-QR cooldown immediately so switching Entry <-> Exit scans the same QR without delay
+    EntryExitScannerPage.lastScannedPayload = null;
+    EntryExitScannerPage.lastScanTimestamp = 0;
+    EntryExitScannerPage.lastAutoAcceptedKey = null;
+    EntryExitScannerPage.lastAutoAcceptedAt = 0;
+    EntryExitScannerPage.queuedScan = null;
     const isEntry = mode === 'entry';
 
     const entryBtn = document.getElementById('scanner-mode-entry-btn');
@@ -303,27 +314,46 @@ class EntryExitScannerPage {
 
   static handleScannedCode(payload) {
     const now = Date.now();
-    // 2.5 second debounce to prevent rapid duplicate scanning of the same physical QR pass
-    if (payload === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 2500) {
+    const mode = EntryExitScannerPage.currentMode;
+    const scanKey = `${mode}:${payload}`;
+
+    // Fast 80ms cooldown for continuous scanning; suppress duplicate same-mode error for 1.2s right after a verified scan
+    if (scanKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 80) {
+      return;
+    }
+    if (scanKey === EntryExitScannerPage.lastAutoAcceptedKey && (now - EntryExitScannerPage.lastAutoAcceptedAt) < 1200) {
       return;
     }
 
-    EntryExitScannerPage.lastScannedPayload = payload;
+    if (EntryExitScannerPage.scanInFlight) {
+      // If mode switched or a different QR appeared while an API call is still finishing, queue it to fire immediately next
+      if (scanKey !== EntryExitScannerPage.activeScanKey) {
+        EntryExitScannerPage.queuedScan = { qrPayload: payload, scanType: mode };
+      }
+      return;
+    }
+
+    EntryExitScannerPage.lastScannedPayload = scanKey;
     EntryExitScannerPage.lastScanTimestamp = now;
 
     // Process scan asynchronously; CAMERA CONTINUES RUNNING!
-    EntryExitScannerPage.processScan(payload);
+    return EntryExitScannerPage.processScan(payload, mode);
   }
 
-  static async processScan(qrPayload) {
-    const mode = EntryExitScannerPage.currentMode;
+  static async processScan(qrPayload, explicitMode = null) {
+    const mode = explicitMode || EntryExitScannerPage.currentMode;
+    const scanKey = `${mode}:${qrPayload}`;
     const feedbackBox = document.getElementById('gate-scan-feedback');
+    EntryExitScannerPage.scanInFlight = true;
+    EntryExitScannerPage.activeScanKey = scanKey;
 
     try {
       const res = await window.api.request('/api/scanner/scan', {
         method: 'POST',
         body: JSON.stringify({ qrPayload, scanType: mode })
       });
+      EntryExitScannerPage.lastAutoAcceptedKey = scanKey;
+      EntryExitScannerPage.lastAutoAcceptedAt = Date.now();
 
       const timeStr = new Date(res.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -373,6 +403,16 @@ class EntryExitScannerPage {
           <div>${err.message}</div>
         `;
         try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+      }
+    } finally {
+      EntryExitScannerPage.scanInFlight = false;
+      EntryExitScannerPage.activeScanKey = null;
+      const nextQueued = EntryExitScannerPage.queuedScan;
+      if (nextQueued) {
+        EntryExitScannerPage.queuedScan = null;
+        EntryExitScannerPage.lastScannedPayload = `${nextQueued.scanType}:${nextQueued.qrPayload}`;
+        EntryExitScannerPage.lastScanTimestamp = Date.now();
+        await EntryExitScannerPage.processScan(nextQueued.qrPayload, nextQueued.scanType);
       }
     }
   }

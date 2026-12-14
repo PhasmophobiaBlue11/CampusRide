@@ -4,6 +4,7 @@ class InfoScannerPage {
   static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
+  static scanInFlight = false;
 
   static render() {
     return `
@@ -148,7 +149,8 @@ class InfoScannerPage {
 
   static handleScannedCode(payload) {
     const now = Date.now();
-    if (payload === InfoScannerPage.lastScannedPayload && (now - InfoScannerPage.lastScanTimestamp) < 2500) {
+    if (InfoScannerPage.scanInFlight) return;
+    if (payload === InfoScannerPage.lastScannedPayload && (now - InfoScannerPage.lastScanTimestamp) < 80) {
       return;
     }
 
@@ -192,6 +194,7 @@ class InfoScannerPage {
   }
 
   static async lookupDriverStatus(params) {
+    InfoScannerPage.scanInFlight = true;
     const resultBox = document.getElementById('info-scan-result-card');
     if (resultBox) {
       resultBox.classList.remove('hidden');
@@ -323,6 +326,8 @@ class InfoScannerPage {
         `;
       }
       window.showToast(err.message, 'error');
+    } finally {
+      InfoScannerPage.scanInFlight = false;
     }
   }
 

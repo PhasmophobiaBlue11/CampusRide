@@ -1565,7 +1565,7 @@ function formatStudentTransitNotification(childName, vanLabel, driverName, actio
   };
 }
 
-async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, action, locationType, tripPeriod, markedBy, now, skipBackup = false }) {
+async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, action, locationType, tripPeriod, markedBy, now, skipBackup = false, skipPushAwait = false }) {
   const ts = now || new Date().toISOString();
   const loc = resolveStudentLocationType(vanId, action, locationType, ts);
   const trip = resolveTripPeriod(tripPeriod, action, loc, ts);
@@ -1600,7 +1600,7 @@ async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, a
       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
     `).run(generateId('notif'), child.parent_id, logEntry.van_id, logEntry.van_label, action, ts, copy.body, ts);
 
-    await dispatchWebPushToUsers([child.parent_id], {
+    const pushPromise = dispatchWebPushToUsers([child.parent_id], {
       title: copy.title,
       body: copy.body,
       tag: `campusride-student-${child.id}-${action}`,
@@ -1608,7 +1608,10 @@ async function recordStudentTransitEvent({ child, vanId, vanLabel, driverName, a
       eventType: action,
       locationType: loc,
       timestamp: ts
-    });
+    }).catch(() => {});
+    if (!skipPushAwait) {
+      await pushPromise;
+    }
   }
 
   firebaseHydrated = true;
@@ -3276,14 +3279,14 @@ const server = http.createServer(async (req, res) => {
 
         if (parentIdsForPush.length > 0) {
           const isEntryScan = scanType === 'entry';
-          await dispatchWebPushToUsers(parentIdsForPush, {
+          dispatchWebPushToUsers(parentIdsForPush, {
             title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
             body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
             tag: `campusride-gate-${driver.id}-${scanType}`,
             url: '/parent/mobile',
             eventType: scanType,
             timestamp: now
-          });
+          }).catch(() => {});
         }
 
         // Auto-drop at School: when a transport van enters campus gate, mark all currently Morning Picked Up students as Dropped at School
@@ -3306,7 +3309,8 @@ const server = http.createServer(async (req, res) => {
                   tripPeriod: 'morning',
                   markedBy: `Gate Auto-Drop (${scannedBy})`,
                   now,
-                  skipBackup: true
+                  skipBackup: true,
+                  skipPushAwait: true
                 });
                 autoDroppedCount++;
               }
@@ -3333,8 +3337,9 @@ const server = http.createServer(async (req, res) => {
         };
 
         broadcastEvent('scan_recorded', scanResult);
-        saveBackupJson();
-        return sendJson(res, 200, scanResult);
+        sendJson(res, 200, scanResult);
+        setImmediate(() => saveBackupJson());
+        return;
       }
 
       // REGISTRATION SCANNER: Register vehicle from plain-text QR (§7.5)
