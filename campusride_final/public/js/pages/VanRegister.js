@@ -90,6 +90,14 @@ class VanRegisterPage {
               <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear Selected Date Logs">🧹</button>
             </div>
             <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <button type="button" id="delete-day-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
+                <span>📅</span><span>Delete Day Driver Logs</span>
+              </button>
+              <button type="button" id="delete-day-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
+                <span>📅</span><span>Delete Day Staff Logs</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
               <button type="button" id="delete-all-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black flex items-center justify-center gap-1">
                 <span>🗑️</span><span>Delete All Driver Logs</span>
               </button>
@@ -121,6 +129,12 @@ class VanRegisterPage {
             </button>
             <button id="clear-day-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition border border-slate-200 dark:border-slate-700 cursor-pointer">
               <span>🧹</span> <span>Clear View Logs</span>
+            </button>
+            <button id="delete-day-driver-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition border border-amber-200 dark:border-amber-800/60 cursor-pointer">
+              <span>📅</span> <span>Delete Day Driver Logs</span>
+            </button>
+            <button id="delete-day-staff-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
+              <span>📅</span> <span>Delete Day Staff Logs</span>
             </button>
             <button id="delete-all-driver-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-xs font-bold transition border border-amber-200 dark:border-amber-800/60 cursor-pointer">
               <span>🗑️</span> <span>Delete All Driver Logs</span>
@@ -434,26 +448,36 @@ class VanRegisterPage {
       };
     }
 
-    // Separate Delete All Driver Logs & Delete All Staff Logs buttons (across all dates)
-    const bindDeleteAllEntity = (btnId, entityType, entityLabel) => {
+    // Separate Selected-Day & All-Dates Delete Driver/Staff Logs buttons
+    const bindDeleteEntityLogs = (btnId, entityType, entityLabel, selectedDayOnly = false) => {
       const btn = document.getElementById(btnId);
       if (!btn) return;
       btn.onclick = async () => {
         const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
-        if (!confirm(`Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`)) {
+        const targetDate = dateInput?.value || new Date().toISOString().slice(0, 10);
+        const promptMsg = selectedDayOnly
+          ? `Delete ${entityLabel} logs ONLY for ${targetDate}? Other dates and ${otherLabel} logs will remain untouched. This action cannot be undone.`
+          : `Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`;
+        if (!confirm(promptMsg)) {
           return;
         }
         try {
-          const res = await window.api.request(`/api/logs?entityType=${entityType}`, { method: 'DELETE' });
-          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)`, 'info');
+          const url = selectedDayOnly
+            ? `/api/logs?entityType=${entityType}&date=${encodeURIComponent(targetDate)}`
+            : `/api/logs?entityType=${entityType}`;
+          const res = await window.api.request(url, { method: 'DELETE' });
+          const suffix = selectedDayOnly ? ` for ${targetDate}` : '';
+          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)${suffix}`, 'info');
           VanRegisterPage.loadLogs();
         } catch (err) {
           window.showToast(err.message || `Failed to delete ${entityLabel} logs`, 'error');
         }
       };
     };
-    bindDeleteAllEntity('delete-all-driver-logs-btn', 'driver', 'Driver');
-    bindDeleteAllEntity('delete-all-staff-logs-btn', 'staff', 'Staff');
+    bindDeleteEntityLogs('delete-day-driver-logs-btn', 'driver', 'Driver', true);
+    bindDeleteEntityLogs('delete-day-staff-logs-btn', 'staff', 'Staff', true);
+    bindDeleteEntityLogs('delete-all-driver-logs-btn', 'driver', 'Driver', false);
+    bindDeleteEntityLogs('delete-all-staff-logs-btn', 'staff', 'Staff', false);
 
     // Delegated single-log delete handler
     const tbody = document.getElementById('logs-table-body');

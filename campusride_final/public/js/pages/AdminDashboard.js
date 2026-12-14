@@ -189,6 +189,14 @@ class AdminDashboardPage {
                 <button type="button" id="admin-log-filter-staff" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
               </div>
               <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                <button type="button" id="admin-delete-day-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
+                  <span>📅</span><span>Delete Day Driver Logs</span>
+                </button>
+                <button type="button" id="admin-delete-day-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
+                  <span>📅</span><span>Delete Day Staff Logs</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
                 <button type="button" id="admin-delete-all-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black flex items-center justify-center gap-1">
                   <span>🗑️</span><span>Delete All Driver Logs</span>
                 </button>
@@ -447,6 +455,12 @@ class AdminDashboardPage {
                   👔 Staff
                 </button>
               </div>
+              <button type="button" id="admin-delete-day-driver-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer transition">
+                📅 Delete Day Driver Logs
+              </button>
+              <button type="button" id="admin-delete-day-staff-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold cursor-pointer transition">
+                📅 Delete Day Staff Logs
+              </button>
               <button type="button" id="admin-delete-all-driver-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer transition">
                 🗑️ Delete All Driver Logs
               </button>
@@ -869,26 +883,36 @@ class AdminDashboardPage {
       };
     }
 
-    // Separate Delete All Driver Logs & Delete All Staff Logs buttons
-    const bindAdminDeleteAll = (btnId, entityType, entityLabel) => {
+    // Separate Selected-Day & All-Dates Delete Driver/Staff Logs buttons
+    const bindAdminDeleteLogs = (btnId, entityType, entityLabel, selectedDayOnly = false) => {
       const btn = document.getElementById(btnId);
       if (!btn) return;
       btn.onclick = async () => {
         const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
-        if (!confirm(`Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`)) {
+        const targetDate = AdminDashboardPage.selectedDate || new Date().toISOString().slice(0, 10);
+        const promptMsg = selectedDayOnly
+          ? `Delete ${entityLabel} logs ONLY for ${targetDate}? Other dates and ${otherLabel} logs will remain untouched. This action cannot be undone.`
+          : `Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`;
+        if (!confirm(promptMsg)) {
           return;
         }
         try {
-          const res = await window.api.request(`/api/logs?entityType=${entityType}`, { method: 'DELETE' });
-          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)`, 'info');
+          const url = selectedDayOnly
+            ? `/api/logs?entityType=${entityType}&date=${encodeURIComponent(targetDate)}`
+            : `/api/logs?entityType=${entityType}`;
+          const res = await window.api.request(url, { method: 'DELETE' });
+          const suffix = selectedDayOnly ? ` for ${targetDate}` : '';
+          window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)${suffix}`, 'info');
           reloadAdminLogs(false);
         } catch (err) {
           window.showToast(err.message || `Failed to delete ${entityLabel} logs`, 'error');
         }
       };
     };
-    bindAdminDeleteAll('admin-delete-all-driver-logs-btn', 'driver', 'Driver');
-    bindAdminDeleteAll('admin-delete-all-staff-logs-btn', 'staff', 'Staff');
+    bindAdminDeleteLogs('admin-delete-day-driver-logs-btn', 'driver', 'Driver', true);
+    bindAdminDeleteLogs('admin-delete-day-staff-logs-btn', 'staff', 'Staff', true);
+    bindAdminDeleteLogs('admin-delete-all-driver-logs-btn', 'driver', 'Driver', false);
+    bindAdminDeleteLogs('admin-delete-all-staff-logs-btn', 'staff', 'Staff', false);
 
     // 8. Log filter buttons
     const filterAllBtn = document.getElementById('admin-log-filter-all');
