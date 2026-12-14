@@ -3196,20 +3196,59 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
-        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit'
-        if (!qrPayload || !scanType) return sendError(res, 400, 'QR payload and scanType are required');
-
-        // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
-        if (!qrPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
-          return sendError(res, 400, 'Not an entry/exit QR — this scanner only accepts CampusRide pass QR codes.');
+        const { qrPayload, plateNumber, scanMethod, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit'
+        if ((!qrPayload && !plateNumber) || !scanType) {
+          return sendError(res, 400, 'QR payload or plate number and scanType are required');
+        }
+        if (scanType !== 'entry' && scanType !== 'exit') {
+          return sendError(res, 400, 'Invalid scanType (must be entry or exit).');
         }
 
-        const driverId = qrPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
-        const driver = db.prepare(`
-          SELECT * FROM drivers
-          WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
-        `).get(driverId, driverId, driverId);
-        if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
+        const isPlateScan = Boolean(plateNumber) || (typeof qrPayload === 'string' && qrPayload.startsWith('CAMPUSRIDE:PLATE:'));
+        let driver = null;
+        let driverId = '';
+        let loggedIdentifier = qrPayload || '';
+
+        if (isPlateScan) {
+          const rawPlateInput = String(plateNumber || qrPayload.replace('CAMPUSRIDE:PLATE:', '')).trim();
+          const cleanPlate = rawPlateInput.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+          if (!cleanPlate) return sendError(res, 400, 'Vehicle plate number cannot be empty.');
+
+          driver = db.prepare(`
+            SELECT * FROM drivers
+            WHERE van_no IS NOT NULL AND trim(van_no) != ''
+              AND upper(replace(replace(van_no, ' ', ''), '-', '')) = ?
+            LIMIT 1
+          `).get(cleanPlate);
+
+          if (!driver) {
+            // Fallback for manual input matching label/id
+            driver = db.prepare(`
+              SELECT * FROM drivers
+              WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
+              LIMIT 1
+            `).get(rawPlateInput, rawPlateInput, rawPlateInput);
+          }
+
+          if (!driver) {
+            return sendError(res, 404, `No registered vehicle or staff matches plate "${rawPlateInput}".`);
+          }
+          driverId = driver.id;
+          loggedIdentifier = `PLATE:${cleanPlate}`;
+        } else {
+          // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
+          if (!qrPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
+            return sendError(res, 400, 'Not an entry/exit QR — this scanner only accepts CampusRide pass QR codes.');
+          }
+
+          driverId = qrPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
+          driver = db.prepare(`
+            SELECT * FROM drivers
+            WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
+          `).get(driverId, driverId, driverId);
+          if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
+          loggedIdentifier = qrPayload;
+        }
 
         // Alternation enforcement:
         // Find last event for this vehicle/staff
@@ -3239,11 +3278,11 @@ const server = http.createServer(async (req, res) => {
         db.prepare(`
           INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(logId, qrPayload, driver.id, driver.driver_name, driver.label, scanType, scannedBy, now);
+        `).run(logId, loggedIdentifier, driver.id, driver.driver_name, driver.label, scanType, scannedBy, now);
 
         pushToFirebase(`van_logs/${logId}`, {
           id: logId,
-          qr_identifier: qrPayload,
+          qr_identifier: loggedIdentifier,
           driver_id: driver.id,
           driver_name: driver.driver_name,
           driver_label: driver.label,
@@ -3319,6 +3358,7 @@ const server = http.createServer(async (req, res) => {
         const scanResult = {
           success: true,
           event_type: scanType,
+          scanMethod: isPlateScan ? 'plate' : (scanMethod || 'qr'),
           autoDroppedCount,
           tripTransition,
           driver: {

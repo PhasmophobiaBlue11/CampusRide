@@ -803,9 +803,10 @@ class CameraScannerModal {
 
 window.CameraScannerModal = CameraScannerModal;
 
-// High-Speed Continuous Gate & Info QR Scanner Engine
-// Features: HD resolution + continuous autofocus, 2-pass HD center-crop long-range decoding,
-// GPay-style smart auto-zoom, and ambient-darkness-only auto-flashlight (torch).
+// High-Speed Continuous Gate & Info Scanner Engine
+// Features: HD resolution + continuous autofocus, 2-pass HD center-crop QR decoding,
+// live motion-tracking spotlight with selective background blur (for QR & Number Plates),
+// GPay-style zoom, and ambient-darkness-only auto-flashlight (torch).
 class CampusRideScannerEngine {
   constructor(opts = {}) {
     this.videoId = opts.videoId;
@@ -814,7 +815,16 @@ class CampusRideScannerEngine {
     this.torchBtnId = opts.torchBtnId;
     this.zoomBtnId = opts.zoomBtnId;
     this.statusBadgeId = opts.statusBadgeId;
+    this.focusBoxId = opts.focusBoxId || null;
+    this.focusTagId = opts.focusTagId || null;
+    this.blurTopId = opts.blurTopId || null;
+    this.blurBottomId = opts.blurBottomId || null;
+    this.blurLeftId = opts.blurLeftId || null;
+    this.blurRightId = opts.blurRightId || null;
+
+    this.scanKind = opts.scanKind || 'qr'; // 'plate' | 'qr'
     this.onDecode = opts.onDecode || (() => {});
+    this.onPlateFrame = opts.onPlateFrame || null;
 
     this.stream = null;
     this.track = null;
@@ -823,6 +833,8 @@ class CampusRideScannerEngine {
     this.isPaused = false;
     this.timerId = null;
     this.detectBusy = false;
+    this.plateBusy = false;
+    this.plateOcrRequestedAt = 0;
 
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
@@ -831,10 +843,12 @@ class CampusRideScannerEngine {
     this.lumaCanvas.height = 24;
     this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true });
     this.barcodeDetector = null;
+    this.cv = window.CampusRidePlateCV ? new window.CampusRidePlateCV.PlateLocatorAndOcr() : null;
 
     this.cycleCount = 0;
     this.lastMatchAt = Date.now();
     this.lastLumaAt = 0;
+    this.lastPlateOcrAt = 0;
     this.darkStreak = 0;
 
     this.torchSupported = false;
@@ -843,8 +857,206 @@ class CampusRideScannerEngine {
 
     this.hwZoomSupported = false;
     this.currentZoom = 1;
-    this.zoomMode = 'auto'; // 'auto' | 'manual'
+    this.zoomMode = 'manual';
     this.lastZoomStepAt = 0;
+
+    // Spotlight tracking state (percentages 0..100 inside viewport)
+    const rest = this.getRestBox();
+    this.curSpot = { ...rest };
+    this.targetSpot = { ...rest };
+    this.lastTargetNormBox = null;
+    this.lastCandidateSeenAt = 0;
+    this.lockHighlightUntil = 0;
+    this.lockStateClass = '';
+    this.lockLabel = '';
+    this.animRafId = null;
+  }
+
+  getRestBox() {
+    return this.scanKind === 'plate'
+      ? { x: 11, y: 31, w: 78, h: 36 }
+      : { x: 20, y: 20, w: 60, h: 60 };
+  }
+
+  hasSpotlightUi() {
+    return Boolean(this.focusBoxId && document.getElementById(this.focusBoxId));
+  }
+
+  setScanKind(kind) {
+    if (kind !== 'plate' && kind !== 'qr') return;
+    this.scanKind = kind;
+    this.lastTargetNormBox = null;
+    this.lastCandidateSeenAt = 0;
+    this.lockHighlightUntil = 0;
+    this.lockStateClass = '';
+    this.targetSpot = { ...this.getRestBox() };
+    this.updateSpotlightDom();
+    this.updateControlsUi();
+    // Kick loop promptly
+    if (this.isRunning && !this.isPaused) {
+      this.scheduleTick(20);
+    }
+  }
+
+  flashSpotlight(label, stateClass = 'is-locked', durationMs = 1700, normBox = null) {
+    this.lockStateClass = stateClass;
+    this.lockLabel = label || '';
+    this.lockHighlightUntil = Date.now() + durationMs;
+    if (normBox) {
+      const video = document.getElementById(this.videoId);
+      const vpBox = this.mapNormVideoToViewportPct(video, normBox);
+      if (vpBox) {
+        this.targetSpot = vpBox;
+        this.lastTargetNormBox = normBox;
+        this.lastCandidateSeenAt = Date.now();
+      }
+    }
+    this.updateSpotlightDom();
+  }
+
+  mapNormVideoToViewportPct(video, normBox) {
+    if (!video || !normBox || !video.videoWidth || !video.videoHeight) return null;
+    const viewport = video.parentElement;
+    if (!viewport) return null;
+
+    const cw = viewport.clientWidth || 320;
+    const ch = viewport.clientHeight || 320;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+
+    // Account for object-fit: cover cropping
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const drawnW = vw * coverScale;
+    const drawnH = vh * coverScale;
+    const cropX = (drawnW - cw) / 2;
+    const cropY = (drawnH - ch) / 2;
+
+    let x1 = ((normBox.x * drawnW - cropX) / cw) * 100;
+    let y1 = ((normBox.y * drawnH - cropY) / ch) * 100;
+    let x2 = (((normBox.x + normBox.w) * drawnW - cropX) / cw) * 100;
+    let y2 = (((normBox.y + normBox.h) * drawnH - cropY) / ch) * 100;
+
+    // Adjust for CSS digital zoom if hardware zoom isn't active
+    if (!this.hwZoomSupported && this.currentZoom > 1.05) {
+      const z = Math.min(this.currentZoom, 2.0);
+      x1 = (x1 - 50) * z + 50;
+      x2 = (x2 - 50) * z + 50;
+      y1 = (y1 - 50) * z + 50;
+      y2 = (y2 - 50) * z + 50;
+    }
+
+    const w = Math.max(18, Math.min(90, x2 - x1));
+    const h = Math.max(14, Math.min(84, y2 - y1));
+    const x = Math.max(3, Math.min(97 - w, x1));
+    const y = Math.max(4, Math.min(96 - h, y1));
+
+    return { x, y, w, h };
+  }
+
+  startSpotlightLoop() {
+    if (this.animRafId) cancelAnimationFrame(this.animRafId);
+    const step = () => {
+      if (!this.isRunning) return;
+      if (this.hasSpotlightUi()) {
+        const now = Date.now();
+        const rest = this.getRestBox();
+        let goal = this.targetSpot;
+
+        // If no recent target detected, softly glide back to searching rest frame with subtle breathing sweep
+        if (now - this.lastCandidateSeenAt > 480 && now > this.lockHighlightUntil) {
+          const t = now * 0.0022;
+          goal = {
+            x: rest.x + Math.sin(t) * 1.4,
+            y: rest.y + Math.cos(t * 0.85) * 1.6,
+            w: rest.w,
+            h: rest.h
+          };
+          this.targetSpot = goal;
+        }
+
+        const alpha = 0.24;
+        this.curSpot.x += (goal.x - this.curSpot.x) * alpha;
+        this.curSpot.y += (goal.y - this.curSpot.y) * alpha;
+        this.curSpot.w += (goal.w - this.curSpot.w) * alpha;
+        this.curSpot.h += (goal.h - this.curSpot.h) * alpha;
+
+        this.updateSpotlightDom();
+      }
+      this.animRafId = requestAnimationFrame(step);
+    };
+    this.animRafId = requestAnimationFrame(step);
+  }
+
+  updateSpotlightDom() {
+    const box = this.focusBoxId ? document.getElementById(this.focusBoxId) : null;
+    if (!box) return;
+
+    const topEl = this.blurTopId ? document.getElementById(this.blurTopId) : null;
+    const bottomEl = this.blurBottomId ? document.getElementById(this.blurBottomId) : null;
+    const leftEl = this.blurLeftId ? document.getElementById(this.blurLeftId) : null;
+    const rightEl = this.blurRightId ? document.getElementById(this.blurRightId) : null;
+    const tagEl = this.focusTagId ? document.getElementById(this.focusTagId) : null;
+
+    const x = Math.max(2, Math.min(96, this.curSpot.x));
+    const y = Math.max(2, Math.min(96, this.curSpot.y));
+    const w = Math.max(16, Math.min(96 - x, this.curSpot.w));
+    const h = Math.max(12, Math.min(96 - y, this.curSpot.h));
+
+    box.style.left = `${x.toFixed(2)}%`;
+    box.style.top = `${y.toFixed(2)}%`;
+    box.style.width = `${w.toFixed(2)}%`;
+    box.style.height = `${h.toFixed(2)}%`;
+
+    if (topEl) {
+      topEl.style.left = '0%';
+      topEl.style.top = '0%';
+      topEl.style.width = '100%';
+      topEl.style.height = `${y.toFixed(2)}%`;
+    }
+    if (bottomEl) {
+      const botTop = y + h;
+      bottomEl.style.left = '0%';
+      bottomEl.style.top = `${botTop.toFixed(2)}%`;
+      bottomEl.style.width = '100%';
+      bottomEl.style.height = `${Math.max(0, 100 - botTop).toFixed(2)}%`;
+    }
+    if (leftEl) {
+      leftEl.style.left = '0%';
+      leftEl.style.top = `${y.toFixed(2)}%`;
+      leftEl.style.width = `${x.toFixed(2)}%`;
+      leftEl.style.height = `${h.toFixed(2)}%`;
+    }
+    if (rightEl) {
+      const rightLeft = x + w;
+      rightEl.style.left = `${rightLeft.toFixed(2)}%`;
+      rightEl.style.top = `${y.toFixed(2)}%`;
+      rightEl.style.width = `${Math.max(0, 100 - rightLeft).toFixed(2)}%`;
+      rightEl.style.height = `${h.toFixed(2)}%`;
+    }
+
+    const now = Date.now();
+    const isLocked = now < this.lockHighlightUntil;
+    const isTracking = !isLocked && (now - this.lastCandidateSeenAt < 450);
+
+    box.classList.toggle('mode-plate', this.scanKind === 'plate');
+    box.classList.toggle('mode-qr', this.scanKind === 'qr');
+    box.classList.toggle('is-tracking', isTracking);
+    box.classList.toggle('is-locked', isLocked && this.lockStateClass !== 'is-error');
+    box.classList.toggle('is-error', isLocked && this.lockStateClass === 'is-error');
+
+    if (tagEl) {
+      if (isLocked && this.lockLabel) {
+        tagEl.textContent = this.lockLabel;
+      } else if (isTracking) {
+        tagEl.textContent = this.scanKind === 'plate'
+          ? (this.plateBusy ? '🔎 Reading Number Plate...' : '🪪 Plate Detected — Focusing')
+          : '📷 QR Detected — Locking';
+      } else {
+        tagEl.textContent = this.scanKind === 'plate'
+          ? (this.plateBusy ? '🔎 Reading Number Plate...' : '🪪 Point Camera at Number Plate')
+          : '📷 Point Camera at Gate QR Pass';
+      }
+    }
   }
 
   async start() {
@@ -877,7 +1089,7 @@ class CampusRideScannerEngine {
         ? (this.track.getCapabilities() || {})
         : {};
 
-      // Enable continuous autofocus for sharp QRs at any distance
+      // Enable continuous autofocus for sharp QRs & license plates at any distance
       if (this.track && Array.isArray(this.caps.focusMode) && this.caps.focusMode.includes('continuous')) {
         try { await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
       }
@@ -890,6 +1102,9 @@ class CampusRideScannerEngine {
           this.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
         } catch {}
       }
+      if (!this.cv && window.CampusRidePlateCV) {
+        this.cv = new window.CampusRidePlateCV.PlateLocatorAndOcr();
+      }
 
       this.isRunning = true;
       this.isPaused = false;
@@ -899,8 +1114,13 @@ class CampusRideScannerEngine {
       this.manualTorchLock = false;
       this.torchOn = false;
       this.zoomMode = 'manual';
+      const rest = this.getRestBox();
+      this.curSpot = { ...rest };
+      this.targetSpot = { ...rest };
+
       await this.setZoom(1, false);
       this.updateControlsUi();
+      this.startSpotlightLoop();
       this.scheduleTick(50);
     } catch (err) {
       console.warn('Camera start error:', err.message);
@@ -914,6 +1134,13 @@ class CampusRideScannerEngine {
     this.timerId = setTimeout(() => this.tick(), delayMs);
   }
 
+  triggerImmediatePlateScan() {
+    this.plateOcrRequestedAt = Date.now();
+    if (this.isRunning && !this.isPaused) {
+      this.scheduleTick(10);
+    }
+  }
+
   async tick() {
     if (!this.isRunning) return;
     const video = document.getElementById(this.videoId);
@@ -925,7 +1152,7 @@ class CampusRideScannerEngine {
     const now = Date.now();
     this.cycleCount++;
 
-    // 1. Dark-Only Auto-Flashlight check (~every 350ms, never turns on in bright light)
+    // 1. Dark-Only Auto-Flashlight check (~every 350ms)
     if (this.torchSupported && !this.torchOn && !this.manualTorchLock && (now - this.lastLumaAt) >= 350) {
       this.lastLumaAt = now;
       const avgLuma = this.sampleBrightness(video);
@@ -940,35 +1167,105 @@ class CampusRideScannerEngine {
       }
     }
 
-    // 2. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
+    // 2. Mode-Specific Detection + Live Spotlight Motion Tracking
     if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
       this.detectBusy = true;
       try {
-        let decoded = null;
-        if (this.barcodeDetector) {
-          try {
-            const barcodes = await this.barcodeDetector.detect(video);
-            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-              decoded = barcodes[0].rawValue;
+        if (this.scanKind === 'plate') {
+          // A. Fast 2ms plate localization to glide spotlight & blur background
+          let trackedBox = null;
+          if (this.cv) {
+            const det = this.cv.detectCandidateBox(video, 'plate');
+            if (det && det.found && det.normBox) {
+              trackedBox = det.normBox;
+              const vpBox = this.mapNormVideoToViewportPct(video, trackedBox);
+              if (vpBox) {
+                this.targetSpot = vpBox;
+                this.lastTargetNormBox = trackedBox;
+                this.lastCandidateSeenAt = Date.now();
+              }
             }
-          } catch {}
-        }
+          }
 
-        // Run jsQR when BarcodeDetector unavailable OR every 3rd cycle as an HD center-crop boost for tiny distant QRs
-        if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
-          decoded = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
-        }
+          // B. Run Number Plate OCR periodically or immediately when tapped
+          const forced = this.plateOcrRequestedAt > 0;
+          const intervalReady = (now - this.lastPlateOcrAt) >= (trackedBox ? 750 : 1200);
+          if (this.onPlateFrame && !this.plateBusy && (forced || intervalReady)) {
+            this.plateOcrRequestedAt = 0;
+            this.lastPlateOcrAt = now;
+            this.plateBusy = true;
+            const roi = trackedBox || this.lastTargetNormBox || { x: 0.12, y: 0.28, w: 0.76, h: 0.42 };
+            Promise.resolve(this.onPlateFrame(video, roi, { forced }))
+              .catch(() => {})
+              .finally(() => {
+                this.plateBusy = false;
+              });
+          }
+        } else {
+          // QR Scanner Mode: Exact QR box detection + pre-decode visual square tracking
+          let decoded = null;
+          let qrNormBox = null;
 
-        if (decoded) {
-          this.lastMatchAt = Date.now();
-          this.onDecode(decoded);
+          if (this.barcodeDetector) {
+            try {
+              const barcodes = await this.barcodeDetector.detect(video);
+              if (barcodes && barcodes.length > 0) {
+                const bc = barcodes[0];
+                if (bc.rawValue) decoded = bc.rawValue;
+                if (bc.boundingBox && video.videoWidth && video.videoHeight) {
+                  const bb = bc.boundingBox;
+                  const padX = bb.width * 0.12;
+                  const padY = bb.height * 0.12;
+                  qrNormBox = {
+                    x: Math.max(0.02, (bb.x - padX) / video.videoWidth),
+                    y: Math.max(0.02, (bb.y - padY) / video.videoHeight),
+                    w: Math.min(0.96, (bb.width + padX * 2) / video.videoWidth),
+                    h: Math.min(0.96, (bb.height + padY * 2) / video.videoHeight)
+                  };
+                }
+              }
+            } catch {}
+          }
+
+          if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
+            const jsRes = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
+            if (jsRes && jsRes.data) {
+              decoded = jsRes.data;
+              qrNormBox = jsRes.normBox || qrNormBox;
+            }
+          }
+
+          // Even before full QR decode finishes, track candidate QR squares in real time
+          if (!qrNormBox && this.cv && this.hasSpotlightUi()) {
+            const hint = this.cv.detectCandidateBox(video, 'qr');
+            if (hint && hint.found && hint.normBox) {
+              qrNormBox = hint.normBox;
+            }
+          }
+
+          if (qrNormBox) {
+            const vpBox = this.mapNormVideoToViewportPct(video, qrNormBox);
+            if (vpBox) {
+              this.targetSpot = vpBox;
+              this.lastTargetNormBox = qrNormBox;
+              this.lastCandidateSeenAt = Date.now();
+            }
+          }
+
+          if (decoded) {
+            this.lastMatchAt = Date.now();
+            if (qrNormBox) {
+              this.flashSpotlight('✓ QR Locked', 'is-locked', 1400, qrNormBox);
+            }
+            this.onDecode(decoded, { normBox: qrNormBox });
+          }
         }
       } finally {
         this.detectBusy = false;
       }
     }
 
-    this.scheduleTick(this.barcodeDetector ? 90 : 110);
+    this.scheduleTick(this.scanKind === 'plate' ? 95 : (this.barcodeDetector ? 90 : 110));
   }
 
   sampleBrightness(video) {
@@ -993,7 +1290,6 @@ class CampusRideScannerEngine {
 
     let sx = 0, sy = 0, sw = vw, sh = vh;
     if (centerCrop) {
-      // Crop center 52% square of native HD feed for 2x long-distance sharpness
       const box = Math.round(Math.min(vw, vh) * 0.54);
       sx = Math.round((vw - box) / 2);
       sy = Math.round((vh - box) / 2);
@@ -1015,7 +1311,36 @@ class CampusRideScannerEngine {
       const res = window.jsQR(imgData.data, dw, dh, {
         inversionAttempts: centerCrop ? 'attemptBoth' : 'dontInvert'
       });
-      return res && res.data ? res.data : null;
+      if (!res || !res.data) return null;
+
+      let normBox = null;
+      if (res.location) {
+        const pts = [
+          res.location.topLeftCorner,
+          res.location.topRightCorner,
+          res.location.bottomLeftCorner,
+          res.location.bottomRightCorner
+        ].filter(Boolean);
+        if (pts.length === 4) {
+          const minX = Math.min(...pts.map(p => p.x));
+          const maxX = Math.max(...pts.map(p => p.x));
+          const minY = Math.min(...pts.map(p => p.y));
+          const maxY = Math.max(...pts.map(p => p.y));
+          const vx1 = sx + (minX / dw) * sw;
+          const vx2 = sx + (maxX / dw) * sw;
+          const vy1 = sy + (minY / dh) * sh;
+          const vy2 = sy + (maxY / dh) * sh;
+          const padW = (vx2 - vx1) * 0.14;
+          const padH = (vy2 - vy1) * 0.14;
+          normBox = {
+            x: Math.max(0.02, (vx1 - padW) / vw),
+            y: Math.max(0.02, (vy1 - padH) / vh),
+            w: Math.min(0.96, ((vx2 - vx1) + padW * 2) / vw),
+            h: Math.min(0.96, ((vy2 - vy1) + padH * 2) / vh)
+          };
+        }
+      }
+      return { data: res.data, normBox };
     } catch {
       return null;
     }
@@ -1031,7 +1356,6 @@ class CampusRideScannerEngine {
         await this.track.applyConstraints({ advanced: [{ zoom: target }] });
       } catch {}
     } else {
-      // Visual CSS preview zoom fallback synced with center-crop HD decoder
       const video = document.getElementById(this.videoId);
       if (video) {
         video.style.transition = 'transform 0.28s ease-out';
@@ -1115,7 +1439,8 @@ class CampusRideScannerEngine {
         : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
     }
     if (statusBadge) {
-      const label = this.isPaused ? 'Paused' : this.torchOn ? 'Flash ON' : this.currentZoom > 1.15 ? `Zoom ${this.currentZoom.toFixed(1)}x` : 'Fast HD Scan';
+      const modeText = this.scanKind === 'plate' ? 'ANPR Plate Track' : 'Fast HD QR Scan';
+      const label = this.isPaused ? 'Paused' : this.torchOn ? 'Flash ON' : this.currentZoom > 1.15 ? `Zoom ${this.currentZoom.toFixed(1)}x` : modeText;
       statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${this.isPaused ? 'bg-slate-400' : 'bg-emerald-500 animate-ping'}"></span><span>${label}</span>`;
     }
   }
@@ -1125,6 +1450,10 @@ class CampusRideScannerEngine {
     if (this.timerId) {
       clearTimeout(this.timerId);
       this.timerId = null;
+    }
+    if (this.animRafId) {
+      cancelAnimationFrame(this.animRafId);
+      this.animRafId = null;
     }
     if (this.track && this.torchOn) {
       try { this.track.applyConstraints({ advanced: [{ torch: false }] }); } catch {}
