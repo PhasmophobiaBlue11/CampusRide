@@ -474,6 +474,7 @@ class EntryExitScannerPage {
       normBox,
       EntryExitScannerPage.allPasses || [],
       {
+        forced: Boolean(meta.forced),
         onStatus: (s) => {
           if (statusEl) statusEl.textContent = s;
         }

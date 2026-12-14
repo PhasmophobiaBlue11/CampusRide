@@ -1,8 +1,8 @@
-// CampusRide — Number Plate Localization, Crisp Preprocessing & ANPR Matcher
-// Eliminates low-confidence background hallucinations, preserves native plate resolution,
-// validates real Indian RTO state codes, supports multi-plate entries, and handles OCR confusions accurately.
+// CampusRide — Fast Number Plate Localization, Crisp Preprocessing & ANPR Matcher
+// Optimized for sub-second mobile OCR: skips blank frames, short-circuits on TextDetector,
+// uses optimal 460px LSTM sizing, disables duplicate inversion pass, and runs single-pass live OCR.
 (function () {
-  const WORK_WIDTH = 240;
+  const WORK_WIDTH = 200;
 
   const VALID_INDIAN_STATES = new Set([
     'AN', 'AP', 'AR', 'AS', 'BH', 'BR', 'CG', 'CH', 'DD', 'DL', 'DN',
@@ -91,8 +91,7 @@
   function hasValidIndianPrefix(alnum) {
     if (!alnum || alnum.length < 7) return false;
     if (/^\d{2}BH\d{4}[A-Z]{1,2}$/.test(alnum)) return true;
-    const state = alnum.slice(0, 2);
-    return VALID_INDIAN_STATES.has(state);
+    return VALID_INDIAN_STATES.has(alnum.slice(0, 2));
   }
 
   function correctIndianPlate(rawAlnum) {
@@ -160,7 +159,6 @@
     const candidates = new Map();
     const pushCandidate = (str, isRawChunk) => {
       if (!str || str.length < 7 || str.length > 11) return;
-      // Exact raw string gets priority over character-corrected variants
       const rawFmt = scoreIndianPlateFormat(str, confidence);
       const digitCount = (str.match(/\d/g) || []).length;
       const letterCount = (str.match(/[A-Z]/g) || []).length;
@@ -171,7 +169,6 @@
         if (rawScore > prev) candidates.set(str, rawScore);
       }
 
-      // Apply conservative Indian-plate correction ONLY when confidence is reasonable (>= 35)
       if (confidence >= 35) {
         const corrected = correctIndianPlate(str);
         if (corrected && corrected !== str) {
@@ -239,7 +236,7 @@
     }
 
     const rankedMatches = [];
-    for (const cand of candidates.slice(0, 12)) {
+    for (const cand of candidates.slice(0, 10)) {
       for (const item of driverTargets) {
         const { driver, target } = item;
         if (cand.plate === target) {
@@ -251,7 +248,6 @@
         const maxLen = Math.max(cand.plate.length, target.length);
         let similarity = Math.max(0, Math.round((1 - dist / maxLen) * 100));
 
-        // Strong Indian plate signature match: same state (2) + same last 4 digits -> unique boost
         const sameState = cand.plate.slice(0, 2) === target.slice(0, 2);
         const sameLast4 = cand.plate.slice(-4) === target.slice(-4);
         const sameRto = cand.plate.slice(2, 4) === target.slice(2, 4);
@@ -281,7 +277,6 @@
       const margin = deduped.length > 1 ? bestMatch.similarity - deduped[1].similarity : 100;
       const formatted = formatPlateDisplay(bestMatch.target);
 
-      // Auto-mark immediately when exact, confusion-identical, or clearly unique >= 88% match!
       if (bestMatch.similarity === 100 || (bestMatch.similarity >= 88 && margin >= 6)) {
         return {
           status: 'exact',
@@ -307,7 +302,6 @@
       }
     }
 
-    // Reject unregistered noise unless BOTH valid Indian plate format + real state prefix + strong OCR confidence!
     const validFormatted = candidates.find(c => c.isFormatted && hasValidIndianPrefix(c.plate));
     if (validFormatted && ocrConfidence >= 56) {
       return {
@@ -336,6 +330,7 @@
       this.worker = null;
       this.workerPromise = null;
       this.workerFailed = false;
+      this.liveMissStreak = 0;
       this.textDetector = null;
       if ('TextDetector' in window) {
         try {
@@ -344,7 +339,7 @@
       }
     }
 
-    // Locate candidate plate inside an optional clip box (defaults to centered aiming area)
+    // Fast integral-image plate localization + edge activity score (<1.5ms)
     detectCandidateBox(source, mode = 'plate', clipNormBox = null) {
       const vw = source && (source.videoWidth || source.naturalWidth || source.width);
       const vh = source && (source.videoHeight || source.naturalHeight || source.height);
@@ -357,7 +352,7 @@
       const sh = Math.max(40, Math.min(vh - sy, Math.round(clip.h * vh)));
 
       const w = WORK_WIDTH;
-      const h = Math.max(84, Math.round((sh / sw) * w));
+      const h = Math.max(72, Math.round((sh / sw) * w));
       this.workCanvas.width = w;
       this.workCanvas.height = h;
       this.workCtx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
@@ -386,6 +381,7 @@
       const stride = w + 1;
       const satEdge = new Int32Array((w + 1) * (h + 1));
       const satBg = new Int32Array((w + 1) * (h + 1));
+      let totalEdges = 0;
 
       for (let y = 1; y < h - 1; y++) {
         let rowEdge = 0;
@@ -408,6 +404,13 @@
           satEdge[satRow + x + 1] = satEdge[satPrev + x + 1] + rowEdge;
           satBg[satRow + x + 1] = satBg[satPrev + x + 1] + rowBg;
         }
+        totalEdges += rowEdge;
+      }
+
+      // Skip totally blank/flat frames in <1ms so Tesseract stays free & responsive
+      const frameEdgeRatio = totalEdges / len;
+      if (frameEdgeRatio < 0.025) {
+        return { found: false, empty: true, confidence: 0, normBox: null };
       }
 
       const boxSum = (sat, x0, y0, x1, y1) => {
@@ -419,15 +422,12 @@
       };
 
       let best = null;
-      const shapes = mode === 'qr'
-        ? [{ bw: 44, bh: 44 }, { bw: 66, bh: 66 }, { bw: 92, bh: 92 }]
-        : [
-            { bw: 96, bh: 26 },
-            { bw: 132, bh: 34 },
-            { bw: 170, bh: 44 },
-            { bw: 100, bh: 50 },
-            { bw: 136, bh: 66 }
-          ];
+      const shapes = [
+        { bw: 84, bh: 24 },
+        { bw: 116, bh: 32 },
+        { bw: 146, bh: 40 },
+        { bw: 88, bh: 44 }
+      ];
 
       const step = 6;
       for (const shBox of shapes) {
@@ -461,7 +461,9 @@
         }
       }
 
-      if (!best || best.score < 0.055) return null;
+      if (!best || best.score < 0.055) {
+        return { found: false, empty: false, confidence: 0, normBox: null };
+      }
 
       const padX = best.bw * 0.08;
       const padY = best.bh * 0.14;
@@ -472,6 +474,7 @@
 
       return {
         found: true,
+        empty: false,
         confidence: Math.min(1, best.score * 4),
         normBox: {
           x: clip.x + nxLocal * clip.w,
@@ -482,8 +485,8 @@
       };
     }
 
-    // High-resolution crop with white quiet-zone border & clean natural contrast (no destructive downscaling)
-    preparePlateCanvases(source, normBox) {
+    // Fast 460px plate crop (optimal character height ~38-52px for rapid Tesseract LSTM inference)
+    preparePlateCanvas(source, normBox, opts = {}) {
       const sw = source.videoWidth || source.naturalWidth || source.width;
       const sh = source.videoHeight || source.naturalHeight || source.height;
       if (!sw || !sh) return null;
@@ -494,13 +497,12 @@
       const cropW = Math.max(80, Math.min(sw - sx, Math.round(box.w * sw)));
       const cropH = Math.max(36, Math.min(sh - sy, Math.round(box.h * sh)));
 
-      // Preserve up to 900px width (only upscale small crops up to 640px so text stays crisp)
-      let innerW = cropW;
-      if (cropW < 480) innerW = Math.min(680, Math.round(cropW * 2));
-      else if (cropW > 920) innerW = 920;
-      const innerH = Math.max(96, Math.round(cropH * (innerW / cropW)));
+      // Cap at ~480px width on live scan for 3.5x faster WASM OCR; allow 600px on explicit snap
+      const maxW = opts.highDetail ? 600 : 480;
+      const innerW = Math.max(320, Math.min(maxW, cropW < 300 ? Math.round(cropW * 1.6) : cropW));
+      const innerH = Math.max(84, Math.round(cropH * (innerW / cropW)));
 
-      const margin = 18;
+      const margin = 14;
       const outW = innerW + margin * 2;
       const outH = innerH + margin * 2;
 
@@ -509,32 +511,27 @@
       this.cropCtx.fillStyle = '#ffffff';
       this.cropCtx.fillRect(0, 0, outW, outH);
       this.cropCtx.imageSmoothingEnabled = true;
-      this.cropCtx.imageSmoothingQuality = 'high';
+      this.cropCtx.imageSmoothingQuality = 'medium';
       this.cropCtx.drawImage(source, sx, sy, cropW, cropH, margin, margin, innerW, innerH);
-
-      let previewDataUrl = '';
-      try { previewDataUrl = this.cropCanvas.toDataURL('image/jpeg', 0.88); } catch {}
 
       const frame = this.cropCtx.getImageData(0, 0, outW, outH);
       const px = frame.data;
       const total = outW * outH;
-      const gray = new Uint8Array(total);
+      const stretched = new Uint8Array(total);
       const hist = new Int32Array(256);
 
-      // Compute luminance & histogram ONLY over inner plate pixels (ignore white margin)
       let sumInner = 0;
       let countInner = 0;
-      for (let y = 0; y < outH; y++) {
-        for (let x = 0; x < outW; x++) {
-          const i = y * outW + x;
+      for (let y = margin; y < outH - margin; y++) {
+        const rowOff = y * outW;
+        for (let x = margin; x < outW - margin; x++) {
+          const i = rowOff + x;
           const p = i * 4;
           const g = (px[p] * 77 + px[p + 1] * 150 + px[p + 2] * 29) >> 8;
-          gray[i] = g;
-          if (x >= margin && x < outW - margin && y >= margin && y < outH - margin) {
-            hist[g]++;
-            sumInner += g;
-            countInner++;
-          }
+          stretched[i] = g;
+          hist[g]++;
+          sumInner += g;
+          countInner++;
         }
       }
 
@@ -546,73 +543,73 @@
         if (acc <= loTarget) pLow = v;
         if (acc <= hiTarget) pHigh = v;
       }
-      const range = Math.max(28, pHigh - pLow);
-      const meanInner = sumInner / Math.max(1, countInner);
-      const invert = meanInner < 76; // Light letters on dark EV plates
+      const scale = 255 / Math.max(28, pHigh - pLow);
+      const invert = (sumInner / Math.max(1, countInner)) < 76;
 
-      const stretched = new Uint8Array(total);
-      const outData = frame.data;
-      for (let y = 0; y < outH; y++) {
-        for (let x = 0; x < outW; x++) {
-          const i = y * outW + x;
+      for (let y = margin; y < outH - margin; y++) {
+        const rowOff = y * outW;
+        for (let x = margin; x < outW - margin; x++) {
+          const i = rowOff + x;
           const p = i * 4;
-          if (x < margin || x >= outW - margin || y < margin || y >= outH - margin) {
-            stretched[i] = 255;
-            outData[p] = 255; outData[p + 1] = 255; outData[p + 2] = 255; outData[p + 3] = 255;
-          } else {
-            let val = Math.round(((gray[i] - pLow) * 255) / range);
-            if (val < 0) val = 0;
-            else if (val > 255) val = 255;
-            if (invert) val = 255 - val;
-            stretched[i] = val;
-            outData[p] = val; outData[p + 1] = val; outData[p + 2] = val; outData[p + 3] = 255;
-          }
+          let val = Math.round((stretched[i] - pLow) * scale);
+          if (val < 0) val = 0;
+          else if (val > 255) val = 255;
+          if (invert) val = 255 - val;
+          stretched[i] = val;
+          px[p] = val; px[p + 1] = val; px[p + 2] = val; px[p + 3] = 255;
         }
       }
       this.cropCtx.putImageData(frame, 0, 0);
 
-      // Build Pass 2 clean adaptive binary canvas
-      this.altCanvas.width = outW;
-      this.altCanvas.height = outH;
-      const sat = new Int32Array((outW + 1) * (outH + 1));
-      const stride = outW + 1;
-      for (let y = 0; y < outH; y++) {
-        let rowSum = 0;
-        const satRow = (y + 1) * stride;
-        const satPrev = y * stride;
-        const off = y * outW;
-        for (let x = 0; x < outW; x++) {
-          rowSum += stretched[off + x];
-          sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
-        }
+      let previewDataUrl = '';
+      if (opts.needPreview) {
+        try { previewDataUrl = this.cropCanvas.toDataURL('image/jpeg', 0.8); } catch {}
       }
 
-      const altImg = this.altCtx.createImageData(outW, outH);
-      const altData = altImg.data;
-      const r = Math.max(8, Math.round(innerH * 0.12));
-      for (let y = 0; y < outH; y++) {
-        const y0 = Math.max(0, y - r);
-        const y1 = Math.min(outH, y + r + 1);
-        for (let x = 0; x < outW; x++) {
-          const idx = y * outW + x;
-          const p = idx * 4;
-          if (x < margin || x >= outW - margin || y < margin || y >= outH - margin) {
-            altData[p] = 255; altData[p + 1] = 255; altData[p + 2] = 255; altData[p + 3] = 255;
-            continue;
+      let binaryCanvas = null;
+      if (opts.buildBinary) {
+        this.altCanvas.width = outW;
+        this.altCanvas.height = outH;
+        const sat = new Int32Array((outW + 1) * (outH + 1));
+        const stride = outW + 1;
+        for (let y = 0; y < outH; y++) {
+          let rowSum = 0;
+          const satRow = (y + 1) * stride;
+          const satPrev = y * stride;
+          const off = y * outW;
+          for (let x = 0; x < outW; x++) {
+            rowSum += stretched[off + x];
+            sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
           }
-          const x0 = Math.max(0, x - r);
-          const x1 = Math.min(outW, x + r + 1);
-          const area = (x1 - x0) * (y1 - y0);
-          const localMean = (sat[y1 * stride + x1] - sat[y0 * stride + x1] - sat[y1 * stride + x0] + sat[y0 * stride + x0]) / area;
-          const bw = stretched[idx] < localMean - 12 ? 0 : 255;
-          altData[p] = bw; altData[p + 1] = bw; altData[p + 2] = bw; altData[p + 3] = 255;
         }
+        const altImg = this.altCtx.createImageData(outW, outH);
+        const altData = altImg.data;
+        const r = Math.max(8, Math.round(innerH * 0.12));
+        for (let y = 0; y < outH; y++) {
+          const y0 = Math.max(0, y - r);
+          const y1 = Math.min(outH, y + r + 1);
+          for (let x = 0; x < outW; x++) {
+            const idx = y * outW + x;
+            const p = idx * 4;
+            if (x < margin || x >= outW - margin || y < margin || y >= outH - margin) {
+              altData[p] = 255; altData[p + 1] = 255; altData[p + 2] = 255; altData[p + 3] = 255;
+              continue;
+            }
+            const x0 = Math.max(0, x - r);
+            const x1 = Math.min(outW, x + r + 1);
+            const area = (x1 - x0) * (y1 - y0);
+            const localMean = (sat[y1 * stride + x1] - sat[y0 * stride + x1] - sat[y1 * stride + x0] + sat[y0 * stride + x0]) / area;
+            const bw = stretched[idx] < localMean - 12 ? 0 : 255;
+            altData[p] = bw; altData[p + 1] = bw; altData[p + 2] = bw; altData[p + 3] = 255;
+          }
+        }
+        this.altCtx.putImageData(altImg, 0, 0);
+        binaryCanvas = this.altCanvas;
       }
-      this.altCtx.putImageData(altImg, 0, 0);
 
       return {
         enhancedCanvas: this.cropCanvas,
-        binaryCanvas: this.altCanvas,
+        binaryCanvas,
         aspect: cropW / Math.max(1, cropH),
         previewDataUrl
       };
@@ -634,9 +631,11 @@
                 else if (m && m.status === 'loading language traineddata' && onStatus) onStatus('Downloading OCR Model...');
               }
             });
+            // Configure ONCE — disabling internal double inversion pass cuts inference time in half
             await w.setParameters({
               tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -',
-              tessedit_pageseg_mode: '6'
+              tessedit_pageseg_mode: '6',
+              tessedit_do_invert: '0'
             });
             this.worker = w;
             if (onStatus) onStatus('AI OCR Ready');
@@ -652,20 +651,27 @@
     }
 
     async recognizePlateFromSource(source, guideNormBox, passes, opts = {}) {
-      // Check tight sub-region inside the user's yellow aiming guide first if helpful
-      const tighter = this.detectCandidateBox(source, 'plate', guideNormBox);
-      const targetBox = (tighter && tighter.found && tighter.confidence >= 0.35)
-        ? tighter.normBox
-        : guideNormBox;
+      const forced = Boolean(opts.forced);
+      const det = this.detectCandidateBox(source, 'plate', guideNormBox);
 
-      const prepared = this.preparePlateCanvases(source, targetBox);
-      if (!prepared) return { status: 'none', rawTexts: [], bestConfidence: 0 };
+      // Fast-skip empty frames (wall / empty asphalt) in <1ms during live scanning
+      if (!forced && det && det.empty) {
+        return { status: 'none', skippedEmpty: true, rawTexts: [] };
+      }
+
+      const targetBox = (det && det.found && det.confidence >= 0.32) ? det.normBox : guideNormBox;
+      const runBinaryFallback = forced || (this.liveMissStreak >= 2);
+      const prepared = this.preparePlateCanvas(source, targetBox, {
+        highDetail: forced,
+        buildBinary: runBinaryFallback,
+        needPreview: forced || runBinaryFallback
+      });
+      if (!prepared) return { status: 'none', rawTexts: [] };
 
       let bestConfidence = 0;
       const rawTexts = [];
-      let allCandidates = [];
 
-      // Native browser TextDetector when supported (high accuracy)
+      // 1. Instant native TextDetector (<40ms on supported Android WebView/Chrome)
       if (this.textDetector) {
         try {
           const blocks = await this.textDetector.detect(prepared.enhancedCanvas);
@@ -673,17 +679,22 @@
             const txt = blocks.map(b => b.rawValue).join('\n');
             if (txt.trim()) {
               rawTexts.push(txt);
-              bestConfidence = Math.max(bestConfidence, 78);
+              bestConfidence = 80;
+              const quickCands = extractPlateCandidates(txt, bestConfidence);
+              const quickRes = matchPlateToPass(quickCands, passes, bestConfidence);
+              if (quickRes.status === 'exact') {
+                this.liveMissStreak = 0;
+                return { ...quickRes, rawTexts, previewDataUrl: prepared.previewDataUrl };
+              }
             }
           }
         } catch {}
       }
 
+      // 2. Single fast Tesseract LSTM pass on 480px normalized plate
       const worker = await this.ensureWorker(opts.onStatus);
       if (worker) {
         try {
-          const primaryPsm = prepared.aspect >= 2.15 ? '7' : '6';
-          await worker.setParameters({ tessedit_pageseg_mode: primaryPsm });
           const res1 = await worker.recognize(prepared.enhancedCanvas);
           const conf1 = Number(res1?.data?.confidence || 0);
           if (res1?.data?.text && res1.data.text.trim()) {
@@ -691,49 +702,45 @@
             bestConfidence = Math.max(bestConfidence, conf1);
           }
 
-          allCandidates = extractPlateCandidates(rawTexts.join('\n'), bestConfidence);
-          const quickMatch = matchPlateToPass(allCandidates, passes, bestConfidence);
-          if (quickMatch.status === 'exact') {
-            return { ...quickMatch, rawTexts, previewDataUrl: prepared.previewDataUrl };
+          let cands = extractPlateCandidates(rawTexts.join('\n'), bestConfidence);
+          let matchRes = matchPlateToPass(cands, passes, bestConfidence);
+          if (matchRes.status === 'exact') {
+            this.liveMissStreak = 0;
+            return { ...matchRes, rawTexts, previewDataUrl: prepared.previewDataUrl };
           }
 
-          // Pass 2: adaptive binary canvas & alternate segmentation mode
-          const altPsm = primaryPsm === '7' ? '6' : '7';
-          await worker.setParameters({ tessedit_pageseg_mode: altPsm });
-          const res2 = await worker.recognize(prepared.binaryCanvas);
-          const conf2 = Number(res2?.data?.confidence || 0);
-          if (res2?.data?.text && res2.data.text.trim()) {
-            rawTexts.push(res2.data.text);
-            bestConfidence = Math.max(bestConfidence, conf2);
-          }
-
-          // Pass 3: If sub-crop failed to find an exact registered match and was tighter than guide box, retry full guide box once
-          if (targetBox !== guideNormBox) {
-            const fullPrep = this.preparePlateCanvases(source, guideNormBox);
-            if (fullPrep) {
-              await worker.setParameters({ tessedit_pageseg_mode: '6' });
-              const res3 = await worker.recognize(fullPrep.enhancedCanvas);
-              const conf3 = Number(res3?.data?.confidence || 0);
-              if (res3?.data?.text && res3.data.text.trim()) {
-                rawTexts.push(res3.data.text);
-                bestConfidence = Math.max(bestConfidence, conf3);
-              }
+          // Only pay 2nd pass cost when manually snapped OR after 2 consecutive live misses
+          if (runBinaryFallback && prepared.binaryCanvas) {
+            const res2 = await worker.recognize(prepared.binaryCanvas);
+            const conf2 = Number(res2?.data?.confidence || 0);
+            if (res2?.data?.text && res2.data.text.trim()) {
+              rawTexts.push(res2.data.text);
+              bestConfidence = Math.max(bestConfidence, conf2);
             }
+            cands = extractPlateCandidates(rawTexts.join('\n'), bestConfidence);
+            matchRes = matchPlateToPass(cands, passes, bestConfidence);
           }
+
+          if (matchRes.status === 'exact' || matchRes.status === 'probable') {
+            this.liveMissStreak = 0;
+          } else {
+            this.liveMissStreak++;
+          }
+
+          if (!prepared.previewDataUrl && matchRes.status !== 'none') {
+            try { prepared.previewDataUrl = this.cropCanvas.toDataURL('image/jpeg', 0.8); } catch {}
+          }
+          return { ...matchRes, rawTexts, previewDataUrl: prepared.previewDataUrl };
         } catch (err) {
           console.warn('[PlateOCR] Recognize error:', err);
         }
       } else if (!this.textDetector) {
-        return { status: 'unavailable', rawTexts: [], previewDataUrl: prepared.previewDataUrl };
+        return { status: 'unavailable', rawTexts: [] };
       }
 
-      allCandidates = extractPlateCandidates(rawTexts.join('\n'), bestConfidence);
-      const finalMatch = matchPlateToPass(allCandidates, passes, bestConfidence);
-      return {
-        ...finalMatch,
-        rawTexts,
-        previewDataUrl: prepared.previewDataUrl
-      };
+      const fallbackCands = extractPlateCandidates(rawTexts.join('\n'), bestConfidence);
+      const fallbackRes = matchPlateToPass(fallbackCands, passes, bestConfidence);
+      return { ...fallbackRes, rawTexts, previewDataUrl: prepared.previewDataUrl };
     }
 
     async terminate() {

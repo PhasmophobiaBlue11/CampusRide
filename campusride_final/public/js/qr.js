@@ -979,10 +979,9 @@ class CampusRideScannerEngine {
       try {
         if (this.scanKind === 'plate') {
           const forced = this.plateOcrRequestedAt > 0;
-          const intervalReady = (now - this.lastPlateOcrAt) >= 800;
+          const intervalReady = (now - (this.lastPlateFinishedAt || 0)) >= 160;
           if (this.onPlateFrame && !this.plateBusy && (forced || intervalReady)) {
             this.plateOcrRequestedAt = 0;
-            this.lastPlateOcrAt = now;
             this.plateBusy = true;
 
             // Crop strictly inside the visible yellow aiming guide box (mapped for object-fit: cover & zoom)
@@ -992,6 +991,7 @@ class CampusRideScannerEngine {
               .catch(() => {})
               .finally(() => {
                 this.plateBusy = false;
+                this.lastPlateFinishedAt = Date.now();
               });
           }
         } else {
