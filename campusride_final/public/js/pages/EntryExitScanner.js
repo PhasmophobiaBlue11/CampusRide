@@ -82,29 +82,18 @@ class EntryExitScannerPage {
               </span>
               <span id="camera-status-indicator" class="text-slate-500 font-semibold flex items-center gap-1">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                <span>${isPlate ? 'ANPR Plate Track' : 'Fast HD QR Scan'}</span>
+                <span>${isPlate ? 'Plate Camera' : 'Fast HD Scan'}</span>
               </span>
             </div>
           </div>
 
-          <!-- Video Viewport with Real-Time Motion Spotlight & Selective Background Blur -->
+          <!-- Video Viewport (Crystal Clear Camera Feed + Crisp Static Guide) -->
           <div class="scanner-viewport relative w-full rounded-2xl overflow-hidden bg-black aspect-square max-h-[380px] mx-auto shadow-inner flex items-center justify-center">
             <video id="gate-scanner-video" class="w-full h-full object-cover" autoplay playsinline muted></video>
             
-            <!-- 4-Panel Selective Background Blur Curtains (leave detected Plate/QR crystal clear inside) -->
-            <div id="gate-scanner-blur-top" class="cr-scan-blur-curtain"></div>
-            <div id="gate-scanner-blur-bottom" class="cr-scan-blur-curtain"></div>
-            <div id="gate-scanner-blur-left" class="cr-scan-blur-curtain"></div>
-            <div id="gate-scanner-blur-right" class="cr-scan-blur-curtain"></div>
-
-            <!-- Dynamic Motion-Tracking Target Frame -->
-            <div id="gate-scanner-focus-box" class="cr-scan-focus-box ${isPlate ? 'mode-plate' : 'mode-qr'}">
-              <span class="cr-corner cr-corner-tl"></span>
-              <span class="cr-corner cr-corner-tr"></span>
-              <span class="cr-corner cr-corner-bl"></span>
-              <span class="cr-corner cr-corner-br"></span>
-              <div class="cr-scan-focus-laser"></div>
-              <div id="gate-scanner-focus-tag" class="cr-scan-focus-tag">${isPlate ? '🪪 Point Camera at Number Plate' : '📷 Point Camera at Gate QR Pass'}</div>
+            <!-- Crisp Static Aiming Guide (No blur, no moving frame) -->
+            <div id="gate-scanner-guide" class="cr-static-guide ${isPlate ? 'mode-plate' : 'mode-qr'}">
+              <div class="scanner-laser"></div>
             </div>
 
             <!-- Paused Screen Overlay (Hidden by default) -->
@@ -462,12 +451,7 @@ class EntryExitScannerPage {
       torchBtnId: 'gate-scanner-torch-btn',
       zoomBtnId: 'gate-scanner-zoom-btn',
       statusBadgeId: 'camera-status-indicator',
-      focusBoxId: 'gate-scanner-focus-box',
-      focusTagId: 'gate-scanner-focus-tag',
-      blurTopId: 'gate-scanner-blur-top',
-      blurBottomId: 'gate-scanner-blur-bottom',
-      blurLeftId: 'gate-scanner-blur-left',
-      blurRightId: 'gate-scanner-blur-right',
+      guideBoxId: 'gate-scanner-guide',
       scanKind: EntryExitScannerPage.scanMethod,
       onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload),
       onPlateFrame: (video, normBox, meta) => EntryExitScannerPage.handlePlateFrame(video, normBox, meta)
@@ -539,10 +523,6 @@ class EntryExitScannerPage {
         verifyBox.innerHTML = '';
       }
 
-      if (EntryExitScannerPage.engine) {
-        EntryExitScannerPage.engine.flashSpotlight(`✓ ${res.formattedPlate}`, 'is-locked', 2000, normBox);
-      }
-
       await EntryExitScannerPage.processScan({
         plateNumber: res.plateText || confirmedDriver.van_no,
         scanMethod: 'plate'
@@ -558,9 +538,6 @@ class EntryExitScannerPage {
     EntryExitScannerPage.lastVerifyPlate = cleanKey;
     EntryExitScannerPage.lastVerifyAt = now;
 
-    if (EntryExitScannerPage.engine) {
-      EntryExitScannerPage.engine.flashSpotlight(`🪪 ${res.formattedPlate}`, 'is-tracking', 1400, normBox);
-    }
     EntryExitScannerPage.renderPlateVerifyCard(res);
   }
 
@@ -772,9 +749,6 @@ class EntryExitScannerPage {
       }
     } catch (err) {
       window.showToast(err.message, 'error');
-      if (EntryExitScannerPage.engine) {
-        EntryExitScannerPage.engine.flashSpotlight(`✕ ${err.message.slice(0, 32)}`, 'is-error', 1500);
-      }
       if (feedbackBox) {
         feedbackBox.className = 'p-4 rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 text-left text-xs space-y-1 block shadow-sm';
         feedbackBox.innerHTML = `
