@@ -481,12 +481,16 @@ class EntryExitScannerPage {
     );
 
     if (statusEl && res.status !== 'unavailable') {
-      statusEl.textContent = res.formattedPlate ? `Read: ${res.formattedPlate}` : 'AI OCR Ready';
+      if (res.status === 'exact' && res.matchedDriver) {
+        statusEl.textContent = `✓ ${res.formattedPlate}`;
+      } else {
+        statusEl.textContent = 'AI OCR Ready';
+      }
     }
 
     if (!res || res.status === 'none' || res.status === 'unavailable') {
       if (meta.forced && res?.status === 'none') {
-        window.showToast('No clear plate digits/letters detected yet — hold steady & closer.', 'info');
+        window.showToast('No clear plate read yet — center plate inside yellow box & hold steady.', 'info');
       } else if (res?.status === 'unavailable') {
         if (statusEl) statusEl.textContent = 'AI Needs Internet';
         if (meta.forced) window.showToast('Plate AI OCR needs internet on first load, or use QR Pass.', 'error');
@@ -495,19 +499,20 @@ class EntryExitScannerPage {
     }
 
     const now = Date.now();
-    // Prune votes older than 2.8 seconds
-    EntryExitScannerPage.recentPlateVotes = EntryExitScannerPage.recentPlateVotes.filter(v => (now - v.at) < 2800);
+    // Prune votes older than 3.0 seconds
+    EntryExitScannerPage.recentPlateVotes = EntryExitScannerPage.recentPlateVotes.filter(v => (now - v.at) < 3000);
 
     let confirmedDriver = res.status === 'exact' ? res.matchedDriver : null;
     if (!confirmedDriver && res.status === 'probable' && res.matchedDriver) {
-      EntryExitScannerPage.recentPlateVotes.push({ id: res.matchedDriver.id, at: now });
-      const sameVotes = EntryExitScannerPage.recentPlateVotes.filter(v => v.id === res.matchedDriver.id).length;
-      if (sameVotes >= 2) {
+      const voteKey = `DRV:${res.matchedDriver.id}`;
+      EntryExitScannerPage.recentPlateVotes.push({ key: voteKey, at: now });
+      const sameVotes = EntryExitScannerPage.recentPlateVotes.filter(v => v.key === voteKey).length;
+      if (sameVotes >= 2 || meta.forced) {
         confirmedDriver = res.matchedDriver;
       }
     }
 
-    // Auto-record exact or 2-frame-confirmed registered vehicle plates
+    // Auto-record exact or 2-frame-confirmed registered vehicle plates WITHOUT requiring a click
     if (confirmedDriver) {
       const debounceKey = `PLATE:${confirmedDriver.id}`;
       if (debounceKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 3500) {
@@ -530,8 +535,20 @@ class EntryExitScannerPage {
       return;
     }
 
-    // Otherwise display sleek 1-tap verification card for probable / unregistered plate reads
+    // Require 2 identical reads within 3s before showing an unregistered plate card during live scan
+    // (stops 1-frame random guesses completely while keeping explicit ⚡ Snap / 🖼️ Photo instant)
     const cleanKey = res.plateText || res.formattedPlate;
+    if (!meta.forced) {
+      if (res.status === 'unregistered') {
+        const unregKey = `UNREG:${cleanKey}`;
+        EntryExitScannerPage.recentPlateVotes.push({ key: unregKey, at: now });
+        const unregVotes = EntryExitScannerPage.recentPlateVotes.filter(v => v.key === unregKey).length;
+        if (unregVotes < 2) return;
+      } else {
+        return; // Wait for 2nd agreeing probable vote before popping manual box
+      }
+    }
+
     if (!meta.forced && cleanKey === EntryExitScannerPage.lastVerifyPlate && (now - EntryExitScannerPage.lastVerifyAt) < 4000) {
       return;
     }

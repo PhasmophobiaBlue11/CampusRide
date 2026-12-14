@@ -3222,6 +3222,16 @@ const server = http.createServer(async (req, res) => {
           `).get(cleanPlate);
 
           if (!driver) {
+            // Support multi-plate entries in van_no (e.g. "MH 31 CX 4448, MP 21 CA 6358")
+            const allPlated = db.prepare("SELECT * FROM drivers WHERE van_no IS NOT NULL AND trim(van_no) != ''").all();
+            driver = allPlated.find(d =>
+              String(d.van_no || '')
+                .split(/[,;/|\n]+/)
+                .some(part => part.replace(/[^A-Za-z0-9]/g, '').toUpperCase() === cleanPlate)
+            ) || null;
+          }
+
+          if (!driver) {
             // Fallback for manual input matching label/id
             driver = db.prepare(`
               SELECT * FROM drivers

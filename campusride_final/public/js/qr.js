@@ -985,14 +985,8 @@ class CampusRideScannerEngine {
             this.lastPlateOcrAt = now;
             this.plateBusy = true;
 
-            // Silently locate crispest plate crop inside frame for OCR without moving or blurring UI
-            let roi = { x: 0.09, y: 0.28, w: 0.82, h: 0.44 };
-            if (this.cv) {
-              const det = this.cv.detectCandidateBox(video, 'plate');
-              if (det && det.found && det.normBox) {
-                roi = det.normBox;
-              }
-            }
+            // Crop strictly inside the visible yellow aiming guide box (mapped for object-fit: cover & zoom)
+            const roi = this.getPlateGuideNormBox(video);
 
             Promise.resolve(this.onPlateFrame(video, roi, { forced }))
               .catch(() => {})
@@ -1045,6 +1039,41 @@ class CampusRideScannerEngine {
     } catch {
       return null;
     }
+  }
+
+  // Maps the centered yellow aiming box (82% width x 36% height of .scanner-viewport)
+  // through object-fit: cover and digital zoom into normalized 0..1 video coordinates.
+  getPlateGuideNormBox(video) {
+    const vw = video && video.videoWidth;
+    const vh = video && video.videoHeight;
+    if (!vw || !vh) return { x: 0.09, y: 0.30, w: 0.82, h: 0.40 };
+
+    const viewport = video.parentElement;
+    const cw = (viewport && viewport.clientWidth) || 340;
+    const ch = (viewport && viewport.clientHeight) || 340;
+
+    // Guide rectangle in viewport fraction: x=[0.09..0.91], y=[0.32..0.68]
+    let vx1 = 0.09, vx2 = 0.91, vy1 = 0.32, vy2 = 0.68;
+    if (!this.hwZoomSupported && this.currentZoom > 1.05) {
+      const z = Math.min(this.currentZoom, 2.0);
+      vx1 = 0.5 + (vx1 - 0.5) / z;
+      vx2 = 0.5 + (vx2 - 0.5) / z;
+      vy1 = 0.5 + (vy1 - 0.5) / z;
+      vy2 = 0.5 + (vy2 - 0.5) / z;
+    }
+
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const drawnW = vw * coverScale;
+    const drawnH = vh * coverScale;
+    const cropX = (drawnW - cw) / 2;
+    const cropY = (drawnH - ch) / 2;
+
+    const nx1 = Math.max(0.01, Math.min(0.95, (vx1 * cw + cropX) / drawnW));
+    const nx2 = Math.max(nx1 + 0.05, Math.min(0.99, (vx2 * cw + cropX) / drawnW));
+    const ny1 = Math.max(0.01, Math.min(0.95, (vy1 * ch + cropY) / drawnH));
+    const ny2 = Math.max(ny1 + 0.05, Math.min(0.99, (vy2 * ch + cropY) / drawnH));
+
+    return { x: nx1, y: ny1, w: nx2 - nx1, h: ny2 - ny1 };
   }
 
   decodeJsQrFrame(video, centerCrop) {
