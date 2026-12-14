@@ -640,18 +640,23 @@ class ParentHomePage {
       } catch {}
     }
     const W = window.WebToApk;
-    if (!W) return;
-    try {
-      if (typeof W.showNotification === 'function') {
-        W.showNotification(t, b, '', tg, '');
-        return;
-      }
-    } catch {}
-    try {
-      if (typeof W.notify === 'function') {
-        W.notify(JSON.stringify({ title: t, body: b, tag: tg }));
-      }
-    } catch {}
+    if (W) {
+      try {
+        if (typeof W.showNotification === 'function') {
+          W.showNotification(t, b, '', tg, '');
+          return;
+        }
+      } catch {}
+      try {
+        if (typeof W.notify === 'function') {
+          W.notify(JSON.stringify({ title: t, body: b, tag: tg }));
+          return;
+        }
+      } catch {}
+    }
+    if (!N && !W && typeof window.showDesktopToastNotification === 'function') {
+      window.showDesktopToastNotification(t, b, tg);
+    }
   }
 
   static ensurePushBootstrapped(user) {

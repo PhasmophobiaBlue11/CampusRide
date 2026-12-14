@@ -383,7 +383,11 @@
     }
 
     // Set active app role in storage to match the user's logged-in identity
+    window.currentUser = user;
     localStorage.setItem('campusride_app_role', userRole);
+    if (window.syncCampusRideNativeBridge) {
+      window.syncCampusRideNativeBridge();
+    }
 
     // Indestructible Staff Registry Auto-Sync:
     // If device holds personally added staff passes, ensure server and database are synced
@@ -1071,21 +1075,75 @@
     }
   };
 
+  const PC_TRAY_PORTS = { parent: 47821, driver: 47822, staff: 47823, admin: 47824 };
+
+  window.showDesktopToastNotification = function(title, body, tag = 'campusride') {
+    try {
+      if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) return;
+      if (window.CampusRideAndroid || window.WebToApk) return;
+      const role = detectAppRole() || (window.currentUser && window.currentUser.role) || localStorage.getItem('campusride_app_role') || 'parent';
+      const t = String(title || 'CampusRide Update');
+      const b = String(body || '');
+      const tg = String(tag || 'campusride');
+      if (window.__crPcTrayActive && PC_TRAY_PORTS[role]) {
+        fetch(`http://127.0.0.1:${PC_TRAY_PORTS[role]}/notify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: t, body: b, tag: tg, sem: tg })
+        }).catch(() => {});
+        return;
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const iconPath = `/assets/apple-icon-${role}.png`;
+        new Notification(t, { body: b, icon: iconPath, tag: tg });
+      }
+    } catch {}
+  };
+
   window.syncCampusRideNativeBridge = function(childrenArr) {
     try {
-      const bridge = window.CampusRideAndroid;
-      if (!bridge || typeof bridge.syncSession !== 'function') return;
       const role = detectAppRole() || (window.currentUser && window.currentUser.role) || 'campus';
       const token = (window.api && window.api.token) || '';
       const user = window.currentUser || {};
-      if (!token || (window.CampusRideNotif && !window.CampusRideNotif.isEnabled())) {
-        if (typeof bridge.clearSession === 'function') bridge.clearSession();
-        return;
-      }
+      const notifEnabled = !window.CampusRideNotif || window.CampusRideNotif.isEnabled();
       const list = Array.isArray(childrenArr) ? childrenArr : (Array.isArray(window.__crParentChildren) ? window.__crParentChildren : []);
       const cIds = list.map(c => c && c.id).filter(Boolean);
       const cVans = list.map(c => c && c.van_id).filter(Boolean);
       const vanId = (user.driverProfile && user.driverProfile.selected_van_id) || (user.parentProfile && user.parentProfile.selected_van_id) || cVans[0] || '';
+
+      // 1. Sync to Windows Desktop EXE Tray Agent (when running inside PC EXE)
+      const isExeMode = (() => {
+        try {
+          const qs = new URLSearchParams(window.location.search || '');
+          return qs.get('app') === 'exe' || sessionStorage.getItem('campusride_exe_session') === '1';
+        } catch { return false; }
+      })();
+      if (isExeMode && PC_TRAY_PORTS[role]) {
+        fetch(`http://127.0.0.1:${PC_TRAY_PORTS[role]}/sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: String(role),
+            userId: String(user.id || ''),
+            token: String(token || ''),
+            displayName: String(user.display_name || user.username || ''),
+            vanId: String(vanId),
+            childIds: cIds,
+            childVanIds: cVans,
+            notifEnabled: Boolean(notifEnabled)
+          })
+        }).then(r => {
+          if (r && r.ok) window.__crPcTrayActive = true;
+        }).catch(() => {});
+      }
+
+      // 2. Sync to Native Android APK Bridge (when running inside APK)
+      const bridge = window.CampusRideAndroid;
+      if (!bridge || typeof bridge.syncSession !== 'function') return;
+      if (!token || !notifEnabled) {
+        if (typeof bridge.clearSession === 'function') bridge.clearSession();
+        return;
+      }
       bridge.syncSession(
         String(role),
         String(user.id || ''),
