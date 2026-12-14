@@ -100,8 +100,8 @@ class StaffHomePage {
               <div class="flex items-center gap-3">
                 <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📷</div>
                 <div>
-                  <div class="font-black text-base leading-tight">Scan Plate or QR Pass</div>
-                  <div class="text-[11px] text-emerald-100 mt-0.5">Vehicle Plate & QR Entry / Exit</div>
+                  <div class="font-black text-base leading-tight">Scan Gate QR Pass</div>
+                  <div class="text-[11px] text-emerald-100 mt-0.5">Record Van & Staff Entry / Exit</div>
                 </div>
               </div>
               <span class="text-xl font-black">→</span>
@@ -251,7 +251,7 @@ class StaffHomePage {
               📷
             </div>
             <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Pass Scanner</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Scan vehicle number plates (primary) or pass QRs (backup) with auto-alternation check.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Scan driver and staff pass QRs with auto-alternation check.</p>
           </a>
 
           <a href="#/info-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-indigo-500 transition">

@@ -803,9 +803,9 @@ class CameraScannerModal {
 
 window.CameraScannerModal = CameraScannerModal;
 
-// High-Speed Continuous Gate & Info Scanner Engine
-// Features: HD resolution + continuous autofocus, 2-pass HD center-crop QR decoding,
-// crisp Number Plate ROI capture, GPay-style zoom, and ambient-darkness-only auto-flashlight (torch).
+// High-Speed Continuous Gate & Info QR Scanner Engine
+// Features: HD resolution + continuous autofocus, 2-pass HD center-crop long-range decoding,
+// GPay-style smart auto-zoom, and ambient-darkness-only auto-flashlight (torch).
 class CampusRideScannerEngine {
   constructor(opts = {}) {
     this.videoId = opts.videoId;
@@ -814,11 +814,7 @@ class CampusRideScannerEngine {
     this.torchBtnId = opts.torchBtnId;
     this.zoomBtnId = opts.zoomBtnId;
     this.statusBadgeId = opts.statusBadgeId;
-    this.guideBoxId = opts.guideBoxId || null;
-
-    this.scanKind = opts.scanKind || 'qr'; // 'plate' | 'qr'
     this.onDecode = opts.onDecode || (() => {});
-    this.onPlateFrame = opts.onPlateFrame || null;
 
     this.stream = null;
     this.track = null;
@@ -827,8 +823,6 @@ class CampusRideScannerEngine {
     this.isPaused = false;
     this.timerId = null;
     this.detectBusy = false;
-    this.plateBusy = false;
-    this.plateOcrRequestedAt = 0;
 
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
@@ -837,12 +831,10 @@ class CampusRideScannerEngine {
     this.lumaCanvas.height = 24;
     this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true });
     this.barcodeDetector = null;
-    this.cv = window.CampusRidePlateCV ? new window.CampusRidePlateCV.PlateLocatorAndOcr() : null;
 
     this.cycleCount = 0;
     this.lastMatchAt = Date.now();
     this.lastLumaAt = 0;
-    this.lastPlateOcrAt = 0;
     this.darkStreak = 0;
 
     this.torchSupported = false;
@@ -851,22 +843,8 @@ class CampusRideScannerEngine {
 
     this.hwZoomSupported = false;
     this.currentZoom = 1;
-    this.zoomMode = 'manual';
+    this.zoomMode = 'auto'; // 'auto' | 'manual'
     this.lastZoomStepAt = 0;
-  }
-
-  setScanKind(kind) {
-    if (kind !== 'plate' && kind !== 'qr') return;
-    this.scanKind = kind;
-    const guideEl = this.guideBoxId ? document.getElementById(this.guideBoxId) : null;
-    if (guideEl) {
-      guideEl.classList.toggle('mode-plate', kind === 'plate');
-      guideEl.classList.toggle('mode-qr', kind === 'qr');
-    }
-    this.updateControlsUi();
-    if (this.isRunning && !this.isPaused) {
-      this.scheduleTick(20);
-    }
   }
 
   async start() {
@@ -899,7 +877,7 @@ class CampusRideScannerEngine {
         ? (this.track.getCapabilities() || {})
         : {};
 
-      // Enable continuous autofocus for sharp QRs & license plates at any distance
+      // Enable continuous autofocus for sharp QRs at any distance
       if (this.track && Array.isArray(this.caps.focusMode) && this.caps.focusMode.includes('continuous')) {
         try { await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
       }
@@ -912,9 +890,6 @@ class CampusRideScannerEngine {
           this.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
         } catch {}
       }
-      if (!this.cv && window.CampusRidePlateCV) {
-        this.cv = new window.CampusRidePlateCV.PlateLocatorAndOcr();
-      }
 
       this.isRunning = true;
       this.isPaused = false;
@@ -924,7 +899,6 @@ class CampusRideScannerEngine {
       this.manualTorchLock = false;
       this.torchOn = false;
       this.zoomMode = 'manual';
-
       await this.setZoom(1, false);
       this.updateControlsUi();
       this.scheduleTick(50);
@@ -940,13 +914,6 @@ class CampusRideScannerEngine {
     this.timerId = setTimeout(() => this.tick(), delayMs);
   }
 
-  triggerImmediatePlateScan() {
-    this.plateOcrRequestedAt = Date.now();
-    if (this.isRunning && !this.isPaused) {
-      this.scheduleTick(10);
-    }
-  }
-
   async tick() {
     if (!this.isRunning) return;
     const video = document.getElementById(this.videoId);
@@ -958,7 +925,7 @@ class CampusRideScannerEngine {
     const now = Date.now();
     this.cycleCount++;
 
-    // 1. Dark-Only Auto-Flashlight check (~every 350ms)
+    // 1. Dark-Only Auto-Flashlight check (~every 350ms, never turns on in bright light)
     if (this.torchSupported && !this.torchOn && !this.manualTorchLock && (now - this.lastLumaAt) >= 350) {
       this.lastLumaAt = now;
       const avgLuma = this.sampleBrightness(video);
@@ -973,57 +940,35 @@ class CampusRideScannerEngine {
       }
     }
 
-    // 2. Mode-Specific Detection (Clean unblurred camera feed)
+    // 2. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
     if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
       this.detectBusy = true;
       try {
-        if (this.scanKind === 'plate') {
-          const forced = this.plateOcrRequestedAt > 0;
-          const intervalReady = (now - (this.lastPlateFinishedAt || 0)) >= 160;
-          if (this.onPlateFrame && !this.plateBusy && (forced || intervalReady)) {
-            this.plateOcrRequestedAt = 0;
-            this.plateBusy = true;
-
-            // Crop strictly inside the visible yellow aiming guide box (mapped for object-fit: cover & zoom)
-            const roi = this.getPlateGuideNormBox(video);
-
-            Promise.resolve(this.onPlateFrame(video, roi, { forced }))
-              .catch(() => {})
-              .finally(() => {
-                this.plateBusy = false;
-                this.lastPlateFinishedAt = Date.now();
-              });
-          }
-        } else {
-          // Fast Multi-Pass QR Decode
-          let decoded = null;
-          if (this.barcodeDetector) {
-            try {
-              const barcodes = await this.barcodeDetector.detect(video);
-              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                decoded = barcodes[0].rawValue;
-              }
-            } catch {}
-          }
-
-          if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
-            const jsRes = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
-            if (jsRes && jsRes.data) {
-              decoded = jsRes.data;
+        let decoded = null;
+        if (this.barcodeDetector) {
+          try {
+            const barcodes = await this.barcodeDetector.detect(video);
+            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+              decoded = barcodes[0].rawValue;
             }
-          }
+          } catch {}
+        }
 
-          if (decoded) {
-            this.lastMatchAt = Date.now();
-            this.onDecode(decoded);
-          }
+        // Run jsQR when BarcodeDetector unavailable OR every 3rd cycle as an HD center-crop boost for tiny distant QRs
+        if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
+          decoded = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
+        }
+
+        if (decoded) {
+          this.lastMatchAt = Date.now();
+          this.onDecode(decoded);
         }
       } finally {
         this.detectBusy = false;
       }
     }
 
-    this.scheduleTick(this.scanKind === 'plate' ? 120 : (this.barcodeDetector ? 90 : 110));
+    this.scheduleTick(this.barcodeDetector ? 90 : 110);
   }
 
   sampleBrightness(video) {
@@ -1041,41 +986,6 @@ class CampusRideScannerEngine {
     }
   }
 
-  // Maps the centered yellow aiming box (82% width x 36% height of .scanner-viewport)
-  // through object-fit: cover and digital zoom into normalized 0..1 video coordinates.
-  getPlateGuideNormBox(video) {
-    const vw = video && video.videoWidth;
-    const vh = video && video.videoHeight;
-    if (!vw || !vh) return { x: 0.09, y: 0.30, w: 0.82, h: 0.40 };
-
-    const viewport = video.parentElement;
-    const cw = (viewport && viewport.clientWidth) || 340;
-    const ch = (viewport && viewport.clientHeight) || 340;
-
-    // Guide rectangle in viewport fraction: x=[0.09..0.91], y=[0.32..0.68]
-    let vx1 = 0.09, vx2 = 0.91, vy1 = 0.32, vy2 = 0.68;
-    if (!this.hwZoomSupported && this.currentZoom > 1.05) {
-      const z = Math.min(this.currentZoom, 2.0);
-      vx1 = 0.5 + (vx1 - 0.5) / z;
-      vx2 = 0.5 + (vx2 - 0.5) / z;
-      vy1 = 0.5 + (vy1 - 0.5) / z;
-      vy2 = 0.5 + (vy2 - 0.5) / z;
-    }
-
-    const coverScale = Math.max(cw / vw, ch / vh);
-    const drawnW = vw * coverScale;
-    const drawnH = vh * coverScale;
-    const cropX = (drawnW - cw) / 2;
-    const cropY = (drawnH - ch) / 2;
-
-    const nx1 = Math.max(0.01, Math.min(0.95, (vx1 * cw + cropX) / drawnW));
-    const nx2 = Math.max(nx1 + 0.05, Math.min(0.99, (vx2 * cw + cropX) / drawnW));
-    const ny1 = Math.max(0.01, Math.min(0.95, (vy1 * ch + cropY) / drawnH));
-    const ny2 = Math.max(ny1 + 0.05, Math.min(0.99, (vy2 * ch + cropY) / drawnH));
-
-    return { x: nx1, y: ny1, w: nx2 - nx1, h: ny2 - ny1 };
-  }
-
   decodeJsQrFrame(video, centerCrop) {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
@@ -1083,6 +993,7 @@ class CampusRideScannerEngine {
 
     let sx = 0, sy = 0, sw = vw, sh = vh;
     if (centerCrop) {
+      // Crop center 52% square of native HD feed for 2x long-distance sharpness
       const box = Math.round(Math.min(vw, vh) * 0.54);
       sx = Math.round((vw - box) / 2);
       sy = Math.round((vh - box) / 2);
@@ -1104,7 +1015,7 @@ class CampusRideScannerEngine {
       const res = window.jsQR(imgData.data, dw, dh, {
         inversionAttempts: centerCrop ? 'attemptBoth' : 'dontInvert'
       });
-      return res && res.data ? { data: res.data } : null;
+      return res && res.data ? res.data : null;
     } catch {
       return null;
     }
@@ -1120,6 +1031,7 @@ class CampusRideScannerEngine {
         await this.track.applyConstraints({ advanced: [{ zoom: target }] });
       } catch {}
     } else {
+      // Visual CSS preview zoom fallback synced with center-crop HD decoder
       const video = document.getElementById(this.videoId);
       if (video) {
         video.style.transition = 'transform 0.28s ease-out';
@@ -1203,8 +1115,7 @@ class CampusRideScannerEngine {
         : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer';
     }
     if (statusBadge) {
-      const modeText = this.scanKind === 'plate' ? 'Plate Camera' : 'Fast HD Scan';
-      const label = this.isPaused ? 'Paused' : this.torchOn ? 'Flash ON' : this.currentZoom > 1.15 ? `Zoom ${this.currentZoom.toFixed(1)}x` : modeText;
+      const label = this.isPaused ? 'Paused' : this.torchOn ? 'Flash ON' : this.currentZoom > 1.15 ? `Zoom ${this.currentZoom.toFixed(1)}x` : 'Fast HD Scan';
       statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${this.isPaused ? 'bg-slate-400' : 'bg-emerald-500 animate-ping'}"></span><span>${label}</span>`;
     }
   }
