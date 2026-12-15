@@ -195,6 +195,54 @@
       </ol>
     </section>
 
+    <!-- iPhone & iPad (Apple iOS Safari Web App Instructions) -->
+    <section class="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border border-slate-700/80 p-5 sm:p-6 shadow-lg space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-2xl shrink-0">🍎</div>
+          <div>
+            <h2 id="ios-guide-title" class="text-lg font-black tracking-tight">Using an iPhone or iPad? (Apple iOS)</h2>
+            <p id="ios-guide-sub" class="text-xs text-slate-300">Install directly from Apple Safari in 10 seconds — full-screen app icon, Push Notifications, never expires</p>
+          </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-[11px] font-bold text-emerald-300 self-start sm:self-center">iOS 16.4+ Ready</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <a href="/parent" class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs text-center flex items-center justify-center gap-1.5 transition no-underline">
+          <span>👨‍👩‍👧</span>
+          <span id="ios-open-parent">Open Parent App in Safari</span>
+        </a>
+        <a href="/driver" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs text-center flex items-center justify-center gap-1.5 transition no-underline">
+          <span>🚌</span>
+          <span id="ios-open-driver">Open Driver App in Safari</span>
+        </a>
+        <a href="/staff" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs text-center flex items-center justify-center gap-1.5 transition no-underline">
+          <span>👔</span>
+          <span id="ios-open-staff">Open Staff App in Safari</span>
+        </a>
+      </div>
+
+      <ol id="ios-steps-list" class="space-y-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-white/15 border border-white/20 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div><b>Open in Apple Safari:</b> Tap your role button above inside <b>Safari</b> (if you opened this link in WhatsApp or Chrome, tap <b>Open in Safari</b> first).</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-white/15 border border-white/20 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div><b>Tap the Share button:</b> Tap the <b>Share</b> icon (the square with an upward arrow <b>⬆️</b>) at the bottom or top of Safari.</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-white/15 border border-white/20 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <div><b>Add to Home Screen:</b> Scroll down, tap <b>Add to Home Screen</b>, then tap <b>Add</b> at the top right.</div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+          <div><b>Launch from Home Screen:</b> Tap the new CampusRide icon on your Home Screen — it opens full-screen with camera QR scan &amp; <b>iOS Push Notifications</b> (tap <b>Allow</b> when prompted).</div>
+        </li>
+      </ol>
+    </section>
+
     <!-- Bottom Link -->
     <footer class="text-center pt-1 pb-4">
       <a href="/" id="apk-back-browser-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition no-underline">
@@ -244,6 +292,17 @@
             '<b>Play Protect सूचना दिसल्यास:</b> <b>More details → Install anyway</b> वर टॅप करा.',
             '<b>अॅप उघडा आणि लॉगिन करा:</b> होम स्क्रीनवरून CampusRide उघडा, तुमची भाषा (<b>English / मराठी / हिन्दी</b>) निवडा आणि लॉगिन करा!'
           ],
+          iosTitle: 'आयफोन किंवा आयपॅड वापरत आहात? (Apple iOS)',
+          iosSub: 'Safari मधून १० सेकंदांत थेट इंस्टॉल करा — पूर्ण-स्क्रीन अॅप आयकॉन, पुश अलर्ट्स आणि कधीही बंद होत नाही',
+          iosParentBtn: 'Safari मध्ये पालक अॅप उघडा',
+          iosDriverBtn: 'Safari मध्ये चालक अॅप उघडा',
+          iosStaffBtn: 'Safari मध्ये कर्मचारी अॅप उघडा',
+          iosSteps: [
+            '<b>Apple Safari मध्ये उघडा:</b> तुमची भूमिका वरून <b>Safari</b> ब्राउझरमध्ये उघडा (WhatsApp किंवा Chrome मध्ये असल्यास प्रथम Safari मध्ये उघडा).',
+            '<b>Share बटण दाबा:</b> Safari च्या खाली किंवा वर असलेल्या <b>Share (⬆️)</b> आयकॉनवर टॅप करा.',
+            '<b>Add to Home Screen निवडा:</b> खाली स्क्रोल करून <b>Add to Home Screen</b> वर टॅप करा आणि वर उजवीकडे <b>Add</b> दाबा.',
+            '<b>होम स्क्रीनवरून उघडा:</b> आता तुमच्या होम स्क्रीनवर आलेल्या CampusRide आयकॉनवरून अॅप उघडा आणि अलर्टसाठी <b>Allow</b> दाबा!'
+          ],
           backText: 'वेब ब्राउझरमध्ये सुरू ठेवा'
         },
         hi: {
@@ -272,6 +331,17 @@
             '<b>Play Protect दिखने पर:</b> <b>More details → Install anyway</b> पर टैप करें।',
             '<b>ऐप खोलें और लॉगिन करें:</b> होम स्क्रीन से CampusRide खोलें, अपनी भाषा (<b>English / मराठी / हिन्दी</b>) चुनें और लॉगिन करें!'
           ],
+          iosTitle: 'आईफोन या आईपैड का उपयोग कर रहे हैं? (Apple iOS)',
+          iosSub: 'Safari से 10 सेकंड में इंस्टॉल करें — फुल-स्क्रीन ऐप आइकन, पुश नोटिफिकेशन, कभी एक्सपायर नहीं होता',
+          iosParentBtn: 'Safari में अभिभावक ऐप खोलें',
+          iosDriverBtn: 'Safari में ड्राइवर ऐप खोलें',
+          iosStaffBtn: 'Safari में कर्मचारी ऐप खोलें',
+          iosSteps: [
+            '<b>Apple Safari में खोलें:</b> ऊपर दिए गए अपनी भूमिका वाले बटन को <b>Safari</b> में खोलें (यदि आप WhatsApp या Chrome में हैं, तो पहले Safari में खोलें)।',
+            '<b>Share बटन दबाएं:</b> Safari के नीचे या ऊपर दिए गए <b>Share (⬆️)</b> आइकन पर टैप करें।',
+            '<b>Add to Home Screen चुनें:</b> नीचे स्क्रॉल करके <b>Add to Home Screen</b> पर टैप करें और ऊपर दाईं ओर <b>Add</b> दबाएं।',
+            '<b>होम स्क्रीन से खोलें:</b> होम स्क्रीन पर बने CampusRide आइकन से ऐप खोलें और नोटिफिकेशन के लिए <b>Allow</b> दबाएं!'
+          ],
           backText: 'वेब ब्राउज़र में जारी रखें'
         }
       };
@@ -296,6 +366,12 @@
         guideTitle: document.getElementById('apk-guide-title').textContent,
         guideSub: document.getElementById('apk-guide-sub').textContent,
         steps: Array.from(document.querySelectorAll('#apk-steps-list li > div')).map(d => d.innerHTML),
+        iosTitle: document.getElementById('ios-guide-title').textContent,
+        iosSub: document.getElementById('ios-guide-sub').textContent,
+        iosParentBtn: document.getElementById('ios-open-parent').textContent,
+        iosDriverBtn: document.getElementById('ios-open-driver').textContent,
+        iosStaffBtn: document.getElementById('ios-open-staff').textContent,
+        iosSteps: Array.from(document.querySelectorAll('#ios-steps-list li > div')).map(d => d.innerHTML),
         backText: document.getElementById('apk-back-text').textContent
       };
 
@@ -320,6 +396,12 @@
         document.getElementById('apk-guide-title').textContent = c.guideTitle;
         document.getElementById('apk-guide-sub').textContent = c.guideSub;
         document.querySelectorAll('#apk-steps-list li > div').forEach((div, i) => { if (c.steps[i]) div.innerHTML = c.steps[i]; });
+        document.getElementById('ios-guide-title').textContent = c.iosTitle;
+        document.getElementById('ios-guide-sub').textContent = c.iosSub;
+        document.getElementById('ios-open-parent').textContent = c.iosParentBtn;
+        document.getElementById('ios-open-driver').textContent = c.iosDriverBtn;
+        document.getElementById('ios-open-staff').textContent = c.iosStaffBtn;
+        document.querySelectorAll('#ios-steps-list li > div').forEach((div, i) => { if (c.iosSteps && c.iosSteps[i]) div.innerHTML = c.iosSteps[i]; });
         document.getElementById('apk-back-text').textContent = c.backText;
       }
 
