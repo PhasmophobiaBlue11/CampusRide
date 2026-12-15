@@ -921,36 +921,24 @@
 
     const modal = document.createElement('div');
     modal.id = 'cr-mobile-browser-download-modal';
-    modal.className = 'cr-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md';
+    modal.className = 'cr-dialog-backdrop';
     modal.innerHTML = `
-      <div class="cr-dialog-card w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 shadow-2xl overflow-hidden text-center">
-        <div class="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-600"></div>
-        <div class="p-6 space-y-4">
-          <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-500 ring-1 ring-indigo-500/30 flex items-center justify-center text-3xl shadow-inner">
-            ${isMobile ? '📱' : '💻'}
-          </div>
-          <div class="space-y-1.5">
-            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
-              CampusRide App
-            </span>
-            <h3 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">${titleText}</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              ${descText}
-            </p>
-          </div>
+      <div class="cr-dialog-card cr-dialog-tone-parent">
+        <div class="cr-dialog-bar"></div>
+        <div class="cr-dialog-body">
+          <div class="cr-dialog-icon">${isMobile ? '📱' : '💻'}</div>
+          <span class="cr-dialog-badge">CampusRide App</span>
+          <h3 class="cr-dialog-title">${titleText}</h3>
+          <p class="cr-dialog-msg">${descText}</p>
           ${!isMobile ? `
-            <label class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
-              <input type="checkbox" id="cr-download-never-cb" class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+            <label style="display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:600;margin-top:12px;cursor:pointer;opacity:0.85;">
+              <input type="checkbox" id="cr-download-never-cb" style="width:16px;height:16px;cursor:pointer;" />
               <span>Don't show again for next time</span>
             </label>
           ` : ''}
-          <div class="grid grid-cols-2 gap-2.5 pt-1">
-            <button type="button" id="cr-download-no-btn" class="py-3 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition active:scale-[0.98]">
-              No, Stay Here
-            </button>
-            <button type="button" id="cr-download-yes-btn" class="py-3 px-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white text-xs font-black shadow-lg shadow-indigo-600/30 cursor-pointer transition">
-              Yes, Download
-            </button>
+          <div class="cr-dialog-actions">
+            <button type="button" id="cr-download-no-btn" class="cr-dialog-btn-cancel">No, Stay Here</button>
+            <button type="button" id="cr-download-yes-btn" class="cr-dialog-btn-ok">Yes, Download</button>
           </div>
         </div>
       </div>
@@ -994,49 +982,20 @@
 
       const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-      const rolePrimary = role === 'staff'
-        ? { bar: 'from-emerald-500 via-teal-500 to-emerald-600', btn: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/30', iconBg: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30', badgeBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/25' }
-        : role === 'driver'
-          ? { bar: 'from-amber-400 via-orange-500 to-amber-500', btn: 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/30', iconBg: 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30', badgeBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/25' }
-          : role === 'admin'
-            ? { bar: 'from-purple-500 via-violet-500 to-indigo-600', btn: 'bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white shadow-lg shadow-purple-600/30', iconBg: 'bg-purple-500/15 text-purple-500 ring-1 ring-purple-500/30', badgeBg: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/25' }
-            : { bar: 'from-blue-500 via-indigo-500 to-blue-600', btn: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/30', iconBg: 'bg-blue-500/15 text-blue-500 ring-1 ring-blue-500/30', badgeBg: 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/25' };
-
-      const tones = {
-        danger: {
-          bar: 'from-rose-500 via-red-500 to-orange-500',
-          iconBg: 'bg-rose-500/15 text-rose-500 ring-1 ring-rose-500/30',
-          badgeBg: 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/25',
-          btn: 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-lg shadow-rose-600/30',
-          defaultIcon: '🗑️',
-          defaultBadge: 'Confirm Action'
-        },
-        warning: {
-          bar: 'from-amber-400 via-orange-500 to-amber-500',
-          iconBg: 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30',
-          badgeBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/25',
-          btn: 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/30',
-          defaultIcon: '⚠️',
-          defaultBadge: 'Please Note'
-        },
-        success: {
-          bar: 'from-emerald-400 via-teal-500 to-emerald-600',
-          iconBg: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30',
-          badgeBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/25',
-          btn: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/30',
-          defaultIcon: '✅',
-          defaultBadge: 'Confirm Update'
-        },
+      const defaults = {
+        danger:  { toneCls: 'cr-dialog-tone-danger',  icon: '🗑️', badge: 'Confirm Action' },
+        warning: { toneCls: 'cr-dialog-tone-warning', icon: '⚠️', badge: 'Please Note' },
+        success: { toneCls: 'cr-dialog-tone-success', icon: '✅', badge: 'Confirm Update' },
         primary: {
-          ...rolePrimary,
-          defaultIcon: '🚌',
-          defaultBadge: 'CampusRide'
+          toneCls: ['staff', 'driver', 'admin', 'parent'].includes(role) ? `cr-dialog-tone-${role}` : 'cr-dialog-tone-parent',
+          icon: '🚌',
+          badge: 'CampusRide'
         }
       };
 
-      const t = tones[tone] || tones.primary;
-      const icon = cfg.icon || t.defaultIcon;
-      const badge = cfg.badge || t.defaultBadge;
+      const d = defaults[tone] || defaults.primary;
+      const icon = cfg.icon || d.icon;
+      const badge = cfg.badge || d.badge;
       const title = cfg.title || (isAlert ? 'Notice' : 'Are you sure?');
       const message = cfg.message || '';
       const confirmText = cfg.confirmText || (isAlert ? 'Got It' : (tone === 'danger' ? 'Yes, Delete' : 'Confirm'));
@@ -1047,34 +1006,24 @@
 
       const overlay = document.createElement('div');
       overlay.id = 'cr-styled-dialog';
-      overlay.className = 'cr-dialog-backdrop fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md';
+      overlay.className = 'cr-dialog-backdrop';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
       overlay.innerHTML = `
-        <div class="cr-dialog-card w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-center">
-          <div class="h-1.5 w-full bg-gradient-to-r ${t.bar}"></div>
-          <div class="p-6 space-y-4">
-            <div class="w-14 h-14 mx-auto rounded-2xl ${t.iconBg} flex items-center justify-center text-3xl shadow-inner">
-              ${icon}
-            </div>
-            <div class="space-y-1.5">
-              <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${t.badgeBg}">
-                ${escHtml(badge)}
-              </span>
-              <h3 class="text-lg font-black text-slate-900 dark:text-white tracking-tight leading-snug">
-                ${escHtml(title)}
-              </h3>
-              <p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                ${escHtml(message)}
-              </p>
-            </div>
-            <div class="${isAlert ? '' : 'grid grid-cols-2 gap-2.5'} pt-1">
+        <div class="cr-dialog-card ${d.toneCls}">
+          <div class="cr-dialog-bar"></div>
+          <div class="cr-dialog-body">
+            <div class="cr-dialog-icon">${icon}</div>
+            <span class="cr-dialog-badge">${escHtml(badge)}</span>
+            <h3 class="cr-dialog-title">${escHtml(title)}</h3>
+            <p class="cr-dialog-msg">${escHtml(message)}</p>
+            <div class="cr-dialog-actions ${isAlert ? 'single' : ''}">
               ${isAlert ? '' : `
-                <button type="button" id="cr-dialog-cancel-btn" class="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition active:scale-[0.98]">
+                <button type="button" id="cr-dialog-cancel-btn" class="cr-dialog-btn-cancel">
                   ${escHtml(cancelText)}
                 </button>
               `}
-              <button type="button" id="cr-dialog-ok-btn" class="${isAlert ? 'w-full' : ''} py-3 px-4 rounded-2xl text-xs font-black cursor-pointer transition active:scale-[0.98] ${t.btn}">
+              <button type="button" id="cr-dialog-ok-btn" class="cr-dialog-btn-ok">
                 ${escHtml(confirmText)}
               </button>
             </div>

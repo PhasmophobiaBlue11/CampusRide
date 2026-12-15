@@ -585,26 +585,22 @@ class ParentHomePage {
     if (document.getElementById('parent-push-prompt-modal')) return;
     const modal = document.createElement('div');
     modal.id = 'parent-push-prompt-modal';
-    modal.className = 'cr-dialog-backdrop fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md';
+    modal.className = 'cr-dialog-backdrop';
     modal.innerHTML = `
-      <div class="cr-dialog-card w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-center">
-        <div class="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-cyan-500"></div>
-        <div class="p-6 space-y-4">
-          <div class="w-16 h-16 mx-auto rounded-2xl bg-blue-500/15 text-blue-500 ring-1 ring-blue-500/30 flex items-center justify-center text-3xl shadow-inner">🔔</div>
-          <div class="space-y-1.5">
-            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/25">
-              Live Phone Alerts
-            </span>
-            <h3 class="font-black text-lg text-slate-900 dark:text-white tracking-tight">Enable Live Notifications?</h3>
-            <p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Get instant lock-screen alerts even when the app is closed whenever your child is <b>Picked Up</b>, <b>Dropped Off</b>, or the van <b>Enters / Leaves Campus</b>.
-            </p>
-          </div>
-          <div class="space-y-2 pt-1">
-            <button type="button" id="push-modal-allow-btn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white text-xs font-black cursor-pointer shadow-lg shadow-blue-600/30 transition">
+      <div class="cr-dialog-card cr-dialog-tone-parent">
+        <div class="cr-dialog-bar"></div>
+        <div class="cr-dialog-body">
+          <div class="cr-dialog-icon">🔔</div>
+          <span class="cr-dialog-badge">Live Phone Alerts</span>
+          <h3 class="cr-dialog-title">Enable Live Notifications?</h3>
+          <p class="cr-dialog-msg">
+            Get instant lock-screen alerts even when the app is closed whenever your child is <b>Picked Up</b>, <b>Dropped Off</b>, or the van <b>Enters / Leaves Campus</b>.
+          </p>
+          <div class="cr-dialog-actions stack">
+            <button type="button" id="push-modal-allow-btn" class="cr-dialog-btn-ok" style="width:100%;">
               🔔 Allow Notifications Now
             </button>
-            <button type="button" id="push-modal-later-btn" class="w-full py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer transition">
+            <button type="button" id="push-modal-later-btn" class="cr-dialog-btn-cancel" style="width:100%;">
               Maybe Later
             </button>
           </div>
