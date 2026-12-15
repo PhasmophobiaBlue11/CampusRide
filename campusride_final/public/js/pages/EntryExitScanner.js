@@ -1,7 +1,6 @@
 // CampusRide — Gate Entry/Exit Pass Scanner (§7.4, §8.4)
 // Always-on embedded camera with continuous QR scanning and zero-glitch mode toggling
 class EntryExitScannerPage {
-  static scanFormat = 'qr'; // 'qr' | 'barcode' — always defaults to 'qr' on open
   static currentMode = 'entry'; // 'auto' | 'entry' | 'exit'
   static allPasses = [];
   static engine = null;
@@ -17,9 +16,6 @@ class EntryExitScannerPage {
   static queuedScan = null;
 
   static render() {
-    // Always default to QR Scanner whenever Pass Scanner is opened
-    EntryExitScannerPage.scanFormat = 'qr';
-    const isBarcode = false;
     const m = EntryExitScannerPage.currentMode;
     const isAuto = m === 'auto';
     const isEntry = m === 'entry';
@@ -33,20 +29,6 @@ class EntryExitScannerPage {
             <span class="text-base font-black">←</span> <span>Back</span>
           </button>
           <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Gate Pass Station</span>
-        </div>
-
-        <!-- Scanner Type Switcher (Default: QR Scanner | Switch to Barcode anytime) -->
-        <div class="cr-card p-1.5 bg-slate-900 text-white border border-slate-800">
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" id="scanner-format-qr-btn" class="py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${!isBarcode ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-400/50' : 'text-slate-400 hover:text-white'}">
-              <span>📷</span>
-              <span>QR Scanner</span>
-            </button>
-            <button type="button" id="scanner-format-barcode-btn" class="py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${isBarcode ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-400/50' : 'text-slate-400 hover:text-white'}">
-              <span class="font-mono tracking-tighter">||||</span>
-              <span>Barcode Scanner</span>
-            </button>
-          </div>
         </div>
 
         <!-- Mode Switcher: Auto (Entry <-> Exit) | Entry | Exit -->
@@ -84,8 +66,8 @@ class EntryExitScannerPage {
             <video id="gate-scanner-video" class="w-full h-full object-cover" autoplay playsinline muted></video>
             
             <!-- Aiming Target Crosshair & Scanning Laser -->
-            <div id="gate-scanner-crosshair" class="scanner-crosshair"></div>
-            <div id="gate-scanner-laser" class="scanner-laser"></div>
+            <div class="scanner-crosshair"></div>
+            <div class="scanner-laser"></div>
 
             <!-- Paused Screen Overlay (Hidden by default) -->
             <div id="scanner-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-3 p-4">
@@ -111,7 +93,7 @@ class EntryExitScannerPage {
               ⏹️ Pause
             </button>
           </div>
-          <div id="gate-scanner-tip" class="text-[11px] text-slate-400">Works at any tilt angle &amp; glossy/reflective cards • Use <b>⚡ Auto</b> for non-stop Entry &amp; Exit</div>
+          <div class="text-[11px] text-slate-400">Works at any tilt angle &amp; glossy/reflective cards • Use <b>⚡ Auto</b> for non-stop Entry &amp; Exit</div>
 
           <!-- Scanned Feedback Banner -->
           <div id="gate-scan-feedback" class="hidden p-4 rounded-2xl border text-left text-xs space-y-1 transition duration-200"></div>
@@ -138,16 +120,11 @@ class EntryExitScannerPage {
   }
 
   static async attachEvents() {
-    const qrFmtBtn = document.getElementById('scanner-format-qr-btn');
-    const bcFmtBtn = document.getElementById('scanner-format-barcode-btn');
     const autoBtn = document.getElementById('scanner-mode-auto-btn');
     const entryBtn = document.getElementById('scanner-mode-entry-btn');
     const exitBtn = document.getElementById('scanner-mode-exit-btn');
     const pauseBtn = document.getElementById('toggle-camera-pause-btn');
     const resumeOverlayBtn = document.getElementById('resume-camera-overlay-btn');
-
-    if (qrFmtBtn) qrFmtBtn.onclick = () => EntryExitScannerPage.switchFormat('qr');
-    if (bcFmtBtn) bcFmtBtn.onclick = () => EntryExitScannerPage.switchFormat('barcode');
 
     // Smooth mode switching (Never closes or restarts the camera stream)
     if (autoBtn) autoBtn.onclick = () => EntryExitScannerPage.switchMode('auto');
@@ -182,47 +159,6 @@ class EntryExitScannerPage {
       window.removeEventListener('hashchange', handleHashChange);
     };
     window.addEventListener('hashchange', handleHashChange);
-  }
-
-  static switchFormat(fmt) {
-    const nextFmt = fmt === 'barcode' ? 'barcode' : 'qr';
-    if (EntryExitScannerPage.scanFormat === nextFmt) return;
-    EntryExitScannerPage.scanFormat = nextFmt;
-    EntryExitScannerPage.lastScannedPayload = null;
-    EntryExitScannerPage.lastScanTimestamp = 0;
-    EntryExitScannerPage.lastVisibleQr = null;
-    EntryExitScannerPage.lastVisibleAt = 0;
-    EntryExitScannerPage.lockedKey = null;
-    EntryExitScannerPage.lockedAt = 0;
-    EntryExitScannerPage.qrSawMissingSince = 0;
-    EntryExitScannerPage.queuedScan = null;
-
-    if (EntryExitScannerPage.engine) {
-      EntryExitScannerPage.engine.setScanFormat(nextFmt);
-    }
-
-    const isBc = nextFmt === 'barcode';
-    const qrBtn = document.getElementById('scanner-format-qr-btn');
-    const bcBtn = document.getElementById('scanner-format-barcode-btn');
-    if (qrBtn) {
-      qrBtn.className = `py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${!isBc ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-400/50' : 'text-slate-400 hover:text-white'}`;
-    }
-    if (bcBtn) {
-      bcBtn.className = `py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${isBc ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 ring-1 ring-indigo-400/50' : 'text-slate-400 hover:text-white'}`;
-    }
-
-    const crosshair = document.getElementById('gate-scanner-crosshair');
-    const laser = document.getElementById('gate-scanner-laser');
-    const tip = document.getElementById('gate-scanner-tip');
-    if (crosshair) crosshair.classList.toggle('barcode-mode', isBc);
-    if (laser) laser.classList.toggle('barcode-mode', isBc);
-    if (tip) {
-      tip.innerHTML = isBc
-        ? 'High-speed Barcode mode active (encrypted bars) • Works upside-down &amp; under glare'
-        : 'Works at any tilt angle &amp; glossy/reflective cards • Use <b>⚡ Auto</b> for non-stop Entry &amp; Exit';
-    }
-
-    window.showToast(`Switched to ${isBc ? 'Barcode Scanner' : 'QR Scanner'}`, 'info');
   }
 
   static switchMode(mode) {
@@ -270,16 +206,15 @@ class EntryExitScannerPage {
 
     window.showToast(`Switched to ${isAuto ? 'Auto (Entry ↔ Exit)' : isEntry ? 'Campus Entry' : 'Campus Exit'} mode.`, 'info');
 
-    // If a QR/Barcode was just in frame (<450ms), immediately scan it in the newly selected mode with 0ms camera wait!
+    // If a QR was just in frame (<450ms), immediately scan it in the newly selected mode with 0ms camera wait!
     if (EntryExitScannerPage.lastVisibleQr && (Date.now() - EntryExitScannerPage.lastVisibleAt) < 450) {
       const heldQr = EntryExitScannerPage.lastVisibleQr;
-      const fmt = EntryExitScannerPage.scanFormat || 'qr';
       if (EntryExitScannerPage.scanInFlight) {
-        EntryExitScannerPage.queuedScan = { qrPayload: heldQr, scanType: mode, scanFormat: fmt };
+        EntryExitScannerPage.queuedScan = { qrPayload: heldQr, scanType: mode };
       } else {
-        EntryExitScannerPage.lastScannedPayload = `${fmt}:${mode}:${heldQr}`;
+        EntryExitScannerPage.lastScannedPayload = `${mode}:${heldQr}`;
         EntryExitScannerPage.lastScanTimestamp = Date.now();
-        EntryExitScannerPage.processScan(heldQr, mode, fmt);
+        EntryExitScannerPage.processScan(heldQr, mode);
       }
     }
   }
@@ -345,7 +280,7 @@ class EntryExitScannerPage {
           if (!id) return;
           sugBox.classList.add('hidden');
           if (input) input.value = btn.getAttribute('data-label') || '';
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`, null, 'qr');
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`);
         };
       });
     };
@@ -377,7 +312,7 @@ class EntryExitScannerPage {
         const matches = findMatches(q);
         if (matches.length === 1) {
           if (sugBox) sugBox.classList.add('hidden');
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`, null, 'qr');
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`);
           return;
         }
         if (matches.length > 1) {
@@ -387,7 +322,7 @@ class EntryExitScannerPage {
         }
 
         // Direct fallback to backend lookup (e.g., if list wasn't loaded)
-        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`, null, 'qr');
+        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`);
       };
     }
   }
@@ -401,8 +336,7 @@ class EntryExitScannerPage {
       torchBtnId: 'gate-scanner-torch-btn',
       zoomBtnId: 'gate-scanner-zoom-btn',
       statusBadgeId: 'camera-status-indicator',
-      scanFormat: EntryExitScannerPage.scanFormat,
-      onDecode: (payload, fmt) => EntryExitScannerPage.handleScannedCode(payload, fmt),
+      onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload),
       onNoMatch: () => EntryExitScannerPage.handleNoQrInFrame()
     });
     await EntryExitScannerPage.engine.start();
@@ -425,21 +359,20 @@ class EntryExitScannerPage {
     }
   }
 
-  static handleScannedCode(payload, decodedFmt = null) {
+  static handleScannedCode(payload) {
     const now = Date.now();
     const mode = EntryExitScannerPage.currentMode;
-    const fmt = decodedFmt || EntryExitScannerPage.scanFormat || 'qr';
-    const scanKey = `${fmt}:${mode}:${payload}`;
+    const scanKey = `${mode}:${payload}`;
 
-    // Track latest visible pass in frame for 0ms instant Entry <-> Exit switch
+    // Track latest visible QR in frame for 0ms instant Entry <-> Exit switch
     EntryExitScannerPage.lastVisibleQr = payload;
     EntryExitScannerPage.lastVisibleAt = now;
     EntryExitScannerPage.qrSawMissingSince = 0;
 
     // Smart continuous-scan protection:
-    // - Different pass or switched mode: 0ms delay!
-    // - Auto mode holding same pass still: alternates smoothly every 260ms (~0.2-0.5s total with network)!
-    // - Entry/Exit mode: suppresses same-pass repeat & same-mode state-error spam until pass leaves frame or mode switches.
+    // - Different QR or switched mode: 0ms delay!
+    // - Auto mode holding same QR still: alternates smoothly every 260ms (~0.2-0.5s total with network)!
+    // - Entry/Exit mode: suppresses same-QR repeat & same-mode state-error spam until QR leaves frame or mode switches.
     if (scanKey === EntryExitScannerPage.lockedKey) {
       if (mode === 'auto' && (now - EntryExitScannerPage.lockedAt) >= 260) {
         EntryExitScannerPage.lockedKey = null;
@@ -453,9 +386,9 @@ class EntryExitScannerPage {
     }
 
     if (EntryExitScannerPage.scanInFlight) {
-      // Queue if a DIFFERENT pass or switched mode appeared while current scan is finishing
+      // Queue if a DIFFERENT QR or switched mode appeared while current scan is finishing
       if (scanKey !== EntryExitScannerPage.activeScanKey) {
-        EntryExitScannerPage.queuedScan = { qrPayload: payload, scanType: mode, scanFormat: fmt };
+        EntryExitScannerPage.queuedScan = { qrPayload: payload, scanType: mode };
       }
       return;
     }
@@ -463,13 +396,12 @@ class EntryExitScannerPage {
     EntryExitScannerPage.lastScannedPayload = scanKey;
     EntryExitScannerPage.lastScanTimestamp = now;
 
-    return EntryExitScannerPage.processScan(payload, mode, fmt);
+    return EntryExitScannerPage.processScan(payload, mode);
   }
 
-  static async processScan(qrPayload, explicitMode = null, explicitFormat = null) {
+  static async processScan(qrPayload, explicitMode = null) {
     const mode = explicitMode || EntryExitScannerPage.currentMode;
-    const fmt = explicitFormat || EntryExitScannerPage.scanFormat || 'qr';
-    const scanKey = `${fmt}:${mode}:${qrPayload}`;
+    const scanKey = `${mode}:${qrPayload}`;
     const feedbackBox = document.getElementById('gate-scan-feedback');
     EntryExitScannerPage.scanInFlight = true;
     EntryExitScannerPage.activeScanKey = scanKey;
@@ -477,7 +409,7 @@ class EntryExitScannerPage {
     try {
       const res = await window.api.request('/api/scanner/scan', {
         method: 'POST',
-        body: JSON.stringify({ qrPayload, scanType: mode, scanFormat: fmt })
+        body: JSON.stringify({ qrPayload, scanType: mode })
       });
       const recordedType = res.event_type || (mode === 'exit' ? 'exit' : 'entry');
       EntryExitScannerPage.lockedKey = scanKey;
@@ -564,9 +496,9 @@ class EntryExitScannerPage {
       const nextQueued = EntryExitScannerPage.queuedScan;
       if (nextQueued) {
         EntryExitScannerPage.queuedScan = null;
-        EntryExitScannerPage.lastScannedPayload = `${nextQueued.scanFormat || EntryExitScannerPage.scanFormat}:${nextQueued.scanType}:${nextQueued.qrPayload}`;
+        EntryExitScannerPage.lastScannedPayload = `${nextQueued.scanType}:${nextQueued.qrPayload}`;
         EntryExitScannerPage.lastScanTimestamp = Date.now();
-        await EntryExitScannerPage.processScan(nextQueued.qrPayload, nextQueued.scanType, nextQueued.scanFormat);
+        await EntryExitScannerPage.processScan(nextQueued.qrPayload, nextQueued.scanType);
       }
     }
   }

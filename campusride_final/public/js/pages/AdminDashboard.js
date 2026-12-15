@@ -746,9 +746,15 @@ class AdminDashboardPage {
     const deleteBtn = document.getElementById('admin-delete-staff-btn');
     if (deleteBtn) {
       deleteBtn.onclick = async () => {
-        if (!confirm('Are you sure you want to delete the common staff account? This will immediately disconnect and log out all connected staff devices.')) {
-          return;
-        }
+        const ok = await window.crConfirm({
+          title: 'Delete Common Staff Account?',
+          message: 'This will immediately disconnect and log out all connected staff devices.',
+          confirmText: 'Delete Account',
+          tone: 'danger',
+          icon: '🔐',
+          badge: 'Staff Access'
+        });
+        if (!ok) return;
 
         deleteBtn.disabled = true;
         try {
@@ -890,12 +896,21 @@ class AdminDashboardPage {
       btn.onclick = async () => {
         const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
         const targetDate = AdminDashboardPage.selectedDate || new Date().toISOString().slice(0, 10);
+        const promptTitle = selectedDayOnly
+          ? `Delete ${entityLabel} Logs (${targetDate})?`
+          : `Delete ALL ${entityLabel} Logs?`;
         const promptMsg = selectedDayOnly
-          ? `Delete ${entityLabel} logs ONLY for ${targetDate}? Other dates and ${otherLabel} logs will remain untouched. This action cannot be undone.`
-          : `Delete ALL ${entityLabel} logs across ALL dates? ${otherLabel} logs will remain untouched. This action cannot be undone.`;
-        if (!confirm(promptMsg)) {
-          return;
-        }
+          ? `Other dates and ${otherLabel} logs will remain untouched. This action cannot be undone.`
+          : `All ${entityLabel} logs across ALL dates will be erased while ${otherLabel} logs remain untouched. This action cannot be undone.`;
+        const ok = await window.crConfirm({
+          title: promptTitle,
+          message: promptMsg,
+          confirmText: selectedDayOnly ? 'Delete Day Logs' : 'Delete All Logs',
+          tone: 'danger',
+          icon: '🧹',
+          badge: 'Log Cleanup'
+        });
+        if (!ok) return;
         try {
           const url = selectedDayOnly
             ? `/api/logs?entityType=${entityType}&date=${encodeURIComponent(targetDate)}`
@@ -955,7 +970,15 @@ class AdminDashboardPage {
         const logId = delBtn.getAttribute('data-log-id');
         const logName = delBtn.getAttribute('data-log-name') || 'this entry';
         if (!logId) return;
-        if (!confirm(`Delete this log for ${logName}? This action cannot be undone.`)) return;
+        const ok = await window.crConfirm({
+          title: 'Delete This Log Entry?',
+          message: `Remove this log entry for ${logName}? This action cannot be undone.`,
+          confirmText: 'Delete Log',
+          tone: 'danger',
+          icon: '🗑️',
+          badge: 'Single Log'
+        });
+        if (!ok) return;
         delBtn.disabled = true;
         try {
           await window.api.request(`/api/logs/${encodeURIComponent(logId)}`, { method: 'DELETE' });

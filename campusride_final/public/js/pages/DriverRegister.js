@@ -140,7 +140,15 @@ class DriverRegisterPage {
       const deleteBtn = document.getElementById('driver-device-delete-btn');
       if (deleteBtn) {
         deleteBtn.onclick = async () => {
-          if (!confirm(`Are you sure you want to permanently delete driver account "@${existingDeviceUser}" from this device?`)) return;
+          const ok = await window.crConfirm({
+            title: 'Delete Driver Account?',
+            message: `Permanently delete driver account "@${existingDeviceUser}" from this device? This action cannot be undone.`,
+            confirmText: 'Delete Account',
+            tone: 'danger',
+            icon: '🗑️',
+            badge: 'Account Removal'
+          });
+          if (!ok) return;
           deleteBtn.disabled = true;
           deleteBtn.textContent = 'Deleting account...';
 

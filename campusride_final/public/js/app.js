@@ -921,31 +921,37 @@
 
     const modal = document.createElement('div');
     modal.id = 'cr-mobile-browser-download-modal';
-    modal.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in';
+    modal.className = 'cr-dialog-backdrop fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md';
     modal.innerHTML = `
-      <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 text-center space-y-4">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-3xl shadow-sm">
-          ${isMobile ? '📱' : '💻'}
-        </div>
-        <div class="space-y-1.5">
-          <h3 class="text-lg font-black text-slate-900 dark:text-white">${titleText}</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            ${descText}
-          </p>
-        </div>
-        ${!isMobile ? `
-          <label class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
-            <input type="checkbox" id="cr-download-never-cb" class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
-            <span>Don't show again for next time</span>
-          </label>
-        ` : ''}
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <button type="button" id="cr-download-no-btn" class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition">
-            No, Stay Here
-          </button>
-          <button type="button" id="cr-download-yes-btn" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-black shadow-md shadow-indigo-600/25 cursor-pointer transition">
-            Yes, Download
-          </button>
+      <div class="cr-dialog-card w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 shadow-2xl overflow-hidden text-center">
+        <div class="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-600"></div>
+        <div class="p-6 space-y-4">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-500 ring-1 ring-indigo-500/30 flex items-center justify-center text-3xl shadow-inner">
+            ${isMobile ? '📱' : '💻'}
+          </div>
+          <div class="space-y-1.5">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
+              CampusRide App
+            </span>
+            <h3 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">${titleText}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              ${descText}
+            </p>
+          </div>
+          ${!isMobile ? `
+            <label class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+              <input type="checkbox" id="cr-download-never-cb" class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer" />
+              <span>Don't show again for next time</span>
+            </label>
+          ` : ''}
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" id="cr-download-no-btn" class="py-3 px-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition active:scale-[0.98]">
+              No, Stay Here
+            </button>
+            <button type="button" id="cr-download-yes-btn" class="py-3 px-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white text-xs font-black shadow-lg shadow-indigo-600/30 cursor-pointer transition">
+              Yes, Download
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -977,6 +983,144 @@
       };
     }
   }
+
+  // Styled CampusRide Confirmation & Alert Modals (replaces ugly native confirm() / alert())
+  window.crShowDialog = function(opts = {}) {
+    return new Promise((resolve) => {
+      const cfg = typeof opts === 'string' ? { message: opts } : (opts || {});
+      const isAlert = cfg.mode === 'alert';
+      const tone = cfg.tone || (isAlert ? 'primary' : 'danger');
+      const role = detectAppRole() || (window.currentUser && window.currentUser.role) || localStorage.getItem('campusride_app_role') || 'parent';
+
+      const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      const rolePrimary = role === 'staff'
+        ? { bar: 'from-emerald-500 via-teal-500 to-emerald-600', btn: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/30', iconBg: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30', badgeBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/25' }
+        : role === 'driver'
+          ? { bar: 'from-amber-400 via-orange-500 to-amber-500', btn: 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/30', iconBg: 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30', badgeBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/25' }
+          : role === 'admin'
+            ? { bar: 'from-purple-500 via-violet-500 to-indigo-600', btn: 'bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white shadow-lg shadow-purple-600/30', iconBg: 'bg-purple-500/15 text-purple-500 ring-1 ring-purple-500/30', badgeBg: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/25' }
+            : { bar: 'from-blue-500 via-indigo-500 to-blue-600', btn: 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/30', iconBg: 'bg-blue-500/15 text-blue-500 ring-1 ring-blue-500/30', badgeBg: 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/25' };
+
+      const tones = {
+        danger: {
+          bar: 'from-rose-500 via-red-500 to-orange-500',
+          iconBg: 'bg-rose-500/15 text-rose-500 ring-1 ring-rose-500/30',
+          badgeBg: 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/25',
+          btn: 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-lg shadow-rose-600/30',
+          defaultIcon: '🗑️',
+          defaultBadge: 'Confirm Action'
+        },
+        warning: {
+          bar: 'from-amber-400 via-orange-500 to-amber-500',
+          iconBg: 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/30',
+          badgeBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/25',
+          btn: 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/30',
+          defaultIcon: '⚠️',
+          defaultBadge: 'Please Note'
+        },
+        success: {
+          bar: 'from-emerald-400 via-teal-500 to-emerald-600',
+          iconBg: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30',
+          badgeBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/25',
+          btn: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/30',
+          defaultIcon: '✅',
+          defaultBadge: 'Confirm Update'
+        },
+        primary: {
+          ...rolePrimary,
+          defaultIcon: '🚌',
+          defaultBadge: 'CampusRide'
+        }
+      };
+
+      const t = tones[tone] || tones.primary;
+      const icon = cfg.icon || t.defaultIcon;
+      const badge = cfg.badge || t.defaultBadge;
+      const title = cfg.title || (isAlert ? 'Notice' : 'Are you sure?');
+      const message = cfg.message || '';
+      const confirmText = cfg.confirmText || (isAlert ? 'Got It' : (tone === 'danger' ? 'Yes, Delete' : 'Confirm'));
+      const cancelText = cfg.cancelText || 'Cancel';
+
+      const prev = document.getElementById('cr-styled-dialog');
+      if (prev) prev.remove();
+
+      const overlay = document.createElement('div');
+      overlay.id = 'cr-styled-dialog';
+      overlay.className = 'cr-dialog-backdrop fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.innerHTML = `
+        <div class="cr-dialog-card w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80 shadow-2xl overflow-hidden text-center">
+          <div class="h-1.5 w-full bg-gradient-to-r ${t.bar}"></div>
+          <div class="p-6 space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-2xl ${t.iconBg} flex items-center justify-center text-3xl shadow-inner">
+              ${icon}
+            </div>
+            <div class="space-y-1.5">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${t.badgeBg}">
+                ${escHtml(badge)}
+              </span>
+              <h3 class="text-lg font-black text-slate-900 dark:text-white tracking-tight leading-snug">
+                ${escHtml(title)}
+              </h3>
+              <p class="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                ${escHtml(message)}
+              </p>
+            </div>
+            <div class="${isAlert ? '' : 'grid grid-cols-2 gap-2.5'} pt-1">
+              ${isAlert ? '' : `
+                <button type="button" id="cr-dialog-cancel-btn" class="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition active:scale-[0.98]">
+                  ${escHtml(cancelText)}
+                </button>
+              `}
+              <button type="button" id="cr-dialog-ok-btn" class="${isAlert ? 'w-full' : ''} py-3 px-4 rounded-2xl text-xs font-black cursor-pointer transition active:scale-[0.98] ${t.btn}">
+                ${escHtml(confirmText)}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(overlay);
+      if (window.i18n) window.i18n.translateDOM(overlay);
+
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeyDown);
+        overlay.remove();
+        resolve(val);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') finish(isAlert ? true : false);
+      };
+      document.addEventListener('keydown', onKeyDown);
+
+      overlay.onclick = (e) => {
+        if (e.target === overlay) finish(isAlert ? true : false);
+      };
+      const cancelBtn = overlay.querySelector('#cr-dialog-cancel-btn');
+      if (cancelBtn) cancelBtn.onclick = () => finish(false);
+      const okBtn = overlay.querySelector('#cr-dialog-ok-btn');
+      if (okBtn) {
+        okBtn.onclick = () => finish(true);
+        try { okBtn.focus(); } catch {}
+      }
+    });
+  };
+
+  window.crConfirm = function(opts) {
+    const cfg = typeof opts === 'string' ? { message: opts } : (opts || {});
+    return window.crShowDialog({ ...cfg, mode: 'confirm' });
+  };
+
+  window.crAlert = function(opts) {
+    const cfg = typeof opts === 'string' ? { message: opts } : (opts || {});
+    return window.crShowDialog({ ...cfg, mode: 'alert' });
+  };
 
   function playStartupIntroThen(onIntroDone) {
     if (isDownloadPortalPath()) {

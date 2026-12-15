@@ -86,294 +86,28 @@ window.attachPlateFormatter = function(inputEl) {
 
 window.QRUtils = QRUtils;
 
-// Opaque Code-128 Barcode Generator & High-Speed Pure-JS Multi-Scanline 1D Decoder
-const CODE128_PATTERNS = [
-  '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
-  '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
-  '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
-  '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
-  '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
-  '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
-  '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
-  '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
-  '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
-  '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
-  '114131','311141','411131','211412','211214','211232','2331112'
-];
-
-const CODE128_EXACT_MAP = new Map();
-const CODE128_NUM_PATTERNS = CODE128_PATTERNS.map((p, idx) => {
-  if (idx < 106) CODE128_EXACT_MAP.set(p, idx);
-  return p.split('').map(Number);
-});
-
-class BarcodeUtils {
-  static encodeCode128C(digitsStr) {
-    const clean = String(digitsStr || '').replace(/\D/g, '');
-    if (!clean || clean.length % 2 !== 0) {
-      return BarcodeUtils.encodeCode128B(String(digitsStr || ''));
-    }
-    const codes = [105]; // Start Code C
-    for (let i = 0; i < clean.length; i += 2) {
-      codes.push(parseInt(clean.slice(i, i + 2), 10));
-    }
-    let checksum = codes[0];
-    for (let i = 1; i < codes.length; i++) {
-      checksum += i * codes[i];
-    }
-    codes.push(checksum % 103);
-    codes.push(106); // Stop
-    return codes;
-  }
-
-  static encodeCode128B(text) {
-    const str = String(text || '');
-    const codes = [104]; // Start Code B
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      const val = (ch >= 32 && ch <= 126) ? (ch - 32) : 0;
-      codes.push(val);
-    }
-    let checksum = codes[0];
-    for (let i = 1; i < codes.length; i++) {
-      checksum += i * codes[i];
-    }
-    codes.push(checksum % 103);
-    codes.push(106);
-    return codes;
-  }
-
-  static toSvgDataUri(codeValue, opts = {}) {
-    const codes = BarcodeUtils.encodeCode128C(codeValue);
-    const barHeight = opts.height || 86;
-    const quiet = opts.quiet || 12;
-    let totalModules = quiet * 2;
-    for (const sym of codes) {
-      const pat = CODE128_NUM_PATTERNS[sym];
-      for (let j = 0; j < pat.length; j++) totalModules += pat[j];
-    }
-
-    let x = quiet;
-    const rects = [];
-    for (const sym of codes) {
-      const pat = CODE128_NUM_PATTERNS[sym];
-      for (let j = 0; j < pat.length; j++) {
-        const w = pat[j];
-        if (j % 2 === 0) {
-          rects.push(`<rect x="${x}" y="6" width="${w}" height="${barHeight}" />`);
-        }
-        x += w;
-      }
-    }
-
-    const totalHeight = barHeight + 12;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${totalHeight}" shape-rendering="crispEdges"><rect width="${totalModules}" height="${totalHeight}" fill="#ffffff"/><g fill="#0f172a">${rects.join('')}</g></svg>`;
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  }
-
-  static matchSymbol(runs, offset) {
-    let total = 0;
-    for (let i = 0; i < 6; i++) total += runs[offset + i];
-    if (total < 6) return -1;
-
-    let key = '';
-    for (let i = 0; i < 6; i++) {
-      const norm = Math.round((runs[offset + i] * 11) / total);
-      if (norm < 1 || norm > 4) { key = ''; break; }
-      key += norm;
-    }
-    if (key) {
-      const exact = CODE128_EXACT_MAP.get(key);
-      if (exact !== undefined) return exact;
-    }
-
-    // Optical-blur tolerant nearest L1 match
-    let bestIdx = -1;
-    let bestErr = 1.45;
-    const invT = 11 / total;
-    for (let s = 0; s < 106; s++) {
-      const pat = CODE128_NUM_PATTERNS[s];
-      let err = 0;
-      for (let i = 0; i < 6; i++) {
-        err += Math.abs(runs[offset + i] * invT - pat[i]);
-        if (err >= bestErr) break;
-      }
-      if (err < bestErr) {
-        bestErr = err;
-        bestIdx = s;
-      }
-    }
-    return bestIdx;
-  }
-
-  static matchStop(runs, offset) {
-    if (offset + 6 >= runs.length) return false;
-    let total = 0;
-    for (let i = 0; i < 7; i++) total += runs[offset + i];
-    if (total < 7) return false;
-    const stopPat = CODE128_NUM_PATTERNS[106];
-    const invT = 13 / total;
-    let err = 0;
-    for (let i = 0; i < 7; i++) {
-      err += Math.abs(runs[offset + i] * invT - stopPat[i]);
-      if (err >= 1.15) return false;
-    }
-    // Verify Stop is not a mid-barcode data symbol: either end of runs or followed by quiet zone >= ~2.5 modules
-    if (offset + 7 < runs.length) {
-      const nextSpace = runs[offset + 7];
-      const modWidth = total / 13;
-      if (nextSpace < modWidth * 2.2) return false;
-    }
-    return true;
-  }
-
-  static tryDecodeRuns(runs) {
-    if (runs.length < 20) return null;
-    for (let startPos = 0; startPos <= runs.length - 19; startPos++) {
-      const startSym = BarcodeUtils.matchSymbol(runs, startPos);
-      if (startSym !== 103 && startSym !== 104 && startSym !== 105) continue;
-
-      const syms = [startSym];
-      let pos = startPos + 6;
-      let valid = false;
-      while (pos + 6 < runs.length && syms.length < 40) {
-        if (BarcodeUtils.matchStop(runs, pos)) {
-          valid = true;
-          break;
-        }
-        const sym = BarcodeUtils.matchSymbol(runs, pos);
-        if (sym < 0 || sym >= 103) break;
-        syms.push(sym);
-        pos += 6;
-      }
-
-      // Need at least Start + 1 data symbol + Checksum
-      if (!valid || syms.length < 3) continue;
-
-      const checkSym = syms[syms.length - 1];
-      let calc = syms[0];
-      for (let i = 1; i < syms.length - 1; i++) {
-        calc += i * syms[i];
-      }
-      if ((calc % 103) !== checkSym) continue;
-
-      // Reconstruct decoded payload (supports Code C / B / A & code switches)
-      let mode = syms[0] === 105 ? 'C' : (syms[0] === 104 ? 'B' : 'A');
-      let out = '';
-      for (let i = 1; i < syms.length - 1; i++) {
-        const val = syms[i];
-        if (val === 99 && mode !== 'C') { mode = 'C'; continue; }
-        if (val === 100 && mode !== 'B') { mode = 'B'; continue; }
-        if (val === 101 && mode !== 'A') { mode = 'A'; continue; }
-        if (val >= 102) continue;
-        if (mode === 'C') {
-          out += val < 10 ? ('0' + val) : String(val);
-        } else if (mode === 'B') {
-          out += String.fromCharCode(val + 32);
-        } else {
-          out += val < 64 ? String.fromCharCode(val + 32) : '';
-        }
-      }
-      if (out.length >= 4) return out;
-    }
-    return null;
-  }
-
-  static decodeScanline(lumaRow, len) {
-    if (len < 60) return null;
-    // 1D Sliding-Window Adaptive Thresholding: immune to brightness & reflection gradients
-    const pref = new Int32Array(len + 1);
-    let minV = 255, maxV = 0;
-    for (let i = 0; i < len; i++) {
-      const v = lumaRow[i];
-      pref[i + 1] = pref[i] + v;
-      if (v < minV) minV = v;
-      if (v > maxV) maxV = v;
-    }
-    if ((maxV - minV) < 18) return null;
-
-    const r = Math.max(12, Math.floor(len / 22));
-    const bin = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      const a = Math.max(0, i - r);
-      const b = Math.min(len - 1, i + r);
-      const mean = (pref[b + 1] - pref[a]) / (b - a + 1);
-      bin[i] = lumaRow[i] < (mean - 4) ? 1 : 0; // 1 = dark bar, 0 = white space
-    }
-
-    // Build run-lengths starting from each dark bar
-    const rawRuns = [];
-    let idx = 0;
-    while (idx < len && bin[idx] === 0) idx++;
-    if (idx >= len) return null;
-
-    let cur = 1;
-    let runLen = 0;
-    for (; idx < len; idx++) {
-      if (bin[idx] === cur) {
-        runLen++;
-      } else {
-        rawRuns.push(runLen);
-        cur = bin[idx];
-        runLen = 1;
-      }
-    }
-    if (runLen > 0) rawRuns.push(runLen);
-
-    // Forward pass (strip trailing white space so runs end cleanly on last bar)
-    const fwd = (rawRuns.length % 2 === 0) ? rawRuns.slice(0, -1) : rawRuns;
-    const hitFwd = BarcodeUtils.tryDecodeRuns(fwd);
-    if (hitFwd) return hitFwd;
-
-    // Reverse pass for upside-down barcodes (flip so runs start on black bar and end on black bar)
-    const rev = fwd.slice().reverse();
-    return BarcodeUtils.tryDecodeRuns(rev);
-  }
-}
-
-window.BarcodeUtils = BarcodeUtils;
-
-window._crPassCodeCache = window._crPassCodeCache || new Map();
-window.resolvePassCodeAsync = async function(id, label) {
-  const cache = window._crPassCodeCache;
-  if (id && cache.has(id)) return cache.get(id);
-  if (label && cache.has(label)) return cache.get(label);
-  try {
-    if (window.api && typeof window.api.request === 'function') {
-      const res = await window.api.request('/api/drivers');
-      const list = res.drivers || [];
-      for (const d of list) {
-        if (d.pass_code) {
-          if (d.id) cache.set(d.id, d.pass_code);
-          if (d.label) cache.set(d.label, d.pass_code);
-        }
-      }
-    }
-  } catch {}
-  return (id && cache.get(id)) || (label && cache.get(label)) || '';
-};
-
-// Single Pass Print Helper (Prints ONLY QR or Barcode, Label, and Name — Zero vehicle or decoded code details)
-window.printSinglePass = async function({ label, name, number, id, payload, passType, barcodeCode, isInfoQr }) {
+// Single Pass Print Helper (Prints ONLY QR, Name, and Number — No vehicle details)
+window.printSinglePass = function({ label, name, number, id, payload, isInfoQr }) {
   const driverId = id || label;
   const qrPayload = payload || `CAMPUSRIDE:DRIVER:${driverId}`;
-  const isBarcode = passType === 'barcode' && !isInfoQr;
-  let resolvedCode = barcodeCode || (window._crPassCodeCache && (window._crPassCodeCache.get(driverId) || window._crPassCodeCache.get(label))) || '';
-  if (isBarcode && !resolvedCode) {
-    resolvedCode = await window.resolvePassCodeAsync(driverId, label);
-  }
-
-  const imgSrc = isBarcode && resolvedCode
-    ? BarcodeUtils.toSvgDataUri(resolvedCode, { height: 92, quiet: 12 })
-    : `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(qrPayload)}`;
-
-  const printWin = window.open('', '_blank', 'width=520,height=600');
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(qrPayload)}`;
+  const printWin = window.open('', '_blank', 'width=500,height=600');
   if (!printWin) {
-    window.print();
+    if (typeof window.crAlert === 'function') {
+      window.crAlert({
+        title: 'Popups Blocked',
+        message: 'Please allow popups in your browser to open the printable pass layout.',
+        tone: 'warning',
+        icon: '🖨️',
+        badge: 'Print Layout'
+      });
+    } else if (window.showToast) {
+      window.showToast('Please allow popups to open the print layout.', 'error');
+    }
     return;
   }
   const cleanNum = label || number || '';
-  const titleText = isInfoQr ? `Info QR - ${cleanNum}` : `${isBarcode ? 'Barcode Pass' : 'Pass'} - ${name || cleanNum}`;
+  const titleText = isInfoQr ? `Info QR - ${cleanNum}` : `Pass - ${name || cleanNum}`;
 
   printWin.document.write(`
     <!DOCTYPE html>
@@ -397,13 +131,12 @@ window.printSinglePass = async function({ label, name, number, id, payload, pass
           border-radius: 16px;
           padding: 24px;
           text-align: center;
-          width: ${isBarcode ? '320px' : '280px'};
+          width: 280px;
           box-sizing: border-box;
         }
         .pass-card img {
-          width: ${isBarcode ? '265px' : '200px'};
-          height: ${isBarcode ? '108px' : '200px'};
-          object-fit: contain;
+          width: 200px;
+          height: 200px;
           display: block;
           margin: 0 auto 14px auto;
         }
@@ -424,7 +157,7 @@ window.printSinglePass = async function({ label, name, number, id, payload, pass
     </head>
     <body>
       <div class="pass-card">
-        <img src="${imgSrc}" alt="Pass" onload="window.print();" />
+        <img src="${qrUrl}" alt="QR" onload="window.print();" />
         ${isInfoQr ? `
           <div class="pass-num">${cleanNum}</div>
         ` : `
@@ -438,8 +171,8 @@ window.printSinglePass = async function({ label, name, number, id, payload, pass
   printWin.document.close();
 };
 
-// Bulk Pass Print Helper (Prints all driver/staff QRs or Barcodes, maximum 6 per A4 sheet)
-window.printBulkPasses = function(arg1, arg2, opts = {}) {
+// Bulk Pass Print Helper (Prints all driver/staff QRs, maximum 6 QRs per A4 sheet)
+window.printBulkPasses = function(arg1, arg2) {
   let title = 'Campus Passes';
   let passList = [];
   if (Array.isArray(arg1)) {
@@ -455,8 +188,6 @@ window.printBulkPasses = function(arg1, arg2, opts = {}) {
     return;
   }
 
-  const isBarcodeMode = opts && opts.passType === 'barcode';
-
   // Chunk passes into maximum 6 passes per A4 page (§A4 6-per-page format)
   const pageSize = 6;
   const pages = [];
@@ -466,10 +197,16 @@ window.printBulkPasses = function(arg1, arg2, opts = {}) {
 
   const printWin = window.open('', '_blank', 'width=850,height=900');
   if (!printWin) {
-    if (window.showToast) {
+    if (typeof window.crAlert === 'function') {
+      window.crAlert({
+        title: 'Popups Blocked',
+        message: 'Please allow popups in your browser to open the printable A4 pass layout.',
+        tone: 'warning',
+        icon: '🖨️',
+        badge: 'Print Layout'
+      });
+    } else if (window.showToast) {
       window.showToast('Please allow popups to open the print layout.', 'error');
-    } else {
-      alert('Please allow popups to open the print layout.');
     }
     return;
   }
@@ -480,16 +217,13 @@ window.printBulkPasses = function(arg1, arg2, opts = {}) {
     pageItems.forEach(item => {
       const driverId = item.id || item.label;
       const payload = `CAMPUSRIDE:DRIVER:${driverId}`;
-      const barcodeCode = item.pass_code || (window._crPassCodeCache && window._crPassCodeCache.get(driverId)) || '';
-      const imgUrl = (isBarcodeMode && barcodeCode)
-        ? BarcodeUtils.toSvgDataUri(barcodeCode, { height: 92, quiet: 12 })
-        : `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(payload)}`;
+      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(payload)}`;
       const name = item.name || item.driver_name || 'Staff Member';
       const labelOnly = item.label || item.number || 'Pass';
 
       cardsHtml += `
         <div class="qr-card">
-          <img src="${imgUrl}" alt="Pass" class="${isBarcodeMode ? 'barcode-img' : ''}" />
+          <img src="${qrUrl}" alt="QR" />
           <div class="qr-num">${labelOnly}</div>
           <div class="qr-name">${name}</div>
         </div>
@@ -584,11 +318,6 @@ window.printBulkPasses = function(arg1, arg2, opts = {}) {
           display: block;
           margin: 0 auto 6px auto;
         }
-        .qr-card img.barcode-img {
-          width: 260px;
-          height: 112px;
-          object-fit: contain;
-        }
         .qr-name {
           font-size: 15px;
           font-weight: 800;
@@ -660,7 +389,7 @@ window.drawQrCanvasFallback = function(imgElement, encodedData) {
   } catch (e) {}
 };
 
-window.showPassModal = function({ id, label, name, plate, phone, type, pass_code }) {
+window.showPassModal = function({ id, label, name, plate, phone, type }) {
   const driverId = id || label;
   const isStaff = type === 'staff' || (label && label.toLowerCase().startsWith('staff')) || plate === 'Staff Pass';
   const payload = `CAMPUSRIDE:DRIVER:${driverId}`;
@@ -683,9 +412,6 @@ window.showPassModal = function({ id, label, name, plate, phone, type, pass_code
     : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800';
   const badgeIcon = isStaff ? '👔' : '🚌';
 
-  let activeFormat = 'qr';
-  let resolvedBarcode = pass_code || (window._crPassCodeCache && (window._crPassCodeCache.get(driverId) || window._crPassCodeCache.get(cleanLabel))) || '';
-
   modal.innerHTML = `
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-sm shadow-2xl p-6 space-y-4 text-center animate-fade-in-up">
       <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -695,24 +421,11 @@ window.showPassModal = function({ id, label, name, plate, phone, type, pass_code
         <button id="close-qr-pass-modal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-xl font-bold p-1 cursor-pointer" title="Close">✕</button>
       </div>
 
-      <!-- Format Toggle: QR Pass | Barcode Pass -->
-      <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
-        <button type="button" id="pass-tab-qr" class="py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm">
-          📷 QR Pass
-        </button>
-        <button type="button" id="pass-tab-barcode" class="py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
-          |||| Barcode Pass
-        </button>
-      </div>
-
-      <!-- Minimalist Pass Content: Code Graphic, Label Number, and Name (Zero vehicle or readable pass digits) -->
-      <div id="printable-pass-card" class="p-4 bg-white rounded-2xl border-2 border-dashed border-slate-300 text-slate-900 space-y-3 max-w-[280px] mx-auto shadow-sm">
-        <div id="pass-qr-holder" class="w-[200px] h-[200px] mx-auto bg-slate-50 rounded-xl flex items-center justify-center overflow-hidden">
+      <!-- Minimalist Pass Content: Only QR, Name, and Label Number (No vehicle plate or vehicle type) -->
+      <div id="printable-pass-card" class="p-4 bg-white rounded-2xl border-2 border-dashed border-slate-300 text-slate-900 space-y-3 max-w-[260px] mx-auto shadow-sm">
+        <div class="w-[200px] h-[200px] mx-auto bg-slate-50 rounded-xl flex items-center justify-center overflow-hidden">
           <img src="${qrUrl}" width="200" height="200" alt="QR Pass" class="rounded-xl shadow-xs mx-auto block" 
                onerror="window.drawQrCanvasFallback(this, '${encodeURIComponent(payload)}');" />
-        </div>
-        <div id="pass-barcode-holder" class="hidden w-[240px] h-[112px] mx-auto bg-white rounded-xl flex flex-col items-center justify-center overflow-hidden">
-          <div class="text-[11px] text-slate-400 animate-pulse">Generating encrypted barcode...</div>
         </div>
         <div>
           <div class="text-xs font-mono font-bold text-slate-600 mb-0.5">${cleanLabel}</div>
@@ -722,7 +435,7 @@ window.showPassModal = function({ id, label, name, plate, phone, type, pass_code
 
       <div class="flex items-center gap-2 pt-1">
         <button id="print-qr-pass-btn" class="cr-btn cr-btn-primary flex-1 py-2.5 text-xs font-bold cursor-pointer shadow-md flex items-center justify-center gap-1.5">
-          <span>🖨️</span> <span id="print-pass-btn-label">Print QR Pass</span>
+          <span>🖨️</span> <span>Print Pass</span>
         </button>
         <button id="dismiss-qr-pass-btn" class="cr-btn bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 py-2.5 px-4 text-xs font-bold cursor-pointer">
           Close
@@ -732,45 +445,6 @@ window.showPassModal = function({ id, label, name, plate, phone, type, pass_code
   `;
 
   document.body.appendChild(modal);
-
-  const qrTab = modal.querySelector('#pass-tab-qr');
-  const bcTab = modal.querySelector('#pass-tab-barcode');
-  const qrHolder = modal.querySelector('#pass-qr-holder');
-  const bcHolder = modal.querySelector('#pass-barcode-holder');
-  const printLabel = modal.querySelector('#print-pass-btn-label');
-
-  const renderBarcodeGraphic = (code) => {
-    if (!code) {
-      bcHolder.innerHTML = `<div class="text-xs text-rose-500 font-semibold">Barcode unavailable offline</div>`;
-      return;
-    }
-    const svgUri = BarcodeUtils.toSvgDataUri(code, { height: 92, quiet: 12 });
-    bcHolder.innerHTML = `<img src="${svgUri}" alt="Barcode Pass" class="w-full h-full object-contain block" />`;
-  };
-
-  if (resolvedBarcode) {
-    renderBarcodeGraphic(resolvedBarcode);
-  } else if (typeof window.resolvePassCodeAsync === 'function') {
-    window.resolvePassCodeAsync(driverId, cleanLabel).then(code => {
-      if (code) {
-        resolvedBarcode = code;
-        renderBarcodeGraphic(code);
-      }
-    });
-  }
-
-  const switchPassFormat = (fmt) => {
-    activeFormat = fmt;
-    const isBc = fmt === 'barcode';
-    qrTab.className = `py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer ${!isBc ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`;
-    bcTab.className = `py-2 px-3 rounded-lg text-xs font-black transition cursor-pointer ${isBc ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'}`;
-    qrHolder.classList.toggle('hidden', isBc);
-    bcHolder.classList.toggle('hidden', !isBc);
-    printLabel.textContent = isBc ? 'Print Barcode' : 'Print QR Pass';
-  };
-
-  qrTab.onclick = () => switchPassFormat('qr');
-  bcTab.onclick = () => switchPassFormat('barcode');
 
   const closeModal = () => {
     modal.remove();
@@ -789,15 +463,7 @@ window.showPassModal = function({ id, label, name, plate, phone, type, pass_code
 
   modal.querySelector('#print-qr-pass-btn').onclick = () => {
     if (typeof window.printSinglePass === 'function') {
-      window.printSinglePass({
-        id: driverId,
-        label: cleanLabel,
-        name: cleanName,
-        number: cleanLabel,
-        type: isStaff ? 'staff' : 'van',
-        passType: activeFormat,
-        barcodeCode: resolvedBarcode
-      });
+      window.printSinglePass({ id: driverId, label: cleanLabel, name: cleanName, number: cleanLabel, type: isStaff ? 'staff' : 'van' });
     } else {
       window.print();
     }
@@ -1192,87 +858,6 @@ class CampusRideQrDecoder {
     return await this.tryCanvasDecode(canvas, imgData, dw, dh, ctx, detector);
   }
 
-  // Ultra-fast multi-scanline 1D Barcode decoder (Hardware BarcodeDetector + Pure-JS Code-128)
-  async decodeBarcodeTick(video, canvas, ctx, linearDetector, cycleCount) {
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    if (!vw || !vh) return null;
-
-    // 1. Hardware 1D BarcodeDetector (~4ms on supported browsers/WebViews)
-    if (linearDetector) {
-      try {
-        const barcodes = await linearDetector.detect(video);
-        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-          return String(barcodes[0].rawValue).trim();
-        }
-      } catch {}
-    }
-
-    // 2. High-speed multi-scanline pure-JS Code-128 pass (~2ms per tick, zero allocation)
-    const maxDim = 760;
-    const scale = Math.min(1, maxDim / Math.max(vw, vh));
-    const dw = Math.max(180, Math.round(vw * scale));
-    const dh = Math.max(120, Math.round(vh * scale));
-    if (canvas.width !== dw) canvas.width = dw;
-    if (canvas.height !== dh) canvas.height = dh;
-    ctx.drawImage(video, 0, 0, vw, vh, 0, 0, dw, dh);
-
-    const imgData = ctx.getImageData(0, 0, dw, dh);
-    const data = imgData.data;
-
-    // Sample 11 horizontal bands across center 60% + slight +/-10 deg diagonal scanlines on alternating ticks
-    const rowScratch = new Uint8Array(Math.max(dw, dh));
-    const bandFracs = [0.50, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68, 0.25, 0.75, 0.47, 0.53];
-    for (let b = 0; b < bandFracs.length; b++) {
-      const y = Math.min(dh - 1, Math.max(0, Math.floor(dh * bandFracs[b])));
-      const rowStart = y * dw * 4;
-      for (let x = 0, p = rowStart; x < dw; x++, p += 4) {
-        rowScratch[x] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
-      }
-      const hit = BarcodeUtils.decodeScanline(rowScratch, dw);
-      if (hit) return hit;
-    }
-
-    // Tilted diagonal passes (+10° / -10°) for non-straight cards, and 90° vertical pass on every 3rd tick
-    const slopes = cycleCount % 2 === 0 ? [0.16, -0.16] : [0.28, -0.28];
-    for (const slope of slopes) {
-      const midY = dh * 0.5;
-      for (let x = 0; x < dw; x++) {
-        const y = Math.min(dh - 1, Math.max(0, Math.round(midY + (x - dw * 0.5) * slope)));
-        const p = (y * dw + x) << 2;
-        rowScratch[x] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
-      }
-      const hit = BarcodeUtils.decodeScanline(rowScratch, dw);
-      if (hit) return hit;
-    }
-
-    if (cycleCount % 3 === 0) {
-      for (const colFrac of [0.50, 0.38, 0.62]) {
-        const x = Math.min(dw - 1, Math.max(0, Math.floor(dw * colFrac)));
-        for (let y = 0; y < dh; y++) {
-          const p = (y * dw + x) << 2;
-          rowScratch[y] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
-        }
-        const hit = BarcodeUtils.decodeScanline(rowScratch, dh);
-        if (hit) return hit;
-      }
-    }
-
-    // Feed anti-glare sharpened canvas to hardware detector on alternate ticks for glossy barcodes
-    if (linearDetector && cycleCount % 2 === 1) {
-      this.applyAntiGlareAndSharpen(imgData, dw, dh);
-      ctx.putImageData(imgData, 0, 0);
-      try {
-        const barcodes = await linearDetector.detect(canvas);
-        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-          return String(barcodes[0].rawValue).trim();
-        }
-      } catch {}
-    }
-
-    return null;
-  }
-
   // Full exhaustive multi-pass decoder for uploaded photos (glare, tilt, cropping)
   async decodeStaticImage(img, detector) {
     const canvas = document.createElement('canvas');
@@ -1541,8 +1126,6 @@ class CampusRideScannerEngine {
     this.lumaCanvas.height = 24;
     this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true });
     this.barcodeDetector = null;
-    this.linearBarcodeDetector = null;
-    this.scanFormat = opts.scanFormat || 'qr'; // 'qr' | 'barcode'
     this.decoder = new CampusRideQrDecoder();
 
     this.cycleCount = 0;
@@ -1587,13 +1170,6 @@ class CampusRideScannerEngine {
         try {
           this.barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
         } catch {}
-      }
-      if ('BarcodeDetector' in window && !this.linearBarcodeDetector) {
-        try {
-          this.linearBarcodeDetector = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'itf', 'codabar'] });
-        } catch {
-          try { this.linearBarcodeDetector = new window.BarcodeDetector({ formats: ['code_128'] }); } catch {}
-        }
       }
 
       this.isRunning = true;
@@ -1645,29 +1221,21 @@ class CampusRideScannerEngine {
       }
     }
 
-    // 2. High-Speed Multi-Pass Anti-Glare Decoder (QR or 1D Barcode)
+    // 2. High-Speed Multi-Pass Anti-Glare & Tilt-Tolerant QR Decode
     if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
       this.detectBusy = true;
       try {
-        const decoded = this.scanFormat === 'barcode'
-          ? await this.decoder.decodeBarcodeTick(
-              video,
-              this.canvas,
-              this.ctx,
-              this.linearBarcodeDetector,
-              this.cycleCount
-            )
-          : await this.decoder.decodeVideoTick(
-              video,
-              this.canvas,
-              this.ctx,
-              this.barcodeDetector,
-              this.cycleCount
-            );
+        const decoded = await this.decoder.decodeVideoTick(
+          video,
+          this.canvas,
+          this.ctx,
+          this.barcodeDetector,
+          this.cycleCount
+        );
 
         if (decoded) {
           this.lastMatchAt = Date.now();
-          this.onDecode(decoded, this.scanFormat);
+          this.onDecode(decoded);
         } else {
           this.onNoMatch();
         }
@@ -1676,13 +1244,7 @@ class CampusRideScannerEngine {
       }
     }
 
-    const hasHw = this.scanFormat === 'barcode' ? this.linearBarcodeDetector : this.barcodeDetector;
-    this.scheduleTick(hasHw ? 22 : 28);
-  }
-
-  setScanFormat(fmt) {
-    this.scanFormat = fmt === 'barcode' ? 'barcode' : 'qr';
-    this.cycleCount = 0;
+    this.scheduleTick(this.barcodeDetector ? 22 : 30);
   }
 
   sampleBrightness(video) {

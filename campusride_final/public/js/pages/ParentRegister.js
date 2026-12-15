@@ -122,7 +122,15 @@ class ParentRegisterPage {
       const deleteBtn = document.getElementById('device-delete-account-btn');
       if (deleteBtn) {
         deleteBtn.onclick = async () => {
-          if (!confirm(`Are you sure you want to permanently delete account "@${existingDeviceUser}" from this device?`)) return;
+          const ok = await window.crConfirm({
+            title: 'Delete Device Account?',
+            message: `Permanently delete parent account "@${existingDeviceUser}" from this device? This action cannot be undone.`,
+            confirmText: 'Delete Account',
+            tone: 'danger',
+            icon: '🗑️',
+            badge: 'Account Removal'
+          });
+          if (!ok) return;
           deleteBtn.disabled = true;
           deleteBtn.textContent = 'Deleting account...';
 

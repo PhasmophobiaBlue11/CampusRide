@@ -214,7 +214,15 @@ class DriversRegistryPage {
       btn.onclick = async () => {
         const id = btn.getAttribute('data-id');
         const label = btn.getAttribute('data-label');
-        if (!confirm(`Delete ${label}? Its logs will be cascaded and all remaining labels will be sequentially renumbered.`)) return;
+        const ok = await window.crConfirm({
+          title: `Delete ${label}?`,
+          message: 'Its logs will be cascaded and all remaining vehicle labels will be sequentially renumbered.',
+          confirmText: `Delete ${label}`,
+          tone: 'danger',
+          icon: '🚌',
+          badge: 'Fleet Registry'
+        });
+        if (!ok) return;
 
         try {
           await window.api.request(`/api/drivers/${id}`, { method: 'DELETE' });

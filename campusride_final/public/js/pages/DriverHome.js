@@ -595,7 +595,6 @@ class DriverHomePage {
     let vanId = user.driverProfile?.selected_van_id;
     let vanLabel = user.driverProfile?.selected_van_label || 'Van 1';
     let vanPlate = 'Transit Vehicle';
-    let vanPassCode = '';
 
     try {
       const vansRes = await window.api.request('/api/drivers?type=van');
@@ -605,7 +604,6 @@ class DriverHomePage {
         if (found) {
           vanLabel = found.label;
           vanPlate = found.van_no || 'Campus Transit Pass';
-          vanPassCode = found.pass_code || '';
         }
       } else if (vans.length > 0) {
         const match = vans.find(v =>
@@ -616,7 +614,6 @@ class DriverHomePage {
           vanId = match.id;
           vanLabel = match.label;
           vanPlate = match.van_no || 'Campus Transit Pass';
-          vanPassCode = match.pass_code || '';
         }
       }
     } catch (e) {
@@ -626,7 +623,6 @@ class DriverHomePage {
     DriverHomePage.currentVanId = vanId;
     DriverHomePage.currentVanLabel = vanLabel;
     DriverHomePage.currentVanPlate = vanPlate;
-    DriverHomePage.currentPassCode = vanPassCode;
     DriverHomePage.tripMode = DriverHomePage.getSavedPhase(vanId);
 
     let students = DriverHomePage.getDeviceStudents(vanId) || [];
@@ -789,13 +785,28 @@ class DriverHomePage {
     const absentSet = DriverHomePage.getAbsentSet(vanId);
     const excludeChildIds = [...absentSet];
 
-    const confirmMsg = action === 'dropped' && locationType === 'school'
+    const isSchoolDrop = action === 'dropped' && locationType === 'school';
+    const isSchoolPick = action === 'picked_up' && locationType === 'school';
+    const confirmTitle = isSchoolDrop
+      ? 'Drop All Students at School?'
+      : isSchoolPick
+        ? 'Pick Up All Present Students?'
+        : 'Drop Remaining Students at Home?';
+    const confirmMsg = isSchoolDrop
       ? 'Mark ALL students currently on the van as Dropped at School? Parents will be notified.'
-      : action === 'picked_up' && locationType === 'school'
+      : isSchoolPick
         ? `Mark all present students as Picked Up from School?${excludeChildIds.length > 0 ? ` (${excludeChildIds.length} absent skipped)` : ''}`
         : 'Mark all remaining students on the van as Dropped at Home? Parents will be notified.';
 
-    if (!confirm(confirmMsg)) return;
+    const ok = await window.crConfirm({
+      title: confirmTitle,
+      message: confirmMsg,
+      confirmText: isSchoolPick ? 'Yes, Pick Up All' : 'Yes, Mark Dropped',
+      tone: isSchoolPick ? 'success' : 'primary',
+      icon: isSchoolDrop ? '🏫' : isSchoolPick ? '🎒' : '🏠',
+      badge: 'Bulk Student Update'
+    });
+    if (!ok) return;
 
     const origHtml = triggerBtn ? triggerBtn.innerHTML : '';
     if (triggerBtn) {
@@ -1051,8 +1062,7 @@ class DriverHomePage {
             id: vanId,
             label: DriverHomePage.currentVanLabel || 'Campus Van Pass',
             name: DriverHomePage.driverName || 'Campus Van Driver',
-            plate: DriverHomePage.currentVanPlate || 'Authorized Vehicle',
-            pass_code: DriverHomePage.currentPassCode || ''
+            plate: DriverHomePage.currentVanPlate || 'Authorized Vehicle'
           });
         }
       };

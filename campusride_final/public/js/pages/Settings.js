@@ -342,7 +342,15 @@ class SettingsPage {
     const deleteBtn = document.getElementById('delete-my-account-btn');
     if (deleteBtn) {
       deleteBtn.onclick = async () => {
-        if (!confirm('Are you ABSOLUTELY sure? This will delete your profile and log you out immediately.')) return;
+        const ok = await window.crConfirm({
+          title: 'Delete Your Profile?',
+          message: 'Are you absolutely sure? This will permanently delete your profile and log you out immediately.',
+          confirmText: 'Delete Profile',
+          tone: 'danger',
+          icon: '⚠️',
+          badge: 'Permanent Action'
+        });
+        if (!ok) return;
         try {
           await window.api.request('/api/auth/delete-account', { method: 'POST' });
           localStorage.removeItem('campusride_account_created_parent');
