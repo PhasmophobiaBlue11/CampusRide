@@ -3246,24 +3246,7 @@ const server = http.createServer(async (req, res) => {
         const logId = generateId('log');
         const scannedBy = user.display_name || user.email;
 
-        // Record VanLog
-        db.prepare(`
-          INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(logId, qrPayload, driver.id, driver.driver_name, driver.label, resolvedType, scannedBy, now);
-
-        pushToFirebase(`van_logs/${logId}`, {
-          id: logId,
-          qr_identifier: qrPayload,
-          driver_id: driver.id,
-          driver_name: driver.driver_name,
-          driver_label: driver.label,
-          event_type: resolvedType,
-          scanned_by: scannedBy,
-          timestamp: now
-        });
-
-        // Notify parents tracking this van (in-app history + lock-screen Web Push)
+        // Gather parent notification targets before single atomic transaction
         const trackingChildren = driver.type === 'van'
           ? db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id)
           : [];
@@ -3276,25 +3259,27 @@ const server = http.createServer(async (req, res) => {
           ...trackingParents.map(p => p.parent_id)
         ].filter(Boolean))];
 
-        for (const parentId of parentIdsForPush) {
-          const notifId = generateId('notif');
-          const msg = `${driver.label} (${driver.van_no}) ${resolvedType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
-          db.prepare(`
-            INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(notifId, parentId, driver.id, driver.label, resolvedType, now, msg, now);
-        }
+        // Single SQLite transaction for VanLog + parent notifications (1 fast fsync)
+        const insertLogStmt = db.prepare(`
+          INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        const insertNotifStmt = db.prepare(`
+          INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        `);
+        const notifMsg = `${driver.label} (${driver.van_no}) ${resolvedType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
 
-        if (parentIdsForPush.length > 0) {
-          const isEntryScan = resolvedType === 'entry';
-          dispatchWebPushToUsers(parentIdsForPush, {
-            title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
-            body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
-            tag: `campusride-gate-${driver.id}-${resolvedType}`,
-            url: '/parent/mobile',
-            eventType: resolvedType,
-            timestamp: now
-          }).catch(() => {});
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          insertLogStmt.run(logId, qrPayload, driver.id, driver.driver_name, driver.label, resolvedType, scannedBy, now);
+          for (const parentId of parentIdsForPush) {
+            insertNotifStmt.run(generateId('notif'), parentId, driver.id, driver.label, resolvedType, now, notifMsg, now);
+          }
+          db.exec('COMMIT');
+        } catch (txErr) {
+          try { db.exec('ROLLBACK'); } catch {}
+          throw txErr;
         }
 
         // Auto-drop at School: when a transport van enters campus gate, mark all currently Morning Picked Up students as Dropped at School
@@ -3344,9 +3329,33 @@ const server = http.createServer(async (req, res) => {
           timestamp: now
         };
 
-        broadcastEvent('scan_recorded', scanResult);
+        // Respond immediately before firing Firebase / WebPush / SSE / disk JSON backup
         sendJson(res, 200, scanResult);
-        setImmediate(() => saveBackupJson());
+        setImmediate(() => {
+          pushToFirebase(`van_logs/${logId}`, {
+            id: logId,
+            qr_identifier: qrPayload,
+            driver_id: driver.id,
+            driver_name: driver.driver_name,
+            driver_label: driver.label,
+            event_type: resolvedType,
+            scanned_by: scannedBy,
+            timestamp: now
+          });
+          if (parentIdsForPush.length > 0) {
+            const isEntryScan = resolvedType === 'entry';
+            dispatchWebPushToUsers(parentIdsForPush, {
+              title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
+              body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
+              tag: `campusride-gate-${driver.id}-${resolvedType}`,
+              url: '/parent/mobile',
+              eventType: resolvedType,
+              timestamp: now
+            }).catch(() => {});
+          }
+          broadcastEvent('scan_recorded', scanResult);
+          saveBackupJson();
+        });
         return;
       }
 

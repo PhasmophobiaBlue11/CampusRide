@@ -6,6 +6,8 @@ class EntryExitScannerPage {
   static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
+  static lastVisibleQr = null;
+  static lastVisibleAt = 0;
   static lockedKey = null;
   static lockedAt = 0;
   static qrSawMissingSince = 0;
@@ -203,6 +205,18 @@ class EntryExitScannerPage {
     }
 
     window.showToast(`Switched to ${isAuto ? 'Auto (Entry ↔ Exit)' : isEntry ? 'Campus Entry' : 'Campus Exit'} mode.`, 'info');
+
+    // If a QR was just in frame (<450ms), immediately scan it in the newly selected mode with 0ms camera wait!
+    if (EntryExitScannerPage.lastVisibleQr && (Date.now() - EntryExitScannerPage.lastVisibleAt) < 450) {
+      const heldQr = EntryExitScannerPage.lastVisibleQr;
+      if (EntryExitScannerPage.scanInFlight) {
+        EntryExitScannerPage.queuedScan = { qrPayload: heldQr, scanType: mode };
+      } else {
+        EntryExitScannerPage.lastScannedPayload = `${mode}:${heldQr}`;
+        EntryExitScannerPage.lastScanTimestamp = Date.now();
+        EntryExitScannerPage.processScan(heldQr, mode);
+      }
+    }
   }
 
   static async bindManualControls() {
@@ -335,10 +349,10 @@ class EntryExitScannerPage {
       return;
     }
     const missingFor = Date.now() - EntryExitScannerPage.qrSawMissingSince;
-    // In Auto mode: pulling the QR out of view for 240ms unlocks next toggle immediately.
+    // In Auto mode: brief 80ms frame break unlocks next toggle immediately.
     // In Entry/Exit mode: requires QR to leave view >= 850ms AND >= 2.2s since last result so held passes never spam errors!
-    const needAbsentMs = EntryExitScannerPage.currentMode === 'auto' ? 240 : 850;
-    const needTotalMs = EntryExitScannerPage.currentMode === 'auto' ? 240 : 2200;
+    const needAbsentMs = EntryExitScannerPage.currentMode === 'auto' ? 80 : 850;
+    const needTotalMs = EntryExitScannerPage.currentMode === 'auto' ? 80 : 2200;
     if (missingFor >= needAbsentMs && (Date.now() - EntryExitScannerPage.lockedAt) >= needTotalMs) {
       EntryExitScannerPage.lockedKey = null;
       EntryExitScannerPage.qrSawMissingSince = 0;
@@ -350,22 +364,24 @@ class EntryExitScannerPage {
     const mode = EntryExitScannerPage.currentMode;
     const scanKey = `${mode}:${payload}`;
 
-    // QR is currently visible in frame
+    // Track latest visible QR in frame for 0ms instant Entry <-> Exit switch
+    EntryExitScannerPage.lastVisibleQr = payload;
+    EntryExitScannerPage.lastVisibleAt = now;
     EntryExitScannerPage.qrSawMissingSince = 0;
 
     // Smart continuous-scan protection:
     // - Different QR or switched mode: 0ms delay!
-    // - Auto mode holding same QR still: alternates smoothly every 1.0s with zero error spam.
+    // - Auto mode holding same QR still: alternates smoothly every 260ms (~0.2-0.5s total with network)!
     // - Entry/Exit mode: suppresses same-QR repeat & same-mode state-error spam until QR leaves frame or mode switches.
     if (scanKey === EntryExitScannerPage.lockedKey) {
-      if (mode === 'auto' && (now - EntryExitScannerPage.lockedAt) >= 1000) {
+      if (mode === 'auto' && (now - EntryExitScannerPage.lockedAt) >= 260) {
         EntryExitScannerPage.lockedKey = null;
       } else {
         return;
       }
     }
 
-    if (scanKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 120) {
+    if (scanKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 50) {
       return;
     }
 
@@ -435,7 +451,7 @@ class EntryExitScannerPage {
             ${bottomMsg}
           </div>
         `;
-        try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+        try { feedbackBox.scrollIntoView({ behavior: 'auto', block: 'nearest' }); } catch {}
       }
     } catch (err) {
       // Suppress repeat error-spam while same QR stays held in the same mode!
@@ -472,7 +488,7 @@ class EntryExitScannerPage {
         if (autoQuickBtn) {
           autoQuickBtn.onclick = () => EntryExitScannerPage.switchMode('auto');
         }
-        try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+        try { feedbackBox.scrollIntoView({ behavior: 'auto', block: 'nearest' }); } catch {}
       }
     } finally {
       EntryExitScannerPage.scanInFlight = false;

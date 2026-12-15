@@ -1230,7 +1230,7 @@ class CampusRideScannerEngine {
       }
     }
 
-    this.scheduleTick(this.barcodeDetector ? 36 : 48);
+    this.scheduleTick(this.barcodeDetector ? 22 : 30);
   }
 
   sampleBrightness(video) {
