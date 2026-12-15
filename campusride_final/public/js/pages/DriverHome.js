@@ -595,6 +595,7 @@ class DriverHomePage {
     let vanId = user.driverProfile?.selected_van_id;
     let vanLabel = user.driverProfile?.selected_van_label || 'Van 1';
     let vanPlate = 'Transit Vehicle';
+    let vanPassCode = '';
 
     try {
       const vansRes = await window.api.request('/api/drivers?type=van');
@@ -604,6 +605,7 @@ class DriverHomePage {
         if (found) {
           vanLabel = found.label;
           vanPlate = found.van_no || 'Campus Transit Pass';
+          vanPassCode = found.pass_code || '';
         }
       } else if (vans.length > 0) {
         const match = vans.find(v =>
@@ -614,6 +616,7 @@ class DriverHomePage {
           vanId = match.id;
           vanLabel = match.label;
           vanPlate = match.van_no || 'Campus Transit Pass';
+          vanPassCode = match.pass_code || '';
         }
       }
     } catch (e) {
@@ -623,6 +626,7 @@ class DriverHomePage {
     DriverHomePage.currentVanId = vanId;
     DriverHomePage.currentVanLabel = vanLabel;
     DriverHomePage.currentVanPlate = vanPlate;
+    DriverHomePage.currentPassCode = vanPassCode;
     DriverHomePage.tripMode = DriverHomePage.getSavedPhase(vanId);
 
     let students = DriverHomePage.getDeviceStudents(vanId) || [];
@@ -1047,7 +1051,8 @@ class DriverHomePage {
             id: vanId,
             label: DriverHomePage.currentVanLabel || 'Campus Van Pass',
             name: DriverHomePage.driverName || 'Campus Van Driver',
-            plate: DriverHomePage.currentVanPlate || 'Authorized Vehicle'
+            plate: DriverHomePage.currentVanPlate || 'Authorized Vehicle',
+            pass_code: DriverHomePage.currentPassCode || ''
           });
         }
       };

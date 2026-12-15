@@ -263,10 +263,13 @@ class DirectoriesPage {
               </h2>
               <p class="text-[11px] text-slate-400 mt-0.5">Drivers are automatically added with sequential Van names upon account creation.</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               ${drivers.length > 0 ? `
                 <button type="button" id="dir-print-all-drivers-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3.5 shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                   <span>🖨️</span> <span>Print All Driver QRs</span>
+                </button>
+                <button type="button" id="dir-print-all-drivers-barcodes-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3.5 shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                  <span class="font-mono font-black">||||</span> <span>Print Driver Barcodes</span>
                 </button>
               ` : ''}
             </div>
@@ -324,7 +327,7 @@ class DirectoriesPage {
                     </a>
                   ` : ''}
                   <button type="button" class="dir-view-driver-pass-btn cr-btn cr-btn-secondary flex-1 py-1.5 text-xs text-center cursor-pointer select-none"
-                          data-id="${d.id}" data-label="${d.label}" data-name="${d.driver_name}" data-plate="${d.van_no}" data-phone="${d.phone || ''}">
+                          data-id="${d.id}" data-label="${d.label}" data-name="${d.driver_name}" data-plate="${d.van_no}" data-phone="${d.phone || ''}" data-pass-code="${d.pass_code || ''}">
                     🎟️ Pass QR
                   </button>
                   <button type="button" class="dir-view-driver-info-btn cr-btn bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex-1 py-1.5 text-xs text-center font-bold cursor-pointer select-none"
@@ -352,6 +355,9 @@ class DirectoriesPage {
               ${staff.length > 0 ? `
                 <button type="button" id="dir-print-all-staff-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3 shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                   <span>🖨️</span> <span>Print QRs</span>
+                </button>
+                <button type="button" id="dir-print-all-staff-barcodes-btn" class="cr-btn cr-btn-secondary text-xs py-2 px-3 shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                  <span class="font-mono font-black">||||</span> <span>Print Barcodes</span>
                 </button>
 
               ` : ''}
@@ -429,7 +435,7 @@ class DirectoriesPage {
                     ✏️ Edit
                   </button>
                   <button type="button" class="dir-view-staff-pass-btn cr-btn cr-btn-secondary flex-1 py-1.5 text-xs text-center font-bold cursor-pointer select-none"
-                          data-id="${s.id}" data-label="${s.label}" data-name="${s.driver_name}" data-plate="${hasPlate ? s.van_no : ''}" data-phone="${s.phone || ''}">
+                          data-id="${s.id}" data-label="${s.label}" data-name="${s.driver_name}" data-plate="${hasPlate ? s.van_no : ''}" data-phone="${s.phone || ''}" data-pass-code="${s.pass_code || ''}">
                     🎟️ View Pass
                   </button>
                   <button type="button" class="dir-delete-staff-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer select-none"
@@ -955,10 +961,11 @@ class DirectoriesPage {
       const name = btn.getAttribute('data-name');
       const plate = btn.getAttribute('data-plate');
       const phone = btn.getAttribute('data-phone');
+      const pass_code = btn.getAttribute('data-pass-code') || '';
       if (typeof window.showPassModal === 'function') {
-        window.showPassModal({ id, label, name, plate, phone, type: 'van' });
+        window.showPassModal({ id, label, name, plate, phone, pass_code, type: 'van' });
       } else if (typeof window.showDriverPassQRModal === 'function') {
-        window.showDriverPassQRModal({ id, label, name, plate, phone });
+        window.showDriverPassQRModal({ id, label, name, plate, phone, pass_code });
       }
     };
 
@@ -969,10 +976,11 @@ class DirectoriesPage {
       const name = btn.getAttribute('data-name');
       const plate = btn.getAttribute('data-plate') || '';
       const phone = btn.getAttribute('data-phone') || '';
+      const pass_code = btn.getAttribute('data-pass-code') || '';
       if (typeof window.showPassModal === 'function') {
-        window.showPassModal({ id, label, name, plate, phone, type: 'staff' });
+        window.showPassModal({ id, label, name, plate, phone, pass_code, type: 'staff' });
       } else if (typeof window.showDriverPassQRModal === 'function') {
-        window.showDriverPassQRModal({ id, label, name, plate, phone });
+        window.showDriverPassQRModal({ id, label, name, plate, phone, pass_code });
       }
     };
 
@@ -1054,8 +1062,31 @@ class DirectoriesPage {
             label: d.label,
             name: d.driver_name,
             number: d.label,
+            pass_code: d.pass_code || '',
             van_no: ''
           })));
+        }
+      };
+    }
+
+    // Bulk Print All Driver Barcodes
+    const printAllDriverBarcodesBtn = document.getElementById('dir-print-all-drivers-barcodes-btn');
+    if (printAllDriverBarcodesBtn) {
+      printAllDriverBarcodesBtn.onclick = () => {
+        const driversList = DirectoriesPage.currentDrivers || [];
+        if (driversList.length === 0) {
+          window.showToast('No drivers to print', 'info');
+          return;
+        }
+        if (typeof window.printBulkPasses === 'function') {
+          window.printBulkPasses('All Driver Barcodes', driversList.map(d => ({
+            id: d.id,
+            label: d.label,
+            name: d.driver_name,
+            number: d.label,
+            pass_code: d.pass_code || '',
+            van_no: ''
+          })), { passType: 'barcode' });
         }
       };
     }
@@ -1076,9 +1107,32 @@ class DirectoriesPage {
               label: s.label,
               name: s.driver_name,
               number: s.label,
+              pass_code: s.pass_code || '',
               van_no: ''
             };
           }));
+        }
+      };
+    }
+
+    // Bulk Print All Staff Barcodes
+    const printAllStaffBarcodesBtn = document.getElementById('dir-print-all-staff-barcodes-btn');
+    if (printAllStaffBarcodesBtn) {
+      printAllStaffBarcodesBtn.onclick = () => {
+        const staffList = DirectoriesPage.currentStaff || [];
+        if (staffList.length === 0) {
+          window.showToast('No staff to print', 'info');
+          return;
+        }
+        if (typeof window.printBulkPasses === 'function') {
+          window.printBulkPasses('All Staff Barcodes', staffList.map(s => ({
+            id: s.id,
+            label: s.label,
+            name: s.driver_name,
+            number: s.label,
+            pass_code: s.pass_code || '',
+            van_no: ''
+          })), { passType: 'barcode' });
         }
       };
     }

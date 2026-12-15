@@ -1283,15 +1283,47 @@ function initDatabase() {
   try {
     db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`);
   } catch (e) {}
+  try {
+    db.exec(`ALTER TABLE drivers ADD COLUMN pass_code TEXT;`);
+  } catch (e) {}
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_drivers_pass_code ON drivers(pass_code);`);
+  } catch (e) {}
 
   // Restore snapshot if needed
   restoreBackupJson();
   restoreFromFirebase();
+  ensureDriverPassCodes();
 
   // Ensure Admin2026 is active
   ensurePermanentAdmin();
 
   // NOTE: Cloud sync reconciles from Firebase; do not synchronously push un-reconciled boot data
+}
+
+const PASS_CODE_SECRET = process.env.PASS_CODE_SECRET || 'cr_hmac_opaque_2026_k9m4v7x2';
+
+function generateOpaquePassCode(driverId) {
+  const hmac = crypto.createHmac('sha256', PASS_CODE_SECRET).update(String(driverId)).digest('hex');
+  const num = (BigInt('0x' + hmac.slice(0, 14)) % 900000000000n) + 100000000000n;
+  return num.toString();
+}
+
+function ensureDriverPassCodes() {
+  try {
+    const missing = db.prepare("SELECT id FROM drivers WHERE pass_code IS NULL OR pass_code = ''").all();
+    if (!missing || missing.length === 0) return;
+    const upd = db.prepare('UPDATE drivers SET pass_code = ? WHERE id = ?');
+    for (const row of missing) {
+      let code = generateOpaquePassCode(row.id);
+      let tries = 0;
+      while (db.prepare('SELECT id FROM drivers WHERE pass_code = ? AND id != ?').get(code, row.id) && tries < 10) {
+        tries++;
+        code = generateOpaquePassCode(`${row.id}:${tries}`);
+      }
+      upd.run(code, row.id);
+    }
+  } catch (e) {}
 }
 
 // Simple deterministic hash for demo authentication
@@ -2825,6 +2857,7 @@ const server = http.createServer(async (req, res) => {
 
       // DRIVERS & STAFF REGISTRY: List all (Natural numeric sort: Van 1, Van 2, ... Van 10)
       if (pathname === '/api/drivers' && req.method === 'GET') {
+        ensureDriverPassCodes();
         const type = urlObj.searchParams.get('type');
         let query = 'SELECT * FROM drivers';
         const params = [];
@@ -2896,6 +2929,8 @@ const server = http.createServer(async (req, res) => {
           INSERT INTO drivers (id, label, type, driver_name, license_number, van_no, phone, vehicle_type, raw_data, created_at)
           VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)
         `).run(id, label, kind, driver_name.trim(), roleOrPlate, phone || '', cleanVehicleType, `Name: ${driver_name}`, now);
+        ensureDriverPassCodes();
+        const newPassCode = db.prepare('SELECT pass_code FROM drivers WHERE id = ?').get(id)?.pass_code || generateOpaquePassCode(id);
 
         if (kind === 'van') {
           db.prepare(`
@@ -2914,6 +2949,7 @@ const server = http.createServer(async (req, res) => {
           phone: phone || '',
           vehicle_type: cleanVehicleType,
           type: kind,
+          pass_code: newPassCode,
           created_at: now
         });
       }
@@ -3199,25 +3235,39 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
-        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
-        if (!qrPayload || !scanType) return sendError(res, 400, 'QR payload and scanType are required');
+        const { qrPayload, scanType, scanFormat } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto', scanFormat: 'qr' | 'barcode'
+        if (!qrPayload || !scanType) return sendError(res, 400, 'Pass code and scanType are required');
 
         const reqType = String(scanType).trim().toLowerCase();
         if (!['entry', 'exit', 'auto'].includes(reqType)) {
           return sendError(res, 400, 'Invalid scanType.');
         }
 
-        // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
-        if (!qrPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
-          return sendError(res, 400, 'Not an entry/exit QR — this scanner only accepts CampusRide pass QR codes.');
-        }
+        const rawPayload = String(qrPayload).trim();
+        const fmt = String(scanFormat || (rawPayload.startsWith('CAMPUSRIDE:DRIVER:') ? 'qr' : (/^\d{12}$/.test(rawPayload) ? 'barcode' : 'qr'))).toLowerCase();
 
-        const driverId = qrPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
-        const driver = db.prepare(`
-          SELECT * FROM drivers
-          WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
-        `).get(driverId, driverId, driverId);
-        if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
+        let driver = null;
+        let driverId = '';
+        if (fmt === 'barcode') {
+          if (!/^\d{12}$/.test(rawPayload)) {
+            return sendError(res, 400, 'Not a valid CampusRide pass barcode.');
+          }
+          ensureDriverPassCodes();
+          driver = db.prepare('SELECT * FROM drivers WHERE pass_code = ?').get(rawPayload);
+          if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass barcode.');
+          driverId = driver.id;
+        } else {
+          // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
+          if (!rawPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
+            return sendError(res, 400, 'Not an entry/exit QR — this scanner only accepts CampusRide pass QR codes.');
+          }
+          driverId = rawPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
+          driver = db.prepare(`
+            SELECT * FROM drivers
+            WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
+          `).get(driverId, driverId, driverId);
+          if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
+        }
 
         // Alternation enforcement:
         // Find last event for this vehicle/staff
@@ -3421,10 +3471,12 @@ const server = http.createServer(async (req, res) => {
             INSERT INTO drivers (id, label, type, driver_name, license_number, van_no, phone, vehicle_type, raw_data, created_at)
             VALUES (?, ?, 'staff', ?, '', 'Staff Pass', '', 'walk_in', ?, ?)
           `).run(id, label, staffName.trim(), text, now);
+          ensureDriverPassCodes();
+          const newPassCode = db.prepare('SELECT pass_code FROM drivers WHERE id = ?').get(id)?.pass_code || generateOpaquePassCode(id);
 
           saveBackupJson();
           broadcastEvent('driver_added', { id, label, driver_name: staffName.trim(), van_no: 'Staff Pass' });
-          return sendJson(res, 201, { success: true, label, id, driver_name: staffName.trim(), van_no: 'Staff Pass' });
+          return sendJson(res, 201, { success: true, label, id, driver_name: staffName.trim(), van_no: 'Staff Pass', pass_code: newPassCode });
         }
 
         // Campus Van / Driver registration
@@ -3456,6 +3508,8 @@ const server = http.createServer(async (req, res) => {
           INSERT INTO drivers (id, label, type, driver_name, license_number, van_no, phone, vehicle_type, raw_data, created_at)
           VALUES (?, ?, 'van', ?, '', ?, ?, ?, ?, ?)
         `).run(id, label, driver_name.trim(), van_no.toUpperCase(), phone, vehicle_type, text, now);
+        ensureDriverPassCodes();
+        const newPassCode = db.prepare('SELECT pass_code FROM drivers WHERE id = ?').get(id)?.pass_code || generateOpaquePassCode(id);
 
         db.prepare(`
           INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at)
@@ -3464,7 +3518,7 @@ const server = http.createServer(async (req, res) => {
 
         saveBackupJson();
         broadcastEvent('driver_added', { id, label, driver_name: driver_name.trim(), van_no });
-        return sendJson(res, 201, { success: true, label, id, driver_name: driver_name.trim(), van_no });
+        return sendJson(res, 201, { success: true, label, id, driver_name: driver_name.trim(), van_no, pass_code: newPassCode });
       }
 
       // VAN & STAFF ENTRY/EXIT & JOURNEY REGISTER: View logs with entityType, category, driverId, date filters (§7.6)

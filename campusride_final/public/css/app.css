@@ -540,6 +540,21 @@ html, body {
   animation: scanLaser 2s infinite ease-in-out;
 }
 
+.scanner-crosshair.barcode-mode {
+  top: 32%;
+  left: 8%;
+  width: 84%;
+  height: 36%;
+  border-color: rgba(129, 140, 248, 0.9);
+}
+
+.scanner-laser.barcode-mode {
+  top: 50%;
+  left: 8%;
+  width: 84%;
+  animation: none;
+}
+
 @keyframes scanLaser {
   0% { top: 15%; }
   50% { top: 85%; }
