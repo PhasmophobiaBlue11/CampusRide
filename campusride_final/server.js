@@ -3199,8 +3199,13 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
-        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit'
+        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
         if (!qrPayload || !scanType) return sendError(res, 400, 'QR payload and scanType are required');
+
+        const reqType = String(scanType).trim().toLowerCase();
+        if (!['entry', 'exit', 'auto'].includes(reqType)) {
+          return sendError(res, 400, 'Invalid scanType.');
+        }
 
         // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
         if (!qrPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
@@ -3223,12 +3228,15 @@ const server = http.createServer(async (req, res) => {
         `).get(driver.id, driverId, driver.label);
 
         const lastState = lastLog ? lastLog.event_type : 'exit'; // Default to outside
+        const resolvedType = reqType === 'auto'
+          ? (lastState === 'entry' ? 'exit' : 'entry')
+          : reqType;
 
-        if (scanType === 'entry') {
+        if (reqType === 'entry') {
           if (lastState === 'entry') {
             return sendError(res, 400, 'Already inside campus — scan Exit first.');
           }
-        } else if (scanType === 'exit') {
+        } else if (reqType === 'exit') {
           if (lastState !== 'entry') {
             return sendError(res, 400, "No active entry — hasn't entered, scan Entry first.");
           }
@@ -3242,7 +3250,7 @@ const server = http.createServer(async (req, res) => {
         db.prepare(`
           INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(logId, qrPayload, driver.id, driver.driver_name, driver.label, scanType, scannedBy, now);
+        `).run(logId, qrPayload, driver.id, driver.driver_name, driver.label, resolvedType, scannedBy, now);
 
         pushToFirebase(`van_logs/${logId}`, {
           id: logId,
@@ -3250,7 +3258,7 @@ const server = http.createServer(async (req, res) => {
           driver_id: driver.id,
           driver_name: driver.driver_name,
           driver_label: driver.label,
-          event_type: scanType,
+          event_type: resolvedType,
           scanned_by: scannedBy,
           timestamp: now
         });
@@ -3270,21 +3278,21 @@ const server = http.createServer(async (req, res) => {
 
         for (const parentId of parentIdsForPush) {
           const notifId = generateId('notif');
-          const msg = `${driver.label} (${driver.van_no}) ${scanType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
+          const msg = `${driver.label} (${driver.van_no}) ${resolvedType === 'entry' ? 'entered campus safely' : 'left campus'} at ${formattedTime}.`;
           db.prepare(`
             INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
-          `).run(notifId, parentId, driver.id, driver.label, scanType, now, msg, now);
+          `).run(notifId, parentId, driver.id, driver.label, resolvedType, now, msg, now);
         }
 
         if (parentIdsForPush.length > 0) {
-          const isEntryScan = scanType === 'entry';
+          const isEntryScan = resolvedType === 'entry';
           dispatchWebPushToUsers(parentIdsForPush, {
             title: isEntryScan ? `🟢 ${driver.label} Entered Campus` : `🟡 ${driver.label} Left Campus`,
             body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'entered the campus gate safely' : 'left the campus gate'} at ${formattedTime}.`,
-            tag: `campusride-gate-${driver.id}-${scanType}`,
+            tag: `campusride-gate-${driver.id}-${resolvedType}`,
             url: '/parent/mobile',
-            eventType: scanType,
+            eventType: resolvedType,
             timestamp: now
           }).catch(() => {});
         }
@@ -3292,7 +3300,7 @@ const server = http.createServer(async (req, res) => {
         // Auto-drop at School: when a transport van enters campus gate, mark all currently Morning Picked Up students as Dropped at School
         let autoDroppedCount = 0;
         let tripTransition = null;
-        if (scanType === 'entry' && driver.type === 'van') {
+        if (resolvedType === 'entry' && driver.type === 'van') {
           const vanTripState = getOrInitVanTripState(driver.id, now);
           if (vanTripState.current_phase === 'morning') {
             const vanChildren = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ?').all(driver.id);
@@ -3322,7 +3330,7 @@ const server = http.createServer(async (req, res) => {
 
         const scanResult = {
           success: true,
-          event_type: scanType,
+          event_type: resolvedType,
           autoDroppedCount,
           tripTransition,
           driver: {

@@ -1,19 +1,22 @@
 // CampusRide — Gate Entry/Exit Pass Scanner (§7.4, §8.4)
 // Always-on embedded camera with continuous QR scanning and zero-glitch mode toggling
 class EntryExitScannerPage {
-  static currentMode = 'entry'; // 'entry' | 'exit'
+  static currentMode = 'entry'; // 'auto' | 'entry' | 'exit'
   static allPasses = [];
   static engine = null;
   static lastScannedPayload = null;
   static lastScanTimestamp = 0;
-  static lastAutoAcceptedKey = null;
-  static lastAutoAcceptedAt = 0;
+  static lockedKey = null;
+  static lockedAt = 0;
+  static qrSawMissingSince = 0;
   static scanInFlight = false;
   static activeScanKey = null;
   static queuedScan = null;
 
   static render() {
-    const isEntry = EntryExitScannerPage.currentMode === 'entry';
+    const m = EntryExitScannerPage.currentMode;
+    const isAuto = m === 'auto';
+    const isEntry = m === 'entry';
 
     return `
       <div class="max-w-xl mx-auto px-4 py-5 space-y-4">
@@ -26,16 +29,20 @@ class EntryExitScannerPage {
           <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Gate Pass Station</span>
         </div>
 
-        <!-- Mode Switcher: Entry <-> Exit (Seamless switch without closing camera) -->
+        <!-- Mode Switcher: Auto (Entry <-> Exit) | Entry | Exit -->
         <div class="cr-card p-2 bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="scanner-mode-entry-btn" class="py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${isEntry ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
-              <span>🟢</span>
-              <span>Campus Entry</span>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" id="scanner-mode-auto-btn" class="py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${isAuto ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 ring-2 ring-blue-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+              <span>⚡</span>
+              <span>Auto (In/Out)</span>
             </button>
-            <button type="button" id="scanner-mode-exit-btn" class="py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${!isEntry ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+            <button type="button" id="scanner-mode-entry-btn" class="py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${isEntry ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+              <span>🟢</span>
+              <span>Entry</span>
+            </button>
+            <button type="button" id="scanner-mode-exit-btn" class="py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(!isAuto && !isEntry) ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
               <span>🔴</span>
-              <span>Campus Exit</span>
+              <span>Exit</span>
             </button>
           </div>
         </div>
@@ -43,8 +50,8 @@ class EntryExitScannerPage {
         <!-- Always-On Camera Card -->
         <div class="cr-card p-4 sm:p-5 space-y-3.5 text-center">
           <div class="flex items-center justify-between text-xs px-1">
-            <span id="scanner-current-badge" class="font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${isEntry ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}">
-              <span>${isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>
+            <span id="scanner-current-badge" class="font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${isAuto ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' : isEntry ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}">
+              <span>${isAuto ? '⚡ Mode: Auto Entry ↔ Exit' : isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>
             </span>
             <span id="camera-status-indicator" class="text-slate-500 font-semibold flex items-center gap-1">
               <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
@@ -84,6 +91,7 @@ class EntryExitScannerPage {
               ⏹️ Pause
             </button>
           </div>
+          <div class="text-[11px] text-slate-400">Works at any tilt angle &amp; glossy/reflective cards • Use <b>⚡ Auto</b> for non-stop Entry &amp; Exit</div>
 
           <!-- Scanned Feedback Banner -->
           <div id="gate-scan-feedback" class="hidden p-4 rounded-2xl border text-left text-xs space-y-1 transition duration-200"></div>
@@ -98,8 +106,8 @@ class EntryExitScannerPage {
           </div>
           <form id="scanner-manual-form" class="flex flex-col sm:flex-row gap-2" autocomplete="off">
             <input type="text" id="scanner-manual-input" required class="cr-input flex-1 text-xs" placeholder="Enter Van 1, Staff 2, vehicle plate, or name..." />
-            <button type="submit" id="scanner-manual-submit-btn" class="cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}">
-              ${isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit'}
+            <button type="submit" id="scanner-manual-submit-btn" class="cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isAuto ? 'bg-blue-600 hover:bg-blue-500' : isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}">
+              ${isAuto ? '⚡ Auto In/Out' : isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit'}
             </button>
           </form>
           <div id="scanner-manual-suggestions" class="hidden max-h-48 overflow-y-auto space-y-1.5 pt-1"></div>
@@ -110,16 +118,16 @@ class EntryExitScannerPage {
   }
 
   static async attachEvents() {
+    const autoBtn = document.getElementById('scanner-mode-auto-btn');
     const entryBtn = document.getElementById('scanner-mode-entry-btn');
     const exitBtn = document.getElementById('scanner-mode-exit-btn');
     const pauseBtn = document.getElementById('toggle-camera-pause-btn');
     const resumeOverlayBtn = document.getElementById('resume-camera-overlay-btn');
 
     // Smooth mode switching (Never closes or restarts the camera stream)
-    if (entryBtn && exitBtn) {
-      entryBtn.onclick = () => EntryExitScannerPage.switchMode('entry');
-      exitBtn.onclick = () => EntryExitScannerPage.switchMode('exit');
-    }
+    if (autoBtn) autoBtn.onclick = () => EntryExitScannerPage.switchMode('auto');
+    if (entryBtn) entryBtn.onclick = () => EntryExitScannerPage.switchMode('entry');
+    if (exitBtn) exitBtn.onclick = () => EntryExitScannerPage.switchMode('exit');
 
     // Camera toolbar controls
     if (pauseBtn) {
@@ -154,32 +162,39 @@ class EntryExitScannerPage {
   static switchMode(mode) {
     if (EntryExitScannerPage.currentMode === mode) return;
     EntryExitScannerPage.currentMode = mode;
-    // Reset same-QR cooldown immediately so switching Entry <-> Exit scans the same QR without delay
+    // Reset same-QR lock immediately so switching modes scans the current QR in <50ms
     EntryExitScannerPage.lastScannedPayload = null;
     EntryExitScannerPage.lastScanTimestamp = 0;
-    EntryExitScannerPage.lastAutoAcceptedKey = null;
-    EntryExitScannerPage.lastAutoAcceptedAt = 0;
+    EntryExitScannerPage.lockedKey = null;
+    EntryExitScannerPage.lockedAt = 0;
+    EntryExitScannerPage.qrSawMissingSince = 0;
     EntryExitScannerPage.queuedScan = null;
+
+    const isAuto = mode === 'auto';
     const isEntry = mode === 'entry';
 
+    const autoBtn = document.getElementById('scanner-mode-auto-btn');
     const entryBtn = document.getElementById('scanner-mode-entry-btn');
     const exitBtn = document.getElementById('scanner-mode-exit-btn');
     const currentBadge = document.getElementById('scanner-current-badge');
 
+    if (autoBtn) {
+      autoBtn.className = `py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${isAuto ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 ring-2 ring-blue-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+    }
     if (entryBtn && exitBtn) {
-      entryBtn.className = `py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${isEntry ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
-      exitBtn.className = `py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer select-none ${!isEntry ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+      entryBtn.className = `py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${isEntry ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+      exitBtn.className = `py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(!isAuto && !isEntry) ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
     }
 
     if (currentBadge) {
-      currentBadge.className = `font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${isEntry ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}`;
-      currentBadge.innerHTML = `<span>${isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>`;
+      currentBadge.className = `font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${isAuto ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' : isEntry ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}`;
+      currentBadge.innerHTML = `<span>${isAuto ? '⚡ Mode: Auto Entry ↔ Exit' : isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>`;
     }
 
     const manualBtn = document.getElementById('scanner-manual-submit-btn');
     if (manualBtn) {
-      manualBtn.className = `cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`;
-      manualBtn.textContent = isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit';
+      manualBtn.className = `cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isAuto ? 'bg-blue-600 hover:bg-blue-500' : isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`;
+      manualBtn.textContent = isAuto ? '⚡ Auto In/Out' : isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit';
     }
     const mInput = document.getElementById('scanner-manual-input');
     const mSug = document.getElementById('scanner-manual-suggestions');
@@ -187,7 +202,7 @@ class EntryExitScannerPage {
       mInput.oninput();
     }
 
-    window.showToast(`Switched to ${isEntry ? 'Campus Entry' : 'Campus Exit'} mode. Camera active.`, 'info');
+    window.showToast(`Switched to ${isAuto ? 'Auto (Entry ↔ Exit)' : isEntry ? 'Campus Entry' : 'Campus Exit'} mode.`, 'info');
   }
 
   static async bindManualControls() {
@@ -238,8 +253,8 @@ class EntryExitScannerPage {
               <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${d.label} — ${d.driver_name || ''}</div>
               <div class="text-[10px] font-mono text-slate-500 truncate">${isStaff ? 'Staff Pass' : 'Van'}${d.van_no && d.van_no !== 'STAFF PASS' && d.van_no !== 'Staff Pass' ? ` • ${d.van_no}` : ''}</div>
             </div>
-            <span class="px-2 py-1 rounded-lg text-[10px] font-black shrink-0 ${EntryExitScannerPage.currentMode === 'entry' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'}">
-              ${EntryExitScannerPage.currentMode === 'entry' ? 'Mark Entry' : 'Mark Exit'}
+            <span class="px-2 py-1 rounded-lg text-[10px] font-black shrink-0 ${EntryExitScannerPage.currentMode === 'auto' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300' : EntryExitScannerPage.currentMode === 'entry' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'}">
+              ${EntryExitScannerPage.currentMode === 'auto' ? 'Auto In/Out' : EntryExitScannerPage.currentMode === 'entry' ? 'Mark Entry' : 'Mark Exit'}
             </span>
           </button>
         `;
@@ -307,9 +322,27 @@ class EntryExitScannerPage {
       torchBtnId: 'gate-scanner-torch-btn',
       zoomBtnId: 'gate-scanner-zoom-btn',
       statusBadgeId: 'camera-status-indicator',
-      onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload)
+      onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload),
+      onNoMatch: () => EntryExitScannerPage.handleNoQrInFrame()
     });
     await EntryExitScannerPage.engine.start();
+  }
+
+  static handleNoQrInFrame() {
+    if (!EntryExitScannerPage.lockedKey) return;
+    if (!EntryExitScannerPage.qrSawMissingSince) {
+      EntryExitScannerPage.qrSawMissingSince = Date.now();
+      return;
+    }
+    const missingFor = Date.now() - EntryExitScannerPage.qrSawMissingSince;
+    // In Auto mode: pulling the QR out of view for 240ms unlocks next toggle immediately.
+    // In Entry/Exit mode: requires QR to leave view >= 850ms AND >= 2.2s since last result so held passes never spam errors!
+    const needAbsentMs = EntryExitScannerPage.currentMode === 'auto' ? 240 : 850;
+    const needTotalMs = EntryExitScannerPage.currentMode === 'auto' ? 240 : 2200;
+    if (missingFor >= needAbsentMs && (Date.now() - EntryExitScannerPage.lockedAt) >= needTotalMs) {
+      EntryExitScannerPage.lockedKey = null;
+      EntryExitScannerPage.qrSawMissingSince = 0;
+    }
   }
 
   static handleScannedCode(payload) {
@@ -317,16 +350,27 @@ class EntryExitScannerPage {
     const mode = EntryExitScannerPage.currentMode;
     const scanKey = `${mode}:${payload}`;
 
-    // Fast 80ms cooldown for continuous scanning; suppress duplicate same-mode error for 1.2s right after a verified scan
-    if (scanKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 80) {
-      return;
+    // QR is currently visible in frame
+    EntryExitScannerPage.qrSawMissingSince = 0;
+
+    // Smart continuous-scan protection:
+    // - Different QR or switched mode: 0ms delay!
+    // - Auto mode holding same QR still: alternates smoothly every 1.0s with zero error spam.
+    // - Entry/Exit mode: suppresses same-QR repeat & same-mode state-error spam until QR leaves frame or mode switches.
+    if (scanKey === EntryExitScannerPage.lockedKey) {
+      if (mode === 'auto' && (now - EntryExitScannerPage.lockedAt) >= 1000) {
+        EntryExitScannerPage.lockedKey = null;
+      } else {
+        return;
+      }
     }
-    if (scanKey === EntryExitScannerPage.lastAutoAcceptedKey && (now - EntryExitScannerPage.lastAutoAcceptedAt) < 1200) {
+
+    if (scanKey === EntryExitScannerPage.lastScannedPayload && (now - EntryExitScannerPage.lastScanTimestamp) < 120) {
       return;
     }
 
     if (EntryExitScannerPage.scanInFlight) {
-      // If mode switched or a different QR appeared while an API call is still finishing, queue it to fire immediately next
+      // Queue if a DIFFERENT QR or switched mode appeared while current scan is finishing
       if (scanKey !== EntryExitScannerPage.activeScanKey) {
         EntryExitScannerPage.queuedScan = { qrPayload: payload, scanType: mode };
       }
@@ -336,7 +380,6 @@ class EntryExitScannerPage {
     EntryExitScannerPage.lastScannedPayload = scanKey;
     EntryExitScannerPage.lastScanTimestamp = now;
 
-    // Process scan asynchronously; CAMERA CONTINUES RUNNING!
     return EntryExitScannerPage.processScan(payload, mode);
   }
 
@@ -352,35 +395,37 @@ class EntryExitScannerPage {
         method: 'POST',
         body: JSON.stringify({ qrPayload, scanType: mode })
       });
-      EntryExitScannerPage.lastAutoAcceptedKey = scanKey;
-      EntryExitScannerPage.lastAutoAcceptedAt = Date.now();
+      const recordedType = res.event_type || (mode === 'exit' ? 'exit' : 'entry');
+      EntryExitScannerPage.lockedKey = scanKey;
+      EntryExitScannerPage.lockedAt = Date.now();
 
       const timeStr = new Date(res.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
       // Play audio feedback chime
       if (window.sounds) {
-        if (mode === 'entry') window.sounds.playEntry();
+        if (recordedType === 'entry') window.sounds.playEntry();
         else window.sounds.playExit();
       }
 
       const autoDropNote = res.autoDroppedCount > 0 ? ` • 🏫 ${res.autoDroppedCount} student(s) auto-dropped at School` : '';
-      window.showToast(`✅ ${mode.toUpperCase()} recorded: ${res.driver.label} (${res.driver.name})${autoDropNote}`, 'success');
+      window.showToast(`✅ ${recordedType.toUpperCase()} recorded: ${res.driver.label} (${res.driver.name})${autoDropNote}`, 'success');
 
       if (feedbackBox) {
+        const isEntryRecorded = recordedType === 'entry';
         const isStaff = res.driver?.type === 'staff' || String(res.driver?.label || '').toLowerCase().startsWith('staff');
         const bottomMsg = isStaff
-          ? (mode === 'entry'
+          ? (isEntryRecorded
               ? 'Staff marked inside campus. Gate entry logged.'
               : 'Staff marked outside campus. Alternation rule enforced.')
-          : (mode === 'entry'
+          : (isEntryRecorded
               ? `Van marked inside campus. Parents notified.${res.autoDroppedCount > 0 ? ` (${res.autoDroppedCount} student(s) automatically marked Dropped at School)` : ''}`
               : 'Van marked outside campus. Alternation rule enforced.');
-        feedbackBox.className = `p-4 rounded-2xl border text-left text-xs space-y-1 block ${mode === 'entry' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 shadow-md shadow-emerald-500/10' : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100 shadow-md shadow-rose-500/10'}`;
+        feedbackBox.className = `p-4 rounded-2xl border text-left text-xs space-y-1 block ${isEntryRecorded ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 shadow-md shadow-emerald-500/10' : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100 shadow-md shadow-rose-500/10'}`;
         feedbackBox.innerHTML = `
           <div class="font-bold text-sm flex items-center justify-between">
             <span class="flex items-center gap-1.5">
-              <span>${mode === 'entry' ? '🟢' : '🔴'}</span>
-              <span>${mode === 'entry' ? 'Campus Entry Verified' : 'Campus Exit Verified'}</span>
+              <span>${isEntryRecorded ? '🟢' : '🔴'}</span>
+              <span>${isEntryRecorded ? 'Campus Entry Verified' : 'Campus Exit Verified'}</span>
             </span>
             <span class="text-xs font-mono font-bold">${timeStr}</span>
           </div>
@@ -393,15 +438,40 @@ class EntryExitScannerPage {
         try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
     } catch (err) {
+      // Suppress repeat error-spam while same QR stays held in the same mode!
+      EntryExitScannerPage.lockedKey = scanKey;
+      EntryExitScannerPage.lockedAt = Date.now();
+      if (window.sounds) window.sounds.playError();
       window.showToast(err.message, 'error');
       if (feedbackBox) {
-        feedbackBox.className = 'p-4 rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 text-left text-xs space-y-1 block shadow-sm';
+        const msgLower = String(err.message || '').toLowerCase();
+        const suggestExit = msgLower.includes('already inside') || msgLower.includes('scan exit');
+        const suggestEntry = msgLower.includes('no active entry') || msgLower.includes('scan entry');
+        feedbackBox.className = 'p-4 rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200 text-left text-xs space-y-2 block shadow-sm';
         feedbackBox.innerHTML = `
           <div class="font-bold text-sm text-rose-600 flex items-center gap-1">
             <span>✕</span> <span>Scan Rejected</span>
           </div>
           <div>${err.message}</div>
+          ${(suggestExit || suggestEntry) ? `
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="button" id="quick-switch-opp-btn" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-[11px] cursor-pointer">
+                ${suggestExit ? '🔴 Switch to Exit & Scan' : '🟢 Switch to Entry & Scan'}
+              </button>
+              <button type="button" id="quick-switch-auto-btn" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-[11px] cursor-pointer">
+                ⚡ Use Auto (Entry ↔ Exit)
+              </button>
+            </div>
+          ` : ''}
         `;
+        const oppBtn = document.getElementById('quick-switch-opp-btn');
+        if (oppBtn) {
+          oppBtn.onclick = () => EntryExitScannerPage.switchMode(suggestExit ? 'exit' : 'entry');
+        }
+        const autoQuickBtn = document.getElementById('quick-switch-auto-btn');
+        if (autoQuickBtn) {
+          autoQuickBtn.onclick = () => EntryExitScannerPage.switchMode('auto');
+        }
         try { feedbackBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
       }
     } finally {

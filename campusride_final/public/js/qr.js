@@ -575,6 +575,316 @@ window.qrPayload = {
   }
 };
 
+// Shared Multi-Pass Anti-Glare, Tilt-Tolerant & Adaptive QR Decoder
+// Defeats screen/gloss reflections, skewed angles, uneven shadows, and motion blur
+class CampusRideQrDecoder {
+  constructor() {
+    this.luma = new Uint8Array(0);
+    this.sharpened = new Uint8Array(0);
+    this.integral = new Int32Array(0);
+    this.hist = new Int32Array(64);
+  }
+
+  ensureBuffers(pixelCount, w, h) {
+    if (this.luma.length < pixelCount) {
+      this.luma = new Uint8Array(pixelCount);
+      this.sharpened = new Uint8Array(pixelCount);
+    }
+    const integralLen = (w + 1) * (h + 1);
+    if (this.integral.length < integralLen) {
+      this.integral = new Int32Array(integralLen);
+    }
+  }
+
+  static async openCameraStream(facingMode = 'environment') {
+    const candidates = [
+      { video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } } },
+      { video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } },
+      { video: { facingMode } }
+    ];
+    let lastErr = null;
+    for (const constraints of candidates) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Camera unavailable');
+  }
+
+  static async tuneTrack(track) {
+    if (!track || typeof track.getCapabilities !== 'function') return {};
+    const caps = track.getCapabilities() || {};
+    const adv = {};
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+    if (Object.keys(adv).length > 0) {
+      try { await track.applyConstraints({ advanced: [adv] }); } catch {}
+    }
+    return caps;
+  }
+
+  drawRoi(source, srcW, srcH, roiMode, canvas, ctx, aspectX = 1, aspectY = 1) {
+    let sx = 0, sy = 0, sw = srcW, sh = srcH;
+    let maxDim = 760;
+
+    if (roiMode === 'wide') {
+      // 80% centered square keeps corners intact even when QR is tilted or slightly off-center
+      const box = Math.round(Math.min(srcW, srcH) * 0.80);
+      sx = Math.round((srcW - box) / 2);
+      sy = Math.round((srcH - box) / 2);
+      sw = box;
+      sh = box;
+      maxDim = 640;
+    } else if (roiMode === 'tight') {
+      // 52% centered crop boosts tiny/distant QR codes
+      const box = Math.round(Math.min(srcW, srcH) * 0.52);
+      sx = Math.round((srcW - box) / 2);
+      sy = Math.round((srcH - box) / 2);
+      sw = box;
+      sh = box;
+      maxDim = 540;
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(sw * aspectX, sh * aspectY));
+    const dw = Math.max(120, Math.round(sw * aspectX * scale));
+    const dh = Math.max(120, Math.round(sh * aspectY * scale));
+
+    if (canvas.width !== dw) canvas.width = dw;
+    if (canvas.height !== dh) canvas.height = dh;
+    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, dw, dh);
+    return { dw, dh };
+  }
+
+  // Compresses bright specular glare/reflections, stretches contrast, and sharpens module edges
+  applyAntiGlareAndSharpen(imgData, w, h) {
+    const data = imgData.data;
+    const n = w * h;
+    this.ensureBuffers(n, w, h);
+    const luma = this.luma;
+    const hist = this.hist;
+    hist.fill(0);
+
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const y = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+      luma[i] = y;
+      hist[y >> 2]++;
+    }
+
+    // 3rd / 96th percentile limits ignore tiny bright glare spikes while stretching contrast
+    const lowCut = Math.floor(n * 0.03);
+    const highCut = Math.floor(n * 0.96);
+    let acc = 0, lo = 0, hi = 255;
+    let foundLo = false;
+    for (let b = 0; b < 64; b++) {
+      acc += hist[b];
+      if (!foundLo && acc >= lowCut) { lo = b << 2; foundLo = true; }
+      if (acc >= highCut) { hi = Math.min(255, (b << 2) + 3); break; }
+    }
+    const span = Math.max(24, hi - lo);
+    const invSpan = 255 / span;
+
+    // Stretch + mild highlight compression so glossy glare doesn't wash dark modules gray
+    for (let i = 0; i < n; i++) {
+      let v = (luma[i] - lo) * invSpan;
+      if (v <= 0) v = 0;
+      else if (v >= 255) v = 255;
+      else {
+        const norm = v / 255;
+        // Gamma > 1 pulls glare-lifted midtones darker so white streaks separate from black squares
+        v = Math.pow(norm, 1.32) * 255;
+      }
+      luma[i] = v < 0 ? 0 : (v > 255 ? 255 : v | 0);
+    }
+
+    // 5-tap edge sharpening restores crisp square boundaries on tilted/slightly blurry QRs
+    const sharp = this.sharpened;
+    sharp.set(luma.subarray(0, n));
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        const c = luma[idx];
+        const detail = (4 * c - luma[idx - 1] - luma[idx + 1] - luma[idx - w] - luma[idx + w]) >> 1;
+        const val = c + detail;
+        sharp[idx] = val < 0 ? 0 : (val > 255 ? 255 : val);
+      }
+    }
+
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const v = sharp[i];
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = v;
+      data[p + 3] = 255;
+    }
+  }
+
+  // Bradley-Roth integral-image local adaptive threshold: defeats uneven glare & shadows across the QR
+  applyAdaptiveThreshold(imgData, w, h) {
+    const data = imgData.data;
+    const n = w * h;
+    this.ensureBuffers(n, w, h);
+    const luma = this.luma;
+    const integ = this.integral;
+    const stride = w + 1;
+
+    for (let i = 0; i < stride; i++) integ[i] = 0;
+
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      const inRow = y * w;
+      const outRow = (y + 1) * stride;
+      const prevRow = y * stride;
+      integ[outRow] = 0;
+      for (let x = 0; x < w; x++) {
+        const idx = inRow + x;
+        const p = idx << 2;
+        const v = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        luma[idx] = v;
+        rowSum += v;
+        integ[outRow + x + 1] = integ[prevRow + x + 1] + rowSum;
+      }
+    }
+
+    const r = Math.max(8, Math.floor(Math.min(w, h) / 14));
+    for (let y = 0; y < h; y++) {
+      const y1 = Math.max(0, y - r);
+      const y2 = Math.min(h - 1, y + r);
+      const topRow = y1 * stride;
+      const botRow = (y2 + 1) * stride;
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const x1 = Math.max(0, x - r);
+        const x2 = Math.min(w - 1, x + r);
+        const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+        const sum = integ[botRow + x2 + 1] - integ[topRow + x2 + 1] - integ[botRow + x1] + integ[topRow + x1];
+        const idx = row + x;
+        const px = luma[idx];
+        // Local mean * 0.92 threshold; flat glare noise guard prevents speckles in solid bright highlights
+        const isDark = (px * count) < (sum * 0.92) && (sum - px * count) > (count * 5);
+        const out = isDark ? 0 : 255;
+        const p = idx << 2;
+        data[p] = out;
+        data[p + 1] = out;
+        data[p + 2] = out;
+        data[p + 3] = 255;
+      }
+    }
+  }
+
+  async tryCanvasDecode(canvas, imgData, w, h, ctx, detector) {
+    if (window.jsQR) {
+      try {
+        const res = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+        if (res && res.data) return res.data;
+      } catch {}
+    }
+    if (detector) {
+      try {
+        const barcodes = await detector.detect(canvas);
+        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+          return barcodes[0].rawValue;
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  // Runs a smart rotating pass for real-time video ticks without freezing FPS
+  async decodeVideoTick(video, canvas, ctx, detector, cycleCount) {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+
+    // 1. Hardware native detector on raw stream first (~5ms)
+    if (detector) {
+      try {
+        const barcodes = await detector.detect(video);
+        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+          return barcodes[0].rawValue;
+        }
+      } catch {}
+    }
+
+    // 2. Rotating ROI + tilt-aspect + anti-glare + local adaptive threshold passes
+    // Covers normal, wide-angled, distant, reflection/glare, and perspective-foreshortened QRs within ~150ms
+    const plans = [
+      { roi: 'wide',  filter: 'raw',       ax: 1,    ay: 1 },
+      { roi: 'wide',  filter: 'antiGlare', ax: 1,    ay: 1 },
+      { roi: 'full',  filter: 'adaptive',  ax: 1,    ay: 1 },
+      { roi: 'tight', filter: 'antiGlare', ax: 1,    ay: 1 },
+      { roi: 'wide',  filter: 'adaptive',  ax: 1,    ay: 1 },
+      { roi: 'full',  filter: 'raw',       ax: 1.32, ay: 1 }, // foreshortened horizontal tilt recovery
+      { roi: 'wide',  filter: 'antiGlare', ax: 1,    ay: 1.32 } // foreshortened vertical tilt recovery
+    ];
+    const plan = plans[cycleCount % plans.length];
+
+    const { dw, dh } = this.drawRoi(video, vw, vh, plan.roi, canvas, ctx, plan.ax, plan.ay);
+    const imgData = ctx.getImageData(0, 0, dw, dh);
+
+    // Quick raw jsQR check first on raw frames (and always on cycle 0/2/4)
+    if (plan.filter === 'raw') {
+      const rawHit = await this.tryCanvasDecode(canvas, imgData, dw, dh, ctx, null);
+      if (rawHit) return rawHit;
+      return null;
+    }
+
+    if (plan.filter === 'antiGlare') {
+      this.applyAntiGlareAndSharpen(imgData, dw, dh);
+      ctx.putImageData(imgData, 0, 0);
+      return await this.tryCanvasDecode(canvas, imgData, dw, dh, ctx, detector);
+    }
+
+    // Adaptive local threshold
+    this.applyAdaptiveThreshold(imgData, dw, dh);
+    ctx.putImageData(imgData, 0, 0);
+    return await this.tryCanvasDecode(canvas, imgData, dw, dh, ctx, detector);
+  }
+
+  // Full exhaustive multi-pass decoder for uploaded photos (glare, tilt, cropping)
+  async decodeStaticImage(img, detector) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const configs = [
+      { roi: 'full',  filter: 'raw',       ax: 1, ay: 1 },
+      { roi: 'full',  filter: 'antiGlare', ax: 1, ay: 1 },
+      { roi: 'full',  filter: 'adaptive',  ax: 1, ay: 1 },
+      { roi: 'wide',  filter: 'antiGlare', ax: 1, ay: 1 },
+      { roi: 'wide',  filter: 'adaptive',  ax: 1, ay: 1 },
+      { roi: 'tight', filter: 'antiGlare', ax: 1, ay: 1 },
+      { roi: 'full',  filter: 'antiGlare', ax: 1.32, ay: 1 },
+      { roi: 'full',  filter: 'antiGlare', ax: 1, ay: 1.32 }
+    ];
+
+    if (detector) {
+      try {
+        const barcodes = await detector.detect(img);
+        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) return barcodes[0].rawValue;
+      } catch {}
+    }
+
+    for (const cfg of configs) {
+      const { dw, dh } = this.drawRoi(img, img.width, img.height, cfg.roi, canvas, ctx, cfg.ax, cfg.ay);
+      const imgData = ctx.getImageData(0, 0, dw, dh);
+      if (cfg.filter === 'antiGlare') {
+        this.applyAntiGlareAndSharpen(imgData, dw, dh);
+        ctx.putImageData(imgData, 0, 0);
+      } else if (cfg.filter === 'adaptive') {
+        this.applyAdaptiveThreshold(imgData, dw, dh);
+        ctx.putImageData(imgData, 0, 0);
+      }
+      const hit = await this.tryCanvasDecode(canvas, imgData, dw, dh, ctx, detector);
+      if (hit) return hit;
+    }
+    return null;
+  }
+}
+
+window.CampusRideQrDecoder = CampusRideQrDecoder;
+
 // Fullscreen Camera Scanner Modal Component
 class CameraScannerModal {
   constructor(options = {}) {
@@ -587,6 +897,8 @@ class CameraScannerModal {
     this.active = false;
     this.modalEl = null;
     this.facingMode = 'environment';
+    this.decoder = new CampusRideQrDecoder();
+    this.cycleCount = 0;
   }
 
   open() {
@@ -602,7 +914,7 @@ class CameraScannerModal {
       this.stream = null;
     }
     if (this.animId) {
-      cancelAnimationFrame(this.animId);
+      clearTimeout(this.animId);
       this.animId = null;
     }
     if (this.modalEl) {
@@ -639,7 +951,7 @@ class CameraScannerModal {
 
           <!-- Camera status hint -->
           <div id="camera-status-hint" class="absolute bottom-4 left-0 right-0 text-center text-xs text-slate-300 bg-black/60 py-1.5 px-3 mx-6 rounded-full backdrop-blur-sm">
-            Align QR code inside square
+            Works at any angle &amp; under glare — point near QR
           </div>
         </div>
 
@@ -681,18 +993,18 @@ class CameraScannerModal {
 
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: this.facingMode, width: { ideal: 640 }, height: { ideal: 640 } }
-        });
+        this.stream = await CampusRideQrDecoder.openCameraStream(this.facingMode);
         video.srcObject = this.stream;
-        video.play();
+        await video.play();
+        const track = this.stream.getVideoTracks()[0];
+        await CampusRideQrDecoder.tuneTrack(track);
         this.startScanningLoop();
       } else {
-        this.showCameraHint('Camera API not accessible — use Quick Test below');
+        this.showCameraHint('Camera API not accessible — use Upload Image below');
       }
     } catch (err) {
       console.warn('Camera access denied or unavailable:', err);
-      this.showCameraHint('Camera unavailable. Tap any Quick Test button below to simulate scanning!');
+      this.showCameraHint('Camera unavailable. You can still upload a QR image below.');
     }
   }
 
@@ -712,7 +1024,7 @@ class CameraScannerModal {
     if ('BarcodeDetector' in window) {
       try {
         detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      } catch (e) {
+      } catch {
         detector = null;
       }
     }
@@ -720,40 +1032,23 @@ class CameraScannerModal {
     const checkFrame = async () => {
       if (!this.active) return;
 
-      if (video.readyState === video.HAVE_ENOUGH_DATA) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        // Hardware accelerated detection if available
-        if (detector) {
-          try {
-            const barcodes = await detector.detect(video);
-            if (barcodes.length > 0) {
-              const raw = barcodes[0].rawValue;
-              if (raw) {
-                this.triggerSuccessfulScan(raw);
-                return;
-              }
-            }
-          } catch (e) {}
-        } else if (window.jsQR) {
-          // Software fallback via jsQR
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = window.jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert'
-          });
-          if (code && code.data) {
-            this.triggerSuccessfulScan(code.data);
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        this.cycleCount++;
+        try {
+          const decoded = await this.decoder.decodeVideoTick(video, canvas, ctx, detector, this.cycleCount);
+          if (decoded) {
+            this.triggerSuccessfulScan(decoded);
             return;
           }
-        }
+        } catch {}
       }
 
-      this.animId = requestAnimationFrame(checkFrame);
+      if (this.active) {
+        this.animId = setTimeout(checkFrame, 42);
+      }
     };
 
-    this.animId = requestAnimationFrame(checkFrame);
+    this.animId = setTimeout(checkFrame, 40);
   }
 
   handleImageUpload(file) {
@@ -761,32 +1056,17 @@ class CameraScannerModal {
     reader.onload = (e) => {
       const img = new Image();
       img.onload = async () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-
+        let detector = null;
         if ('BarcodeDetector' in window) {
           try {
-            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-            const barcodes = await detector.detect(img);
-            if (barcodes.length > 0) {
-              this.triggerSuccessfulScan(barcodes[0].rawValue);
-              return;
-            }
-          } catch (err) {}
+            detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          } catch {}
         }
-
-        if (window.jsQR) {
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const res = window.jsQR(imgData.data, imgData.width, imgData.height);
-          if (res && res.data) {
-            this.triggerSuccessfulScan(res.data);
-            return;
-          }
+        const decoded = await this.decoder.decodeStaticImage(img, detector);
+        if (decoded) {
+          this.triggerSuccessfulScan(decoded);
+          return;
         }
-
         window.showToast('Could not find a valid QR code in this image', 'error');
       };
       img.src = e.target.result;
@@ -804,8 +1084,8 @@ class CameraScannerModal {
 window.CameraScannerModal = CameraScannerModal;
 
 // High-Speed Continuous Gate & Info QR Scanner Engine
-// Features: HD resolution + continuous autofocus, 2-pass HD center-crop long-range decoding,
-// GPay-style smart auto-zoom, and ambient-darkness-only auto-flashlight (torch).
+// Features: 1080p continuous focus/exposure, multi-pass anti-reflection + tilt decoder,
+// smart auto-zoom, and ambient-darkness-only auto-flashlight (torch).
 class CampusRideScannerEngine {
   constructor(opts = {}) {
     this.videoId = opts.videoId;
@@ -815,6 +1095,7 @@ class CampusRideScannerEngine {
     this.zoomBtnId = opts.zoomBtnId;
     this.statusBadgeId = opts.statusBadgeId;
     this.onDecode = opts.onDecode || (() => {});
+    this.onNoMatch = opts.onNoMatch || (() => {});
 
     this.stream = null;
     this.track = null;
@@ -831,6 +1112,7 @@ class CampusRideScannerEngine {
     this.lumaCanvas.height = 24;
     this.lumaCtx = this.lumaCanvas.getContext('2d', { willReadFrequently: true });
     this.barcodeDetector = null;
+    this.decoder = new CampusRideQrDecoder();
 
     this.cycleCount = 0;
     this.lastMatchAt = Date.now();
@@ -858,29 +1140,14 @@ class CampusRideScannerEngine {
 
     try {
       if (!this.stream) {
-        try {
-          this.stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } }
-          });
-        } catch {
-          this.stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment' }
-          });
-        }
+        this.stream = await CampusRideQrDecoder.openCameraStream('environment');
       }
 
       video.srcObject = this.stream;
       await video.play();
 
       this.track = this.stream.getVideoTracks()[0] || null;
-      this.caps = (this.track && typeof this.track.getCapabilities === 'function')
-        ? (this.track.getCapabilities() || {})
-        : {};
-
-      // Enable continuous autofocus for sharp QRs at any distance
-      if (this.track && Array.isArray(this.caps.focusMode) && this.caps.focusMode.includes('continuous')) {
-        try { await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
-      }
+      this.caps = await CampusRideQrDecoder.tuneTrack(this.track);
 
       this.torchSupported = Boolean(this.caps.torch);
       this.hwZoomSupported = Boolean(this.caps.zoom && typeof this.caps.zoom.max === 'number' && this.caps.zoom.max > (this.caps.zoom.min || 1));
@@ -901,14 +1168,14 @@ class CampusRideScannerEngine {
       this.zoomMode = 'manual';
       await this.setZoom(1, false);
       this.updateControlsUi();
-      this.scheduleTick(50);
+      this.scheduleTick(35);
     } catch (err) {
       console.warn('Camera start error:', err.message);
       window.showToast('Camera access denied or unavailable: ' + err.message, 'error');
     }
   }
 
-  scheduleTick(delayMs = 100) {
+  scheduleTick(delayMs = 80) {
     if (!this.isRunning) return;
     if (this.timerId) clearTimeout(this.timerId);
     this.timerId = setTimeout(() => this.tick(), delayMs);
@@ -918,7 +1185,7 @@ class CampusRideScannerEngine {
     if (!this.isRunning) return;
     const video = document.getElementById(this.videoId);
     if (!video || video.readyState < 2 || this.isPaused) {
-      this.scheduleTick(180);
+      this.scheduleTick(160);
       return;
     }
 
@@ -940,35 +1207,30 @@ class CampusRideScannerEngine {
       }
     }
 
-    // 2. Fast Multi-Pass QR Decode (Hardware BarcodeDetector + Alternating HD Center-Crop jsQR)
+    // 2. High-Speed Multi-Pass Anti-Glare & Tilt-Tolerant QR Decode
     if (!this.detectBusy && video.videoWidth > 0 && video.videoHeight > 0) {
       this.detectBusy = true;
       try {
-        let decoded = null;
-        if (this.barcodeDetector) {
-          try {
-            const barcodes = await this.barcodeDetector.detect(video);
-            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-              decoded = barcodes[0].rawValue;
-            }
-          } catch {}
-        }
-
-        // Run jsQR when BarcodeDetector unavailable OR every 3rd cycle as an HD center-crop boost for tiny distant QRs
-        if (!decoded && window.jsQR && (!this.barcodeDetector || this.cycleCount % 3 === 0)) {
-          decoded = this.decodeJsQrFrame(video, this.cycleCount % 2 === 1);
-        }
+        const decoded = await this.decoder.decodeVideoTick(
+          video,
+          this.canvas,
+          this.ctx,
+          this.barcodeDetector,
+          this.cycleCount
+        );
 
         if (decoded) {
           this.lastMatchAt = Date.now();
           this.onDecode(decoded);
+        } else {
+          this.onNoMatch();
         }
       } finally {
         this.detectBusy = false;
       }
     }
 
-    this.scheduleTick(this.barcodeDetector ? 45 : 65);
+    this.scheduleTick(this.barcodeDetector ? 36 : 48);
   }
 
   sampleBrightness(video) {
@@ -981,41 +1243,6 @@ class CampusRideScannerEngine {
         total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
       }
       return total / pixels;
-    } catch {
-      return null;
-    }
-  }
-
-  decodeJsQrFrame(video, centerCrop) {
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    if (!vw || !vh) return null;
-
-    let sx = 0, sy = 0, sw = vw, sh = vh;
-    if (centerCrop) {
-      // Crop center 52% square of native HD feed for 2x long-distance sharpness
-      const box = Math.round(Math.min(vw, vh) * 0.54);
-      sx = Math.round((vw - box) / 2);
-      sy = Math.round((vh - box) / 2);
-      sw = box;
-      sh = box;
-    }
-
-    const maxDim = centerCrop ? 560 : 620;
-    const scale = Math.min(1, maxDim / Math.max(sw, sh));
-    const dw = Math.max(120, Math.round(sw * scale));
-    const dh = Math.max(120, Math.round(sh * scale));
-
-    this.canvas.width = dw;
-    this.canvas.height = dh;
-    this.ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
-
-    try {
-      const imgData = this.ctx.getImageData(0, 0, dw, dh);
-      const res = window.jsQR(imgData.data, dw, dh, {
-        inversionAttempts: centerCrop ? 'attemptBoth' : 'dontInvert'
-      });
-      return res && res.data ? res.data : null;
     } catch {
       return null;
     }

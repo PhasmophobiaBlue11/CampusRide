@@ -150,7 +150,7 @@ class InfoScannerPage {
   static handleScannedCode(payload) {
     const now = Date.now();
     if (InfoScannerPage.scanInFlight) return;
-    if (payload === InfoScannerPage.lastScannedPayload && (now - InfoScannerPage.lastScanTimestamp) < 80) {
+    if (payload === InfoScannerPage.lastScannedPayload && (now - InfoScannerPage.lastScanTimestamp) < 1800) {
       return;
     }
 
