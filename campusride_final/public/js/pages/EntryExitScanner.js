@@ -4,8 +4,6 @@ class EntryExitScannerPage {
   static currentMode = 'entry'; // 'auto' | 'entry' | 'exit'
   static preferredCameraId = null;
   static skipGuardEnabled = true;
-  static skipCaptureCount = 0;
-  static preferredCameraId = null;
   static allPasses = [];
   static engine = null;
   static lastScannedPayload = null;
@@ -32,13 +30,7 @@ class EntryExitScannerPage {
           <button type="button" onclick="EntryExitScannerPage.cleanup(); window.goBack();" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition shadow-sm border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
             <span class="text-base font-black">←</span> <span>Back</span>
           </button>
-          <div class="flex items-center gap-2">
-            <button type="button" id="gate-open-skip-captures-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-xs font-bold border border-rose-200 dark:border-rose-800 cursor-pointer transition select-none" title="View auto-captured photos of vans/staff that skipped QR scan">
-              <span>🚨</span> <span>Skip Photos</span>
-              <span id="gate-skip-count-badge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none">0</span>
-            </button>
-            <span class="hidden sm:inline text-xs font-bold text-slate-400 uppercase tracking-wider">Gate Pass Station</span>
-          </div>
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Gate Pass Station</span>
         </div>
 
         <!-- Mode Switcher: Auto (Entry <-> Exit) | Entry | Exit -->
@@ -101,8 +93,8 @@ class EntryExitScannerPage {
               <button type="button" id="gate-scanner-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Auto turns on in dark, tap to override">
                 🔦 Auto
               </button>
-              <button type="button" id="gate-skip-guard-btn" class="${EntryExitScannerPage.skipGuardEnabled ? 'cr-btn bg-rose-600 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer select-none' : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none'}" title="Auto-capture photo if vehicle/staff passes without scanning QR">
-                ${EntryExitScannerPage.skipGuardEnabled ? '📸 Skip-Guard: ON' : '📸 Skip-Guard: OFF'}
+              <button type="button" id="gate-skip-guard-btn" class="${EntryExitScannerPage.skipGuardEnabled ? 'cr-btn bg-rose-600 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer select-none' : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none'}" title="Sound 5-second loud alarm if vehicle/staff passes without scanning QR">
+                ${EntryExitScannerPage.skipGuardEnabled ? '🚨 Skip Alarm: ON' : '🚨 Skip Alarm: OFF'}
               </button>
             </div>
             <button type="button" id="toggle-camera-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none">
@@ -202,7 +194,7 @@ class EntryExitScannerPage {
         if (window.sounds) window.sounds.init();
         EntryExitScannerPage.skipGuardEnabled = !EntryExitScannerPage.skipGuardEnabled;
         const on = EntryExitScannerPage.skipGuardEnabled;
-        skipGuardBtn.textContent = on ? '📸 Skip-Guard: ON' : '📸 Skip-Guard: OFF';
+        skipGuardBtn.textContent = on ? '🚨 Skip Alarm: ON' : '🚨 Skip Alarm: OFF';
         skipGuardBtn.className = on
           ? 'cr-btn bg-rose-600 text-white text-xs py-1.5 px-3 rounded-xl font-bold shadow-sm cursor-pointer select-none'
           : 'cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none';
@@ -212,16 +204,9 @@ class EntryExitScannerPage {
         if (!on && window.sounds && window.sounds.stopSkipAlarm) {
           window.sounds.stopSkipAlarm();
         }
-        window.showToast(on ? '🚨 Skip-Guard ON — 5s loud alarm + photo when QR is skipped' : 'Skip-Guard paused', 'info');
+        window.showToast(on ? '🚨 Skip Alarm ON — 5s siren sounds when QR is skipped' : 'Skip Alarm paused', 'info');
       };
     }
-    const openSkipPhotosBtn = document.getElementById('gate-open-skip-captures-btn');
-    if (openSkipPhotosBtn) {
-      openSkipPhotosBtn.onclick = () => {
-        if (window.SkipGuardModal) window.SkipGuardModal.open();
-      };
-    }
-    EntryExitScannerPage.refreshSkipCaptureCount();
 
     // Bind Manual Entry/Exit Form & Live Suggestions
     EntryExitScannerPage.bindManualControls();
@@ -416,12 +401,8 @@ class EntryExitScannerPage {
       deviceId: EntryExitScannerPage.preferredCameraId,
       onCamerasUpdated: (cameras, activeId) => EntryExitScannerPage.renderCameraSelector(cameras, activeId),
       skipGuardEnabled: EntryExitScannerPage.skipGuardEnabled,
-      getSkipBannerLabel: () => {
-        const m = EntryExitScannerPage.currentMode;
-        return m === 'exit' ? 'EXIT GATE • NO QR' : m === 'auto' ? 'AUTO GATE • NO QR' : 'ENTRY GATE • NO QR';
-      },
       onSkipMotionState: (state) => EntryExitScannerPage.renderSkipMotionState(state),
-      onSkipCapture: (imageDataUrl, meta) => EntryExitScannerPage.handleSkipCapture(imageDataUrl, meta),
+      onSkipDetected: (meta) => EntryExitScannerPage.handleSkipViolation(meta),
       onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload),
       onNoMatch: () => EntryExitScannerPage.handleNoQrInFrame()
     });
@@ -622,19 +603,6 @@ class EntryExitScannerPage {
     }
   }
 
-  static async refreshSkipCaptureCount() {
-    try {
-      const res = await window.api.request('/api/scanner/skip-captures?metaOnly=1&limit=60');
-      const count = (res.captures || []).length;
-      EntryExitScannerPage.skipCaptureCount = count;
-      const badge = document.getElementById('gate-skip-count-badge');
-      if (badge) {
-        badge.textContent = String(count);
-        badge.classList.toggle('hidden', count === 0);
-      }
-    } catch {}
-  }
-
   static renderSkipMotionState(state) {
     const pill = document.getElementById('gate-skip-motion-pill');
     if (!pill) return;
@@ -645,7 +613,7 @@ class EntryExitScannerPage {
     }
     if (state === 'watching') {
       pill.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200';
-      pill.innerHTML = '<span>👁️ Movement detected — waiting for QR scan...</span><span class="text-[10px] font-mono">Skip-Guard</span>';
+      pill.innerHTML = '<span>👁️ Movement detected — waiting for QR scan...</span><span class="text-[10px] font-mono">Skip Alarm</span>';
       return;
     }
     if (state === 'verified') {
@@ -653,21 +621,21 @@ class EntryExitScannerPage {
         window.sounds.stopSkipAlarm();
       }
       pill.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200';
-      pill.innerHTML = '<span>✅ QR scanned — alarm &amp; capture cancelled</span><span class="text-[10px] font-mono">OK</span>';
+      pill.innerHTML = '<span>✅ QR scanned — alarm cancelled</span><span class="text-[10px] font-mono">OK</span>';
       setTimeout(() => {
         const cur = document.getElementById('gate-skip-motion-pill');
-        if (cur && cur.textContent.includes('cancelled')) EntryExitScannerPage.renderSkipMotionState('idle');
+        if (cur && cur.textContent.includes('alarm cancelled')) EntryExitScannerPage.renderSkipMotionState('idle');
       }, 1000);
       return;
     }
-    if (state === 'captured') {
+    if (state === 'triggered' || state === 'captured') {
       const ringing = window.sounds && window.sounds.isSkipAlarmPlaying && window.sounds.isSkipAlarmPlaying();
       pill.className = ringing
         ? 'px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-rose-600 border border-rose-700 text-white shadow-md'
         : 'px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200';
       pill.innerHTML = ringing
         ? '<span>🚨 LOUD ALARM RINGING (5s) — QR Skipped!</span><button type="button" id="gate-pill-stop-alarm-btn" class="px-2.5 py-1 rounded-lg bg-white text-rose-700 text-[11px] font-black cursor-pointer">🔇 Stop Alarm</button>'
-        : '<span>🚨 Skipped QR! Photo saved &amp; alarm finished</span><span class="text-[10px] font-mono">CAPTURED</span>';
+        : '<span>🚨 Skipped QR! Alarm sounded cleanly</span><span class="text-[10px] font-mono">READY</span>';
       const stopPillBtn = document.getElementById('gate-pill-stop-alarm-btn');
       if (stopPillBtn) {
         stopPillBtn.onclick = () => EntryExitScannerPage.stopSkipAlarmUi();
@@ -686,14 +654,17 @@ class EntryExitScannerPage {
     const pill = document.getElementById('gate-skip-motion-pill');
     if (pill && pill.textContent.includes('ALARM RINGING')) {
       pill.className = 'px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200';
-      pill.innerHTML = '<span>🚨 Skipped QR! Snapshot saved for plate review</span><span class="text-[10px] font-mono">CAPTURED</span>';
+      pill.innerHTML = '<span>🚨 Alarm ended — waiting for next passage</span><span class="text-[10px] font-mono">READY</span>';
     }
     const inlineStop = document.getElementById('gate-inline-stop-alarm-btn');
     if (inlineStop) inlineStop.classList.add('hidden');
   }
 
-  static async handleSkipCapture(imageDataUrl, meta) {
-    if (!imageDataUrl) return;
+  static handleSkipViolation(meta) {
+    // Hard single-ring guard: never overlap or re-trigger while alarm is already sounding
+    if (window.sounds && window.sounds.isSkipAlarmPlaying && window.sounds.isSkipAlarmPlaying()) {
+      return;
+    }
     const mode = EntryExitScannerPage.currentMode || 'entry';
     const camLabel = meta?.cameraLabel || 'Gate Camera';
     const ts = meta?.timestamp || new Date().toISOString();
@@ -706,8 +677,8 @@ class EntryExitScannerPage {
         window.sounds.playError();
       }
     }
-    EntryExitScannerPage.renderSkipMotionState('captured');
-    window.showToast('🚨 ALARM! Vehicle passed without QR — 5s siren + photo saved.', 'error');
+    EntryExitScannerPage.renderSkipMotionState('triggered');
+    window.showToast('🚨 ALARM! Movement detected without QR pass scan.', 'error');
 
     const feedbackBox = document.getElementById('gate-scan-feedback');
     if (feedbackBox) {
@@ -717,40 +688,17 @@ class EntryExitScannerPage {
           <span>🚨 5s Security Alarm — QR Skipped</span>
           <span class="text-xs font-mono">${timeStr}</span>
         </div>
-        <div class="flex items-center gap-3">
-          <img src="${imageDataUrl}" alt="Captured vehicle" class="w-24 rounded-lg border border-rose-200 dark:border-rose-800 object-cover shrink-0" style="aspect-ratio:16/9;" />
-          <div class="flex-1 space-y-1.5 min-w-0">
-            <div class="font-bold truncate">📹 ${camLabel} • ${mode.toUpperCase()}</div>
-            <div class="text-[11px] opacity-85">Sounding 5-second loud siren &amp; photo saved for plate check.</div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" id="gate-inline-stop-alarm-btn" class="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer">
-                🔇 Stop Alarm
-              </button>
-              <button type="button" id="gate-inline-view-skip-btn" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer">
-                View All Skip Photos
-              </button>
-            </div>
-          </div>
+        <div class="font-bold truncate">📹 ${camLabel} • ${mode.toUpperCase()} GATE</div>
+        <div class="text-[11px] opacity-85">Movement passed without scanning QR. Scan pass to clear or silence alarm.</div>
+        <div class="pt-0.5">
+          <button type="button" id="gate-inline-stop-alarm-btn" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black cursor-pointer">
+            🔇 Stop Alarm
+          </button>
         </div>
       `;
       const stopInlineBtn = document.getElementById('gate-inline-stop-alarm-btn');
       if (stopInlineBtn) stopInlineBtn.onclick = () => EntryExitScannerPage.stopSkipAlarmUi();
-      const inlineBtn = document.getElementById('gate-inline-view-skip-btn');
-      if (inlineBtn) inlineBtn.onclick = () => { if (window.SkipGuardModal) window.SkipGuardModal.open(); };
     }
-
-    try {
-      await window.api.request('/api/scanner/skip-capture', {
-        method: 'POST',
-        body: JSON.stringify({
-          imageData: imageDataUrl,
-          scanMode: mode,
-          cameraLabel: camLabel,
-          timestamp: ts
-        })
-      });
-      EntryExitScannerPage.refreshSkipCaptureCount();
-    } catch {}
   }
 
   static toggleCameraPause() {

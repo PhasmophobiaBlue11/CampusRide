@@ -88,7 +88,6 @@ class VanRegisterPage {
               <span class="text-[11px] text-slate-500 font-bold shrink-0 px-1"><span id="filtered-records-count" class="text-slate-900 dark:text-white font-mono">0</span></span>
               <button id="print-register-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0 flex items-center justify-center" title="Print">🖨️</button>
               <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear Selected Date Logs">🧹</button>
-              <button id="open-skip-captures-btn" class="w-10 h-[44px] rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold shrink-0 flex items-center justify-center" title="Skip-Scan Photos">🚨</button>
             </div>
             <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
               <button type="button" id="delete-day-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
@@ -125,9 +124,6 @@ class VanRegisterPage {
           </button>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button id="open-skip-captures-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-800/60 cursor-pointer">
-              <span>🚨</span> <span>Skip Photos</span>
-            </button>
             <button id="print-register-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition border border-slate-200 dark:border-slate-700 cursor-pointer">
               <span>🖨️</span> <span>Print Register</span>
             </button>
@@ -497,11 +493,6 @@ class VanRegisterPage {
     bindDeleteEntityLogs('delete-day-staff-logs-btn', 'staff', 'Staff', true);
     bindDeleteEntityLogs('delete-all-driver-logs-btn', 'driver', 'Driver', false);
     bindDeleteEntityLogs('delete-all-staff-logs-btn', 'staff', 'Staff', false);
-
-    const openSkipCapturesBtn = document.getElementById('open-skip-captures-btn');
-    if (openSkipCapturesBtn) {
-      openSkipCapturesBtn.onclick = () => { if (window.SkipGuardModal) window.SkipGuardModal.open(); };
-    }
 
     // Delegated single-log delete handler
     const tbody = document.getElementById('logs-table-body');

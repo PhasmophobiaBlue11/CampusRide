@@ -204,9 +204,6 @@ class AdminDashboardPage {
                   <span>🗑️</span><span>Delete All Staff Logs</span>
                 </button>
               </div>
-              <button type="button" id="admin-open-skip-captures-btn" class="w-full py-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-black flex items-center justify-center gap-1.5">
-                <span>🚨</span><span>View Skip-Scan Vehicle Photos</span>
-              </button>
             </div>
 
             <!-- Stacked Mobile Log Cards -->
@@ -460,9 +457,6 @@ class AdminDashboardPage {
               </div>
               <button type="button" id="admin-delete-day-driver-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer transition">
                 📅 Delete Day Driver Logs
-              </button>
-              <button type="button" id="admin-open-skip-captures-btn" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer transition">
-                🚨 Skip Photos
               </button>
               <button type="button" id="admin-delete-day-staff-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold cursor-pointer transition">
                 📅 Delete Day Staff Logs
@@ -934,11 +928,6 @@ class AdminDashboardPage {
     bindAdminDeleteLogs('admin-delete-day-staff-logs-btn', 'staff', 'Staff', true);
     bindAdminDeleteLogs('admin-delete-all-driver-logs-btn', 'driver', 'Driver', false);
     bindAdminDeleteLogs('admin-delete-all-staff-logs-btn', 'staff', 'Staff', false);
-
-    const adminSkipBtn = document.getElementById('admin-open-skip-captures-btn');
-    if (adminSkipBtn) {
-      adminSkipBtn.onclick = () => { if (window.SkipGuardModal) window.SkipGuardModal.open(); };
-    }
 
     // 8. Log filter buttons
     const filterAllBtn = document.getElementById('admin-log-filter-all');
