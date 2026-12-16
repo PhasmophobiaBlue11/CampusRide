@@ -4,14 +4,36 @@
 
 class QRUtils {
   static makePassPayload(driverId) {
-    return `CAMPUSRIDE:DRIVER:${driverId}`;
+    const raw = String(driverId || '').trim();
+    if (!raw) return 'CAMPUSRIDE:DRIVER:';
+    if (/^CAMPUSRIDE:DRIVER:/i.test(raw) || /^CR:/i.test(raw)) return raw;
+    // Compact Version-1 Alphanumeric payload (21x21 modules) for fast, far-distance reading
+    const drvMatch = raw.match(/^drv_([a-f0-9]{12,24})$/i);
+    if (drvMatch) {
+      return `CR:${drvMatch[1].toUpperCase()}`;
+    }
+    const compact = raw.replace(/\s+/g, '').toUpperCase();
+    if (/^[A-Z0-9$%*+\-./:]{1,22}$/.test(compact)) {
+      return `CR:${compact}`;
+    }
+    return `CAMPUSRIDE:DRIVER:${raw}`;
   }
 
   static parsePassPayload(payload) {
-    if (typeof payload === 'string' && payload.startsWith('CAMPUSRIDE:DRIVER:')) {
-      return payload.replace('CAMPUSRIDE:DRIVER:', '').trim();
+    if (typeof payload !== 'string') return null;
+    const raw = payload.trim();
+    if (/^CAMPUSRIDE:DRIVER:/i.test(raw)) {
+      return raw.slice('CAMPUSRIDE:DRIVER:'.length).trim();
+    }
+    if (/^CR:/i.test(raw)) {
+      const tok = raw.slice(3).trim();
+      return /^[0-9a-f]{12,24}$/i.test(tok) ? `drv_${tok.toLowerCase()}` : tok;
     }
     return null;
+  }
+
+  static buildQrImageUrl(data, { size = 320, ecc = 'L', margin = 4 } = {}) {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&ecc=${ecc}&margin=${margin}&data=${encodeURIComponent(data)}`;
   }
 
   static makeInfoPayload(driver) {
@@ -29,8 +51,7 @@ class QRUtils {
     // Draw high-resolution canvas with embedded QR image via secure data URI or fallback
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    // Use standard QR API or quick SVG matrix
-    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=1&data=${encodeURIComponent(text)}`;
+    img.src = QRUtils.buildQrImageUrl(text, { size: Math.max(260, size), ecc: 'L', margin: 4 });
     img.onload = () => {
       ctx.drawImage(img, 0, 0, size, size);
     };
@@ -89,8 +110,8 @@ window.QRUtils = QRUtils;
 // Single Pass Print Helper (Prints ONLY QR, Name, and Number — No vehicle details)
 window.printSinglePass = function({ label, name, number, id, payload, isInfoQr }) {
   const driverId = id || label;
-  const qrPayload = payload || `CAMPUSRIDE:DRIVER:${driverId}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(qrPayload)}`;
+  const qrPayload = payload || QRUtils.makePassPayload(driverId);
+  const qrUrl = QRUtils.buildQrImageUrl(qrPayload, { size: 320, ecc: isInfoQr ? 'M' : 'L', margin: isInfoQr ? 2 : 4 });
   const printWin = window.open('', '_blank', 'width=500,height=600');
   if (!printWin) {
     if (typeof window.crAlert === 'function') {
@@ -139,6 +160,8 @@ window.printSinglePass = function({ label, name, number, id, payload, isInfoQr }
           height: 200px;
           display: block;
           margin: 0 auto 14px auto;
+          image-rendering: pixelated;
+          image-rendering: crisp-edges;
         }
         .pass-num {
           font-size: ${isInfoQr ? '22px' : '15px'};
@@ -216,8 +239,8 @@ window.printBulkPasses = function(arg1, arg2) {
     let cardsHtml = '';
     pageItems.forEach(item => {
       const driverId = item.id || item.label;
-      const payload = `CAMPUSRIDE:DRIVER:${driverId}`;
-      const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&data=${encodeURIComponent(payload)}`;
+      const payload = QRUtils.makePassPayload(driverId);
+      const qrUrl = QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 });
       const name = item.name || item.driver_name || 'Staff Member';
       const labelOnly = item.label || item.number || 'Pass';
 
@@ -392,8 +415,8 @@ window.drawQrCanvasFallback = function(imgElement, encodedData) {
 window.showPassModal = function({ id, label, name, plate, phone, type }) {
   const driverId = id || label;
   const isStaff = type === 'staff' || (label && label.toLowerCase().startsWith('staff')) || plate === 'Staff Pass';
-  const payload = `CAMPUSRIDE:DRIVER:${driverId}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=2&data=${encodeURIComponent(payload)}`;
+  const payload = QRUtils.makePassPayload(driverId);
+  const qrUrl = QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 });
 
   const isRawId = (str) => typeof str === 'string' && (str.startsWith('drv_') || str.startsWith('usr_') || str.startsWith('id_') || str.length > 25);
   const cleanLabel = (label && !isRawId(label)) ? label : (isStaff ? 'Staff Pass' : 'Vehicle Pass');
@@ -575,11 +598,11 @@ window.showDriverInfoQRModal = function({ id, label, name, phone, plate, vehicle
 
 window.qrPayload = {
   buildPassQR: (label, name, plate, phone, id) => {
-    return `CAMPUSRIDE:DRIVER:${id || label}`;
+    return QRUtils.makePassPayload(id || label);
   },
   renderCanvas: (container, text, size = 180) => {
     if (!container) return;
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=1&data=${encodeURIComponent(text)}`;
+    const qrUrl = QRUtils.buildQrImageUrl(text, { size: Math.max(260, size), ecc: 'L', margin: 4 });
     container.innerHTML = `
       <div class="flex flex-col items-center justify-center p-2 bg-white rounded-xl">
         <img src="${qrUrl}" width="${size}" height="${size}" alt="QR Pass" class="rounded-lg shadow-sm mx-auto" />
@@ -677,13 +700,21 @@ class CampusRideQrDecoder {
       sh = box;
       maxDim = 640;
     } else if (roiMode === 'tight') {
-      // 52% centered crop boosts tiny/distant QR codes
+      // 52% centered crop boosts mid-distance QR codes
       const box = Math.round(Math.min(srcW, srcH) * 0.52);
       sx = Math.round((srcW - box) / 2);
       sy = Math.round((srcH - box) / 2);
       sw = box;
       sh = box;
       maxDim = 540;
+    } else if (roiMode === 'far') {
+      // 36% center telephoto crop locks onto small/distant QR passes on 1080p USB/mobile cameras
+      const box = Math.round(Math.min(srcW, srcH) * 0.36);
+      sx = Math.round((srcW - box) / 2);
+      sy = Math.round((srcH - box) / 2);
+      sw = box;
+      sh = box;
+      maxDim = 520;
     }
 
     const scale = Math.min(1, maxDim / Math.max(sw * aspectX, sh * aspectY));
@@ -852,8 +883,10 @@ class CampusRideQrDecoder {
     const plans = [
       { roi: 'wide',  filter: 'raw',       ax: 1,    ay: 1 },
       { roi: 'wide',  filter: 'antiGlare', ax: 1,    ay: 1 },
+      { roi: 'far',   filter: 'raw',       ax: 1,    ay: 1 }, // distant centered QR fast pass
       { roi: 'full',  filter: 'adaptive',  ax: 1,    ay: 1 },
       { roi: 'tight', filter: 'antiGlare', ax: 1,    ay: 1 },
+      { roi: 'far',   filter: 'antiGlare', ax: 1,    ay: 1 }, // distant + glare recovery pass
       { roi: 'wide',  filter: 'adaptive',  ax: 1,    ay: 1 },
       { roi: 'full',  filter: 'raw',       ax: 1.32, ay: 1 }, // foreshortened horizontal tilt recovery
       { roi: 'wide',  filter: 'antiGlare', ax: 1,    ay: 1.32 } // foreshortened vertical tilt recovery
@@ -1137,7 +1170,26 @@ class CampusRideScannerEngine {
     this.onCamerasUpdated = opts.onCamerasUpdated || (() => {});
     this.onDecode = opts.onDecode || (() => {});
     this.onNoMatch = opts.onNoMatch || (() => {});
+    this.skipGuardEnabled = Boolean(opts.skipGuardEnabled);
+    this.onSkipMotionState = opts.onSkipMotionState || (() => {});
+    this.onSkipCapture = opts.onSkipCapture || (() => {});
+    this.getSkipBannerLabel = opts.getSkipBannerLabel || (() => 'PASS SKIPPED');
     this._deviceChangeHandler = null;
+
+    this.motionCanvas = document.createElement('canvas');
+    this.motionCanvas.width = 64;
+    this.motionCanvas.height = 48;
+    this.motionCtx = this.motionCanvas.getContext('2d', { willReadFrequently: true });
+    this.snapCanvas = document.createElement('canvas');
+    this.snapCtx = this.snapCanvas.getContext('2d');
+    this.bgLuma = new Float32Array(64 * 48);
+    this.curLuma = new Uint8Array(64 * 48);
+    this.bgReady = false;
+    this.motionArmedAt = 0;
+    this.lastMotionAt = 0;
+    this.qrClearedUntil = 0;
+    this.lastSkipCaptureAt = 0;
+    this.motionEpisode = null;
 
     this.stream = null;
     this.track = null;
@@ -1214,6 +1266,7 @@ class CampusRideScannerEngine {
       this.zoomMode = 'manual';
       await this.setZoom(1, false);
       await this.refreshCameras();
+      this.resetMotionBaseline();
       if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function' && !this._deviceChangeHandler) {
         this._deviceChangeHandler = () => { this.refreshCameras(); };
         navigator.mediaDevices.addEventListener('devicechange', this._deviceChangeHandler);
@@ -1271,7 +1324,13 @@ class CampusRideScannerEngine {
         );
 
         if (decoded) {
-          this.lastMatchAt = Date.now();
+          const hitAt = Date.now();
+          this.lastMatchAt = hitAt;
+          this.qrClearedUntil = hitAt + 2600;
+          if (this.motionEpisode) {
+            this.motionEpisode = null;
+            try { this.onSkipMotionState('verified'); } catch {}
+          }
           this.onDecode(decoded);
         } else {
           this.onNoMatch();
@@ -1281,7 +1340,146 @@ class CampusRideScannerEngine {
       }
     }
 
+    // 3. Anti-Skip Motion Guard (~every 85ms)
+    if (this.skipGuardEnabled && video.videoWidth > 0 && video.videoHeight > 0 && (now - this.lastMotionAt) >= 85) {
+      this.lastMotionAt = now;
+      this.evaluateSkipGuard(video, now);
+    }
+
     this.scheduleTick(this.barcodeDetector ? 22 : 30);
+  }
+
+  setSkipGuardEnabled(enabled) {
+    this.skipGuardEnabled = Boolean(enabled);
+    this.resetMotionBaseline();
+  }
+
+  resetMotionBaseline(delayMs = 1300) {
+    this.bgReady = false;
+    this.motionEpisode = null;
+    this.motionArmedAt = Date.now() + delayMs;
+    try { this.onSkipMotionState('idle'); } catch {}
+  }
+
+  captureStampedSnapshot(video) {
+    try {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      const maxDim = 1024;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const dw = Math.max(320, Math.round(vw * scale));
+      const dh = Math.max(240, Math.round(vh * scale));
+      if (this.snapCanvas.width !== dw) this.snapCanvas.width = dw;
+      if (this.snapCanvas.height !== dh) this.snapCanvas.height = dh;
+
+      const sctx = this.snapCtx;
+      sctx.drawImage(video, 0, 0, dw, dh);
+
+      // Stamp sleek forensic evidence bar at bottom-left
+      const activeCam = (this.availableCameras || []).find(c => c.deviceId === this.selectedDeviceId);
+      const camName = activeCam ? activeCam.label : 'Gate Camera';
+      const stampText = `${this.getSkipBannerLabel()} • ${camName} • ${new Date().toLocaleString()}`;
+      const barH = 30;
+      sctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      sctx.fillRect(0, dh - barH, dw, barH);
+      sctx.fillStyle = '#f87171';
+      sctx.beginPath();
+      sctx.arc(16, dh - barH / 2, 5, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.fillStyle = '#f8fafc';
+      sctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
+      sctx.textBaseline = 'middle';
+      sctx.fillText(stampText.slice(0, 90), 28, dh - barH / 2);
+
+      return this.snapCanvas.toDataURL('image/jpeg', 0.85);
+    } catch {
+      return null;
+    }
+  }
+
+  evaluateSkipGuard(video, now) {
+    try {
+      this.motionCtx.drawImage(video, 0, 0, 64, 48);
+      const data = this.motionCtx.getImageData(0, 0, 64, 48).data;
+      const n = 64 * 48;
+      const cur = this.curLuma;
+      for (let i = 0, p = 0; i < n; i++, p += 4) {
+        cur[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+      }
+
+      const bg = this.bgLuma;
+      if (!this.bgReady) {
+        for (let i = 0; i < n; i++) bg[i] = cur[i];
+        this.bgReady = true;
+        return;
+      }
+
+      if (now < this.motionArmedAt) {
+        for (let i = 0; i < n; i++) bg[i] = bg[i] * 0.65 + cur[i] * 0.35;
+        return;
+      }
+
+      let changed = 0;
+      for (let i = 0; i < n; i++) {
+        if (Math.abs(cur[i] - bg[i]) > 26) changed++;
+      }
+      const changedRatio = changed / n;
+
+      // QR was recently scanned — vehicle passage is authorized; adapt background & cancel alerts
+      if (now < this.qrClearedUntil) {
+        for (let i = 0; i < n; i++) bg[i] = bg[i] * 0.85 + cur[i] * 0.15;
+        if (this.motionEpisode) {
+          this.motionEpisode = null;
+          this.onSkipMotionState('verified');
+        }
+        return;
+      }
+
+      // Calm frame — gently adapt background to ignore lighting drift
+      if (changedRatio < 0.08 && !this.motionEpisode) {
+        for (let i = 0; i < n; i++) bg[i] = bg[i] * 0.90 + cur[i] * 0.10;
+        return;
+      }
+
+      // Start movement episode when a vehicle/person enters view (cooldown 4.2s after previous snap)
+      if (!this.motionEpisode) {
+        if (changedRatio >= 0.14 && (now - this.lastSkipCaptureAt) >= 4200) {
+          const initialSnap = this.captureStampedSnapshot(video);
+          this.motionEpisode = {
+            startedAt: now,
+            peakRatio: changedRatio,
+            snapshotUrl: initialSnap
+          };
+          this.onSkipMotionState('watching', { changedRatio });
+        }
+        return;
+      }
+
+      // Track peak visibility while van passes through center so plate photo is crisp
+      const elapsed = now - this.motionEpisode.startedAt;
+      if (changedRatio > this.motionEpisode.peakRatio + 0.03 && elapsed <= 1300) {
+        this.motionEpisode.peakRatio = changedRatio;
+        const sharper = this.captureStampedSnapshot(video);
+        if (sharper) this.motionEpisode.snapshotUrl = sharper;
+      }
+
+      // If grace period (1.75s) ends without QR scan -> capture violation photo!
+      if (elapsed >= 1750) {
+        const finalSnap = this.motionEpisode.snapshotUrl || this.captureStampedSnapshot(video);
+        const activeCam = (this.availableCameras || []).find(c => c.deviceId === this.selectedDeviceId);
+        this.motionEpisode = null;
+        this.lastSkipCaptureAt = now;
+        for (let i = 0; i < n; i++) bg[i] = bg[i] * 0.45 + cur[i] * 0.55;
+        this.onSkipMotionState('captured');
+        if (finalSnap) {
+          this.onSkipCapture(finalSnap, {
+            cameraLabel: activeCam ? activeCam.label : 'Gate Camera',
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+    } catch {}
   }
 
   sampleBrightness(video) {
@@ -1459,6 +1657,7 @@ class CampusRideScannerEngine {
       this.hwZoomSupported = Boolean(this.caps.zoom && typeof this.caps.zoom.max === 'number' && this.caps.zoom.max > (this.caps.zoom.min || 1));
       await this.setZoom(1, false);
       await this.refreshCameras();
+      this.resetMotionBaseline();
       this.updateControlsUi();
 
       const chosen = this.availableCameras.find(c => c.deviceId === this.selectedDeviceId);
@@ -1497,3 +1696,186 @@ class CampusRideScannerEngine {
 }
 
 window.CampusRideScannerEngine = CampusRideScannerEngine;
+
+// Shared Skip-Scan Evidence Gallery & Zoom Viewer (used in Pass Scanner, Staff Dashboard, Audit Logs & Admin)
+class SkipGuardModal {
+  static async open() {
+    const prev = document.getElementById('cr-skip-guard-modal');
+    if (prev) prev.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'cr-skip-guard-modal';
+    modal.className = 'cr-dialog-backdrop';
+    modal.innerHTML = `
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-3xl flex flex-col shadow-2xl overflow-hidden animate-fade-in-up" style="max-height:88vh;">
+        <div class="h-1.5 w-full bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 shrink-0"></div>
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center text-xl">🚨</div>
+            <div>
+              <h3 class="font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Skip-Scan Vehicle Captures</span>
+                <span id="skip-modal-count-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">...</span>
+              </h3>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Auto-captured photos when movement passed gate without scanning QR</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="skip-clear-all-btn" class="hidden px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold cursor-pointer transition">
+              🗑️ Clear All
+            </button>
+            <button type="button" id="skip-modal-close-btn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer">
+              ✕
+            </button>
+          </div>
+        </div>
+        <div id="skip-modal-body" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-3">
+          <div class="py-12 text-center text-xs text-slate-400">Loading captured photos...</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => {
+      modal.remove();
+      document.removeEventListener('keydown', onEsc);
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+    document.addEventListener('keydown', onEsc);
+    modal.querySelector('#skip-modal-close-btn').onclick = closeModal;
+    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const loadCaptures = async () => {
+      const body = modal.querySelector('#skip-modal-body');
+      const countBadge = modal.querySelector('#skip-modal-count-badge');
+      const clearAllBtn = modal.querySelector('#skip-clear-all-btn');
+      try {
+        const res = await window.api.request('/api/scanner/skip-captures?limit=60');
+        const list = res.captures || [];
+        if (countBadge) countBadge.textContent = `${list.length}`;
+        if (clearAllBtn) clearAllBtn.classList.toggle('hidden', list.length === 0);
+
+        if (list.length === 0) {
+          body.innerHTML = `
+            <div class="py-14 text-center space-y-2">
+              <div class="text-4xl">✅</div>
+              <div class="font-bold text-sm text-slate-700 dark:text-slate-200">No Skip-Scan Violations Recorded</div>
+              <p class="text-xs text-slate-400 max-w-xs mx-auto">When a vehicle or staff passes the camera without scanning a QR code, its photo will appear here automatically.</p>
+            </div>
+          `;
+          return;
+        }
+
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${list.map(c => {
+              const dt = c.timestamp ? new Date(c.timestamp).toLocaleString() : '';
+              const m = String(c.scan_mode || 'entry').toLowerCase();
+              const modeBadge = m === 'exit'
+                ? '<span class="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-black">🔴 EXIT GATE</span>'
+                : m === 'auto'
+                  ? '<span class="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-black">⚡ AUTO GATE</span>'
+                  : '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black">🟢 ENTRY GATE</span>';
+              return `
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden flex flex-col">
+                  <div class="relative bg-black overflow-hidden cursor-pointer skip-zoom-trigger" style="aspect-ratio:16/9;" data-img="${esc(c.image_data)}" data-cap="${esc(dt)}">
+                    <img src="${esc(c.image_data)}" alt="Skipped QR capture" class="w-full h-full object-cover transition duration-200" />
+                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg text-white text-[10px] font-bold" style="background:rgba(0,0,0,0.7);">🔍 Zoom</span>
+                  </div>
+                  <div class="p-3 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      ${modeBadge}
+                      <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">${esc(dt)}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                      📹 <b>${esc(c.camera_label || 'Gate Camera')}</b> • By ${esc(c.captured_by || 'Staff')}
+                    </div>
+                    <div class="flex items-center gap-2 pt-1">
+                      <a href="${esc(c.image_data)}" download="campusride-skip-${esc(c.id)}.jpg" class="flex-1 py-1.5 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center font-bold text-[11px] text-slate-700 dark:text-slate-200 no-underline">
+                        ⬇️ Save Photo
+                      </a>
+                      <button type="button" class="skip-del-one-btn py-1.5 px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold text-[11px] cursor-pointer" data-id="${esc(c.id)}">
+                        🗑️ Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        body.querySelectorAll('.skip-zoom-trigger').forEach(el => {
+          el.onclick = () => {
+            const zoomOverlay = document.createElement('div');
+            zoomOverlay.className = 'cr-dialog-backdrop';
+            zoomOverlay.innerHTML = `
+              <div class="max-w-4xl w-full bg-slate-950 rounded-2xl border border-slate-700 overflow-hidden shadow-2xl">
+                <div class="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 text-white text-xs font-bold">
+                  <span>🔍 Vehicle &amp; Plate Inspection — ${esc(el.getAttribute('data-cap') || '')}</span>
+                  <button type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">Close ✕</button>
+                </div>
+                <img src="${esc(el.getAttribute('data-img') || '')}" class="w-full bg-black" style="max-height:80vh;object-fit:contain;" />
+              </div>
+            `;
+            document.body.appendChild(zoomOverlay);
+            zoomOverlay.onclick = () => zoomOverlay.remove();
+          };
+        });
+
+        body.querySelectorAll('.skip-del-one-btn').forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.getAttribute('data-id');
+            if (!id) return;
+            const ok = window.crConfirm ? await window.crConfirm({
+              title: 'Delete Captured Photo?',
+              message: 'Remove this skip-scan evidence photo permanently?',
+              confirmText: 'Delete Photo',
+              tone: 'danger',
+              icon: '🗑️',
+              badge: 'Skip-Scan Guard'
+            }) : true;
+            if (!ok) return;
+            try {
+              await window.api.request(`/api/scanner/skip-captures/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              window.showToast('Capture deleted', 'info');
+              loadCaptures();
+            } catch (err) {
+              window.showToast(err.message || 'Delete failed', 'error');
+            }
+          };
+        });
+      } catch (err) {
+        body.innerHTML = `<div class="py-10 text-center text-xs text-rose-500 font-semibold">${esc(err.message || 'Unable to load captures')}</div>`;
+      }
+    };
+
+    const clearBtn = modal.querySelector('#skip-clear-all-btn');
+    if (clearBtn) {
+      clearBtn.onclick = async () => {
+        const ok = window.crConfirm ? await window.crConfirm({
+          title: 'Clear All Skip-Scan Photos?',
+          message: 'All saved skip-scan evidence photos will be deleted permanently.',
+          confirmText: 'Clear All Photos',
+          tone: 'danger',
+          icon: '🧹',
+          badge: 'Skip-Scan Guard'
+        }) : true;
+        if (!ok) return;
+        try {
+          await window.api.request('/api/scanner/skip-captures', { method: 'DELETE' });
+          window.showToast('All skip-scan photos cleared', 'info');
+          loadCaptures();
+        } catch (err) {
+          window.showToast(err.message || 'Clear failed', 'error');
+        }
+      };
+    }
+
+    await loadCaptures();
+  }
+}
+
+window.SkipGuardModal = SkipGuardModal;

@@ -168,7 +168,11 @@ class InfoScannerPage {
       parsedInfo = JSON.parse(rawPayload);
     } catch {}
 
-    // 2. If pass QR format CAMPUSRIDE:DRIVER:<id>
+    // 2. If pass QR format (compact CR:<token> or CAMPUSRIDE:DRIVER:<id>)
+    if (!parsedInfo && window.QRUtils) {
+      const parsedId = window.QRUtils.parsePassPayload(rawPayload);
+      if (parsedId) parsedInfo = { id: parsedId };
+    }
     if (!parsedInfo && rawPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
       const driverId = rawPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
       parsedInfo = { id: driverId };

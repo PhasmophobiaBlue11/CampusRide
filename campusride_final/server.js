@@ -1259,6 +1259,15 @@ function initDatabase() {
       absent_child_ids TEXT NOT NULL DEFAULT '[]',
       updated_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS skip_captures (
+      id TEXT PRIMARY KEY,
+      image_data TEXT NOT NULL,
+      scan_mode TEXT,
+      camera_label TEXT,
+      captured_by TEXT,
+      note TEXT,
+      timestamp TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_van_logs_ts ON van_logs(timestamp);
     CREATE INDEX IF NOT EXISTS idx_van_logs_drv ON van_logs(driver_id, timestamp);
@@ -1266,6 +1275,7 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_stl_parent_ts ON student_transit_logs(parent_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_stl_van_ts ON student_transit_logs(van_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_skip_captures_ts ON skip_captures(timestamp);
 
 
   `);
@@ -3207,16 +3217,25 @@ const server = http.createServer(async (req, res) => {
           return sendError(res, 400, 'Invalid scanType.');
         }
 
-        // Validate QR format: must be CAMPUSRIDE:DRIVER:<id>
-        if (!qrPayload.startsWith('CAMPUSRIDE:DRIVER:')) {
+        // Accept both compact Version-1 pass QRs (CR:<token>) and legacy CAMPUSRIDE:DRIVER:<id>
+        const cleanQr = String(qrPayload || '').trim();
+        let driverId = null;
+        let rawToken = null;
+        if (/^CAMPUSRIDE:DRIVER:/i.test(cleanQr)) {
+          driverId = cleanQr.slice('CAMPUSRIDE:DRIVER:'.length).trim();
+          rawToken = driverId;
+        } else if (/^CR:/i.test(cleanQr)) {
+          rawToken = cleanQr.slice(3).trim();
+          driverId = /^[0-9a-f]{12,24}$/i.test(rawToken) ? `drv_${rawToken.toLowerCase()}` : rawToken;
+        }
+        if (!driverId) {
           return sendError(res, 400, 'Not an entry/exit QR — this scanner only accepts CampusRide pass QR codes.');
         }
 
-        const driverId = qrPayload.replace('CAMPUSRIDE:DRIVER:', '').trim();
         const driver = db.prepare(`
           SELECT * FROM drivers
-          WHERE id = ? OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
-        `).get(driverId, driverId, driverId);
+          WHERE id = ? OR lower(id) = lower(?) OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
+        `).get(driverId, rawToken, rawToken, rawToken);
         if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
 
         // Alternation enforcement:
@@ -3359,6 +3378,88 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // SKIP-SCAN GUARD: Store & inspect photo evidence when a vehicle/staff moves past without scanning QR
+      if (pathname === '/api/scanner/skip-capture' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
+        const { imageData, scanMode, cameraLabel, note } = await readJsonBody(req);
+        if (typeof imageData !== 'string' || !imageData.startsWith('data:image/')) {
+          return sendError(res, 400, 'Valid imageData is required.');
+        }
+        if (imageData.length > 1500000) {
+          return sendError(res, 400, 'Captured photo exceeds 1.5MB limit.');
+        }
+
+        const capId = generateId('skip');
+        const now = new Date().toISOString();
+        const modeVal = String(scanMode || 'entry').slice(0, 20);
+        const camVal = String(cameraLabel || 'Gate Camera').slice(0, 120);
+        const guardVal = String(user.display_name || user.username || user.email || 'Gate Staff').slice(0, 80);
+        const noteVal = String(note || 'Movement detected without QR pass scan').slice(0, 200);
+
+        db.prepare(`
+          INSERT INTO skip_captures (id, image_data, scan_mode, camera_label, captured_by, note, timestamp)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(capId, imageData, modeVal, camVal, guardVal, noteVal, now);
+
+        // Keep database compact: cap stored violation photos at newest 60 captures
+        try {
+          db.exec(`
+            DELETE FROM skip_captures
+            WHERE id NOT IN (SELECT id FROM skip_captures ORDER BY timestamp DESC LIMIT 60)
+          `);
+        } catch {}
+
+        const captureMeta = {
+          id: capId,
+          scan_mode: modeVal,
+          camera_label: camVal,
+          captured_by: guardVal,
+          note: noteVal,
+          timestamp: now
+        };
+        sendJson(res, 201, { success: true, capture: captureMeta });
+        setImmediate(() => {
+          broadcastEvent('skip_capture_recorded', captureMeta);
+        });
+        return;
+      }
+
+      if (pathname === '/api/scanner/skip-captures' && req.method === 'GET') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (!['staff', 'admin'].includes(user.role)) {
+          return sendError(res, 403, 'Only Staff or Admin can view skip-scan captures.');
+        }
+        const limit = Math.min(60, Math.max(1, parseInt(urlObj.searchParams.get('limit') || '40', 10) || 40));
+        const metaOnly = urlObj.searchParams.get('metaOnly') === '1';
+        const totalRow = db.prepare('SELECT COUNT(*) as cnt FROM skip_captures').get();
+        const totalCount = totalRow ? totalRow.cnt : 0;
+        const cols = metaOnly
+          ? 'id, scan_mode, camera_label, captured_by, note, timestamp'
+          : 'id, image_data, scan_mode, camera_label, captured_by, note, timestamp';
+        const captures = db.prepare(`SELECT ${cols} FROM skip_captures ORDER BY timestamp DESC LIMIT ?`).all(limit);
+        return sendJson(res, 200, { totalCount, captures });
+      }
+
+      if (pathname.startsWith('/api/scanner/skip-captures/') && req.method === 'DELETE') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (!['staff', 'admin'].includes(user.role)) {
+          return sendError(res, 403, 'Only Staff or Admin can delete skip-scan captures.');
+        }
+        const capId = decodeURIComponent(pathname.slice('/api/scanner/skip-captures/'.length));
+        const info = db.prepare('DELETE FROM skip_captures WHERE id = ?').run(capId);
+        return sendJson(res, 200, { success: true, deleted: info.changes || 0 });
+      }
+
+      if (pathname === '/api/scanner/skip-captures' && req.method === 'DELETE') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (!['staff', 'admin'].includes(user.role)) {
+          return sendError(res, 403, 'Only Staff or Admin can clear skip-scan captures.');
+        }
+        const info = db.prepare('DELETE FROM skip_captures').run();
+        return sendJson(res, 200, { success: true, deletedCount: info.changes || 0 });
+      }
+
       // REGISTRATION SCANNER: Register vehicle from plain-text QR (§7.5)
       if (pathname === '/api/scanner/register-qr' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
@@ -3366,8 +3467,8 @@ const server = http.createServer(async (req, res) => {
         const { text, type } = await readJsonBody(req);
         if (!text) return sendError(res, 400, 'QR content is empty');
 
-        // Rejection check: cannot scan pass QR in registration scanner
-        if (text.startsWith('CAMPUSRIDE:DRIVER:')) {
+        // Rejection check: cannot scan pass QR (compact CR: or legacy CAMPUSRIDE:DRIVER:) in registration scanner
+        if (/^CAMPUSRIDE:DRIVER:/i.test(String(text).trim()) || /^CR:[A-Z0-9._\-]{2,}$/i.test(String(text).trim())) {
           return sendError(res, 400, 'Wrong QR code — this is an entry/exit pass, not a registration QR.');
         }
 

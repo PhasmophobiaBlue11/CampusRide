@@ -149,7 +149,12 @@ class StaffHomePage {
               <h2 class="font-black text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                 <span>⏱️</span><span>Recent Gate Activity</span>
               </h2>
-              <a href="#/van-register" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">See All →</a>
+              <div class="flex items-center gap-2">
+                <button type="button" id="staff-open-skip-captures-btn" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold cursor-pointer">
+                  🚨 Skip Photos
+                </button>
+                <a href="#/van-register" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">See All →</a>
+              </div>
             </div>
 
             <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
@@ -285,6 +290,9 @@ class StaffHomePage {
             <div class="flex items-center gap-2">
               <span class="text-xl">⏱️</span>
               <h2 class="font-bold text-base text-slate-900 dark:text-white">Recent Activity Stream</h2>
+              <button type="button" id="staff-open-skip-captures-btn" class="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-xs font-bold cursor-pointer transition">
+                <span>🚨</span><span>Skip Photos</span>
+              </button>
             </div>
 
             <!-- Quick Filter Tabs on Dashboard -->
@@ -439,6 +447,11 @@ class StaffHomePage {
         updateBtns(btnStaff);
         if (tbody) tbody.innerHTML = StaffHomePage.renderDashboardRows(StaffHomePage.dashboardLogs, 'staff');
       };
+    }
+
+    const skipPhotosBtn = document.getElementById('staff-open-skip-captures-btn');
+    if (skipPhotosBtn) {
+      skipPhotosBtn.onclick = () => { if (window.SkipGuardModal) window.SkipGuardModal.open(); };
     }
   }
 }
