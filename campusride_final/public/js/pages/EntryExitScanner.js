@@ -2,6 +2,7 @@
 // Always-on embedded camera with continuous QR scanning and zero-glitch mode toggling
 class EntryExitScannerPage {
   static currentMode = 'entry'; // 'auto' | 'entry' | 'exit'
+  static preferredCameraId = null;
   static allPasses = [];
   static engine = null;
   static lastScannedPayload = null;
@@ -79,9 +80,12 @@ class EntryExitScannerPage {
             </div>
           </div>
 
-          <!-- Controls: Auto-Zoom, Auto-Flashlight, Pause Camera -->
+          <!-- Controls: Switch Camera, Zoom, Flashlight, Pause -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="flex items-center gap-1.5">
+              <button type="button" id="gate-switch-camera-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Switch between connected USB / built-in cameras">
+                🔄 Switch Cam
+              </button>
               <button type="button" id="gate-scanner-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none" title="Tap to toggle manual zoom (1.0x / 1.8x / 2.4x)">
                 🔍 1.0x
               </button>
@@ -92,6 +96,11 @@ class EntryExitScannerPage {
             <button type="button" id="toggle-camera-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer select-none">
               ⏹️ Pause
             </button>
+          </div>
+          <!-- Connected Camera Selector (for USB Entry / Exit Cameras) -->
+          <div id="gate-camera-selector-row" class="hidden flex items-center gap-2 text-left bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">📹 Camera:</span>
+            <select id="gate-camera-select" class="flex-1 bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer truncate"></select>
           </div>
           <div class="text-[11px] text-slate-400">Works at any tilt angle &amp; glossy/reflective cards • Use <b>⚡ Auto</b> for non-stop Entry &amp; Exit</div>
 
@@ -137,6 +146,22 @@ class EntryExitScannerPage {
     }
     if (resumeOverlayBtn) {
       resumeOverlayBtn.onclick = () => EntryExitScannerPage.toggleCameraPause();
+    }
+    const switchCamBtn = document.getElementById('gate-switch-camera-btn');
+    if (switchCamBtn) {
+      switchCamBtn.onclick = async () => {
+        if (!EntryExitScannerPage.engine) return;
+        await EntryExitScannerPage.engine.switchCamera();
+        EntryExitScannerPage.preferredCameraId = EntryExitScannerPage.engine.selectedDeviceId || null;
+      };
+    }
+    const camSelect = document.getElementById('gate-camera-select');
+    if (camSelect) {
+      camSelect.onchange = async () => {
+        if (!EntryExitScannerPage.engine || !camSelect.value) return;
+        await EntryExitScannerPage.engine.switchCamera(camSelect.value);
+        EntryExitScannerPage.preferredCameraId = EntryExitScannerPage.engine.selectedDeviceId || camSelect.value;
+      };
     }
     const zoomBtn = document.getElementById('gate-scanner-zoom-btn');
     if (zoomBtn) {
@@ -336,10 +361,42 @@ class EntryExitScannerPage {
       torchBtnId: 'gate-scanner-torch-btn',
       zoomBtnId: 'gate-scanner-zoom-btn',
       statusBadgeId: 'camera-status-indicator',
+      deviceId: EntryExitScannerPage.preferredCameraId,
+      onCamerasUpdated: (cameras, activeId) => EntryExitScannerPage.renderCameraSelector(cameras, activeId),
       onDecode: (payload) => EntryExitScannerPage.handleScannedCode(payload),
       onNoMatch: () => EntryExitScannerPage.handleNoQrInFrame()
     });
     await EntryExitScannerPage.engine.start();
+  }
+
+  static renderCameraSelector(cameras, activeId) {
+    const row = document.getElementById('gate-camera-selector-row');
+    const sel = document.getElementById('gate-camera-select');
+    const switchBtn = document.getElementById('gate-switch-camera-btn');
+    const list = Array.isArray(cameras) ? cameras : [];
+
+    if (switchBtn) {
+      switchBtn.disabled = list.length < 2;
+      switchBtn.classList.toggle('opacity-50', list.length < 2);
+      switchBtn.title = list.length >= 2
+        ? `Switch camera (${list.length} connected)`
+        : 'Only 1 camera detected';
+    }
+    if (!row || !sel) return;
+
+    if (list.length === 0) {
+      row.classList.add('hidden');
+      sel.innerHTML = '';
+      return;
+    }
+
+    row.classList.remove('hidden');
+    sel.innerHTML = list.map((cam, idx) => {
+      const selected = cam.deviceId === activeId ? 'selected' : '';
+      const label = (cam.label || `Camera ${idx + 1}`).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<option value="${String(cam.deviceId || '').replace(/"/g, '&quot;')}" ${selected}>${label}</option>`;
+    }).join('');
+    if (activeId) EntryExitScannerPage.preferredCameraId = activeId;
   }
 
   static handleNoQrInFrame() {

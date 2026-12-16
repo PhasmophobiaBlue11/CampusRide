@@ -610,12 +610,20 @@ class CampusRideQrDecoder {
     }
   }
 
-  static async openCameraStream(facingMode = 'environment') {
-    const candidates = [
+  static async openCameraStream(facingMode = 'environment', deviceId = null) {
+    const candidates = [];
+    if (deviceId) {
+      candidates.push(
+        { video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } } },
+        { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } },
+        { video: { deviceId: { exact: deviceId } } }
+      );
+    }
+    candidates.push(
       { video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } } },
       { video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } },
       { video: { facingMode } }
-    ];
+    );
     let lastErr = null;
     for (const constraints of candidates) {
       try {
@@ -625,6 +633,22 @@ class CampusRideQrDecoder {
       }
     }
     throw lastErr || new Error('Camera unavailable');
+  }
+
+  static async listVideoCameras() {
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+        return [];
+      }
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter(d => d && d.kind === 'videoinput');
+      return videoInputs.map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: (d.label && d.label.trim()) ? d.label.trim() : `Camera ${idx + 1}`
+      }));
+    } catch {
+      return [];
+    }
   }
 
   static async tuneTrack(track) {
@@ -1108,8 +1132,12 @@ class CampusRideScannerEngine {
     this.torchBtnId = opts.torchBtnId;
     this.zoomBtnId = opts.zoomBtnId;
     this.statusBadgeId = opts.statusBadgeId;
+    this.selectedDeviceId = opts.deviceId || null;
+    this.availableCameras = [];
+    this.onCamerasUpdated = opts.onCamerasUpdated || (() => {});
     this.onDecode = opts.onDecode || (() => {});
     this.onNoMatch = opts.onNoMatch || (() => {});
+    this._deviceChangeHandler = null;
 
     this.stream = null;
     this.track = null;
@@ -1154,7 +1182,7 @@ class CampusRideScannerEngine {
 
     try {
       if (!this.stream) {
-        this.stream = await CampusRideQrDecoder.openCameraStream('environment');
+        this.stream = await CampusRideQrDecoder.openCameraStream('environment', this.selectedDeviceId);
       }
 
       video.srcObject = this.stream;
@@ -1162,6 +1190,10 @@ class CampusRideScannerEngine {
 
       this.track = this.stream.getVideoTracks()[0] || null;
       this.caps = await CampusRideQrDecoder.tuneTrack(this.track);
+      const activeSettings = (this.track && typeof this.track.getSettings === 'function') ? (this.track.getSettings() || {}) : {};
+      if (activeSettings.deviceId) {
+        this.selectedDeviceId = activeSettings.deviceId;
+      }
 
       this.torchSupported = Boolean(this.caps.torch);
       this.hwZoomSupported = Boolean(this.caps.zoom && typeof this.caps.zoom.max === 'number' && this.caps.zoom.max > (this.caps.zoom.min || 1));
@@ -1181,6 +1213,11 @@ class CampusRideScannerEngine {
       this.torchOn = false;
       this.zoomMode = 'manual';
       await this.setZoom(1, false);
+      await this.refreshCameras();
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function' && !this._deviceChangeHandler) {
+        this._deviceChangeHandler = () => { this.refreshCameras(); };
+        navigator.mediaDevices.addEventListener('devicechange', this._deviceChangeHandler);
+      }
       this.updateControlsUi();
       this.scheduleTick(35);
     } catch (err) {
@@ -1361,8 +1398,86 @@ class CampusRideScannerEngine {
     }
   }
 
+  async refreshCameras() {
+    this.availableCameras = await CampusRideQrDecoder.listVideoCameras();
+    const activeId = (this.track && typeof this.track.getSettings === 'function')
+      ? (this.track.getSettings().deviceId || this.selectedDeviceId)
+      : this.selectedDeviceId;
+    if (activeId) this.selectedDeviceId = activeId;
+    try {
+      this.onCamerasUpdated(this.availableCameras, this.selectedDeviceId);
+    } catch {}
+    return this.availableCameras;
+  }
+
+  async switchCamera(targetDeviceId = null) {
+    const video = document.getElementById(this.videoId);
+    if (!video) return;
+
+    await this.refreshCameras();
+    const cams = this.availableCameras || [];
+    if (cams.length === 0) {
+      window.showToast('No cameras found to switch.', 'info');
+      return;
+    }
+
+    let nextId = targetDeviceId;
+    if (!nextId) {
+      if (cams.length < 2) {
+        window.showToast('Only 1 camera detected on this device.', 'info');
+        return;
+      }
+      const curIdx = cams.findIndex(c => c.deviceId === this.selectedDeviceId);
+      const nextIdx = curIdx >= 0 ? (curIdx + 1) % cams.length : 0;
+      nextId = cams[nextIdx].deviceId;
+    }
+
+    if (nextId === this.selectedDeviceId && this.stream) return;
+
+    this.detectBusy = true;
+    try {
+      if (this.track && this.torchOn) {
+        try { await this.track.applyConstraints({ advanced: [{ torch: false }] }); } catch {}
+      }
+      if (this.stream) {
+        this.stream.getTracks().forEach(t => t.stop());
+        this.stream = null;
+      }
+
+      this.stream = await CampusRideQrDecoder.openCameraStream('environment', nextId);
+      video.srcObject = this.stream;
+      await video.play();
+
+      this.track = this.stream.getVideoTracks()[0] || null;
+      this.caps = await CampusRideQrDecoder.tuneTrack(this.track);
+      const settings = (this.track && typeof this.track.getSettings === 'function') ? (this.track.getSettings() || {}) : {};
+      this.selectedDeviceId = settings.deviceId || nextId;
+
+      this.torchSupported = Boolean(this.caps.torch);
+      this.torchOn = false;
+      this.manualTorchLock = false;
+      this.hwZoomSupported = Boolean(this.caps.zoom && typeof this.caps.zoom.max === 'number' && this.caps.zoom.max > (this.caps.zoom.min || 1));
+      await this.setZoom(1, false);
+      await this.refreshCameras();
+      this.updateControlsUi();
+
+      const chosen = this.availableCameras.find(c => c.deviceId === this.selectedDeviceId);
+      if (chosen) {
+        window.showToast(`📹 Switched to: ${chosen.label}`, 'info');
+      }
+    } catch (err) {
+      window.showToast('Failed to switch camera: ' + err.message, 'error');
+    } finally {
+      this.detectBusy = false;
+    }
+  }
+
   cleanup() {
     this.isRunning = false;
+    if (this._deviceChangeHandler && navigator.mediaDevices && typeof navigator.mediaDevices.removeEventListener === 'function') {
+      navigator.mediaDevices.removeEventListener('devicechange', this._deviceChangeHandler);
+      this._deviceChangeHandler = null;
+    }
     if (this.timerId) {
       clearTimeout(this.timerId);
       this.timerId = null;
