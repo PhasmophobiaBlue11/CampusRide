@@ -162,9 +162,9 @@
             </svg>
           </div>
           <h1>Session Kicked — Security Alert</h1>
-          <p>Inspecting Developer Tools, viewing source code, or modifying the CampusRide page is strictly prohibited. Your session has been terminated and logged.</p>
+          <p>Inspecting Developer Tools, using auto-clickers, spamming Entry/Exit, or modifying the CampusRide page is strictly prohibited. Your session has been terminated and logged.</p>
           <div class="reason">${safeReason}</div>
-          <div class="timer" id="cr-sec-cd">Close Developer Tools. Access resets in ${secs}s...</div>
+          <div class="timer" id="cr-sec-cd">Stop DevTools / automation. Access resets in ${secs}s...</div>
         </div>
       </body>
     `;
@@ -215,6 +215,16 @@
         renderLockoutScreen(reason, untilTs);
       });
     }
+  }
+
+  try {
+    Object.defineProperty(window, '__crKickUser', {
+      value: kickUser,
+      writable: false,
+      configurable: false
+    });
+  } catch {
+    window.__crKickUser = kickUser;
   }
 
   // Enforce active cooldown immediately on page reload

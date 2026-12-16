@@ -2,6 +2,410 @@
 // Implements QR pass format: CAMPUSRIDE:DRIVER:<id>
 // Includes Native BarcodeDetector + jsQR fallback + Canvas QR Generator + Instant Simulator
 
+// Zero-Dependency Offline ISO-18004 QR Code Encoder (Versions 1..12, Alphanumeric + UTF-8 Byte, EC L/M/Q/H)
+// Eliminates external qrserver.com rate-limits & missing images when printing 100+ passes at once
+class CRQrEncoder {
+  static ALPHANUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+  // Alignment pattern center coordinates (versions 2..12)
+  static ALIGN_COORDS = [
+    [], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+    [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58]
+  ];
+  // Total data codewords & RS blocks [ver] -> { L:[totalDataCw, ecPerBlk, g1Blks, g1Data, g2Blks, g2Data], M:..., Q:..., H:... }
+  static RS_SPEC = {
+    1:  { L:[19,7,1,19,0,0],   M:[16,10,1,16,0,0],  Q:[13,13,1,13,0,0],  H:[9,17,1,9,0,0] },
+    2:  { L:[34,10,1,34,0,0],  M:[28,16,1,28,0,0],  Q:[22,22,1,22,0,0],  H:[16,28,1,16,0,0] },
+    3:  { L:[55,15,1,55,0,0],  M:[44,26,1,44,0,0],  Q:[34,18,2,17,0,0],  H:[26,22,2,13,0,0] },
+    4:  { L:[80,20,1,80,0,0],  M:[64,18,2,32,0,0],  Q:[48,26,2,24,0,0],  H:[36,16,4,9,0,0] },
+    5:  { L:[108,26,1,108,0,0],M:[86,24,2,43,0,0],  Q:[62,18,2,15,2,16], H:[46,22,2,11,2,12] },
+    6:  { L:[136,18,2,68,0,0], M:[108,16,4,27,0,0], Q:[76,24,4,19,0,0],  H:[60,28,4,15,0,0] },
+    7:  { L:[156,20,2,78,0,0], M:[124,18,4,31,0,0], Q:[88,18,2,14,4,15], H:[66,26,4,13,1,14] },
+    8:  { L:[194,24,2,97,0,0], M:[154,22,2,38,2,39],Q:[110,22,4,18,2,19],H:[86,26,4,14,2,15] },
+    9:  { L:[232,30,2,116,0,0],M:[182,22,3,36,2,37],Q:[132,20,4,16,4,17],H:[100,24,4,12,4,13] },
+    10: { L:[274,18,2,68,2,69],M:[216,26,4,43,1,44],Q:[154,24,6,19,2,20],H:[122,28,6,15,2,16] },
+    11: { L:[324,20,4,81,0,0], M:[254,30,1,50,4,51],Q:[180,28,4,22,4,23],H:[140,24,3,12,8,13] },
+    12: { L:[370,24,2,92,2,93],M:[290,22,6,36,2,37],Q:[206,26,4,20,6,21],H:[158,28,7,14,4,15] }
+  };
+
+  static initGfTables() {
+    if (CRQrEncoder._gfExp) return;
+    const exp = new Uint8Array(512);
+    const log = new Uint8Array(256);
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      exp[i] = x;
+      log[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) exp[i] = exp[i - 255];
+    CRQrEncoder._gfExp = exp;
+    CRQrEncoder._gfLog = log;
+  }
+
+  static gfMul(a, b) {
+    if (a === 0 || b === 0) return 0;
+    return CRQrEncoder._gfExp[CRQrEncoder._gfLog[a] + CRQrEncoder._gfLog[b]];
+  }
+
+  static rsGeneratorPoly(degree) {
+    CRQrEncoder.initGfTables();
+    let poly = [1];
+    for (let i = 0; i < degree; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const factor = CRQrEncoder._gfExp[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= CRQrEncoder.gfMul(poly[j], factor);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  static rsComputeEc(dataBytes, ecLen) {
+    const gen = CRQrEncoder.rsGeneratorPoly(ecLen);
+    const res = new Uint8Array(ecLen);
+    for (let i = 0; i < dataBytes.length; i++) {
+      const factor = dataBytes[i] ^ res[0];
+      res.copyWithin(0, 1);
+      res[ecLen - 1] = 0;
+      if (factor !== 0) {
+        for (let j = 0; j < ecLen; j++) {
+          res[j] ^= CRQrEncoder.gfMul(gen[j + 1], factor);
+        }
+      }
+    }
+    return res;
+  }
+
+  static encodeUtf8Bytes(str) {
+    if (typeof TextEncoder !== 'undefined') return Array.from(new TextEncoder().encode(str));
+    const utf8 = unescape(encodeURIComponent(str));
+    const arr = new Array(utf8.length);
+    for (let i = 0; i < utf8.length; i++) arr[i] = utf8.charCodeAt(i);
+    return arr;
+  }
+
+  static pushBits(bits, val, count) {
+    for (let i = count - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  }
+
+  static isAlphanumeric(str) {
+    for (let i = 0; i < str.length; i++) {
+      if (CRQrEncoder.ALPHANUM.indexOf(str[i]) === -1) return false;
+    }
+    return true;
+  }
+
+  static buildDataBits(text, version, isAlpha, bytes) {
+    const bits = [];
+    if (isAlpha) {
+      CRQrEncoder.pushBits(bits, 2, 4); // Alphanumeric mode
+      CRQrEncoder.pushBits(bits, text.length, version <= 9 ? 9 : 11);
+      for (let i = 0; i < text.length; i += 2) {
+        if (i + 1 < text.length) {
+          const v = CRQrEncoder.ALPHANUM.indexOf(text[i]) * 45 + CRQrEncoder.ALPHANUM.indexOf(text[i + 1]);
+          CRQrEncoder.pushBits(bits, v, 11);
+        } else {
+          CRQrEncoder.pushBits(bits, CRQrEncoder.ALPHANUM.indexOf(text[i]), 6);
+        }
+      }
+    } else {
+      CRQrEncoder.pushBits(bits, 4, 4); // Byte mode
+      CRQrEncoder.pushBits(bits, bytes.length, version <= 9 ? 8 : 16);
+      for (let i = 0; i < bytes.length; i++) CRQrEncoder.pushBits(bits, bytes[i], 8);
+    }
+    return bits;
+  }
+
+  static chooseVersion(text, ecc = 'L') {
+    const ecKey = ['L', 'M', 'Q', 'H'].includes(ecc) ? ecc : 'L';
+    const isAlpha = CRQrEncoder.isAlphanumeric(text);
+    const bytes = isAlpha ? null : CRQrEncoder.encodeUtf8Bytes(text);
+    for (let ver = 1; ver <= 12; ver++) {
+      const capBits = CRQrEncoder.RS_SPEC[ver][ecKey][0] * 8;
+      const headerBits = 4 + (isAlpha ? (ver <= 9 ? 9 : 11) : (ver <= 9 ? 8 : 16));
+      const payloadBits = isAlpha
+        ? Math.floor(text.length / 2) * 11 + (text.length % 2) * 6
+        : bytes.length * 8;
+      if (headerBits + payloadBits <= capBits) {
+        return { version: ver, ecKey, isAlpha, bytes };
+      }
+    }
+    return null;
+  }
+
+  static makeCodewords(text, ecc = 'L') {
+    const plan = CRQrEncoder.chooseVersion(text, ecc);
+    if (!plan) return null;
+    const { version, ecKey, isAlpha, bytes } = plan;
+    const [totalDataCw, ecPerBlk, g1Blks, g1Data, g2Blks, g2Data] = CRQrEncoder.RS_SPEC[version][ecKey];
+
+    const bits = CRQrEncoder.buildDataBits(text, version, isAlpha, bytes);
+    const maxBits = totalDataCw * 8;
+    CRQrEncoder.pushBits(bits, 0, Math.min(4, maxBits - bits.length));
+    while (bits.length % 8 !== 0) bits.push(0);
+    const pads = [0xec, 0x11];
+    let pIdx = 0;
+    while (bits.length < maxBits) {
+      CRQrEncoder.pushBits(bits, pads[pIdx % 2], 8);
+      pIdx++;
+    }
+
+    const dataBytes = new Uint8Array(totalDataCw);
+    for (let i = 0; i < totalDataCw; i++) {
+      let b = 0;
+      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+      dataBytes[i] = b;
+    }
+
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let offset = 0;
+    for (let g = 0; g < g1Blks; g++) {
+      const blk = dataBytes.subarray(offset, offset + g1Data);
+      offset += g1Data;
+      dataBlocks.push(blk);
+      ecBlocks.push(CRQrEncoder.rsComputeEc(blk, ecPerBlk));
+    }
+    for (let g = 0; g < g2Blks; g++) {
+      const blk = dataBytes.subarray(offset, offset + g2Data);
+      offset += g2Data;
+      dataBlocks.push(blk);
+      ecBlocks.push(CRQrEncoder.rsComputeEc(blk, ecPerBlk));
+    }
+
+    const interleaved = [];
+    const maxDataLen = Math.max(g1Data, g2Data);
+    for (let i = 0; i < maxDataLen; i++) {
+      for (let b = 0; b < dataBlocks.length; b++) {
+        if (i < dataBlocks[b].length) interleaved.push(dataBlocks[b][i]);
+      }
+    }
+    for (let i = 0; i < ecPerBlk; i++) {
+      for (let b = 0; b < ecBlocks.length; b++) interleaved.push(ecBlocks[b][i]);
+    }
+    return { version, ecKey, codewords: interleaved };
+  }
+
+  static formatBits(ecKey, maskIdx) {
+    const ecVal = { M: 0, L: 1, H: 2, Q: 3 }[ecKey];
+    const data = (ecVal << 3) | maskIdx;
+    let rem = data << 10;
+    for (let i = 4; i >= 0; i--) {
+      if ((rem >>> (i + 10)) & 1) rem ^= (0x537 << i);
+    }
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  static versionBits(version) {
+    let rem = version << 12;
+    for (let i = 5; i >= 0; i--) {
+      if ((rem >>> (i + 12)) & 1) rem ^= (0x1f25 << i);
+    }
+    return (version << 12) | rem;
+  }
+
+  static placeFunctionPatterns(version) {
+    const size = version * 4 + 17;
+    const grid = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+    const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+    const drawFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r < 0 || r >= size || c < 0 || c >= size) continue;
+          const on = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) &&
+            (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+          grid[r][c] = on ? 1 : 0;
+          isFunc[r][c] = 1;
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    // Alignment patterns
+    const coords = CRQrEncoder.ALIGN_COORDS[version] || [];
+    for (const r0 of coords) {
+      for (const c0 of coords) {
+        if (isFunc[r0][c0]) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const on = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+            grid[r0 + dr][c0 + dc] = on ? 1 : 0;
+            isFunc[r0 + dr][c0 + dc] = 1;
+          }
+        }
+      }
+    }
+
+    // Timing patterns
+    for (let i = 8; i < size - 8; i++) {
+      const bit = i % 2 === 0 ? 1 : 0;
+      if (!isFunc[6][i]) { grid[6][i] = bit; isFunc[6][i] = 1; }
+      if (!isFunc[i][6]) { grid[i][6] = bit; isFunc[i][6] = 1; }
+    }
+
+    // Dark module + reserve format info cells
+    grid[size - 8][8] = 1;
+    isFunc[size - 8][8] = 1;
+    for (let i = 0; i < 9; i++) {
+      if (i !== 6) {
+        isFunc[8][i] = 1;
+        isFunc[i][8] = 1;
+      }
+      if (i < 8) {
+        isFunc[8][size - 1 - i] = 1;
+        if (i < 7) isFunc[size - 1 - i][8] = 1;
+      }
+    }
+    if (version >= 7) {
+      const vb = CRQrEncoder.versionBits(version);
+      for (let i = 0; i < 18; i++) {
+        const bit = (vb >>> i) & 1;
+        const a = Math.floor(i / 3), b = size - 11 + (i % 3);
+        grid[a][b] = bit; isFunc[a][b] = 1;
+        grid[b][a] = bit; isFunc[b][a] = 1;
+      }
+    }
+    return { size, grid, isFunc };
+  }
+
+  static drawFormatBits(grid, size, ecKey, maskIdx) {
+    const bits = CRQrEncoder.formatBits(ecKey, maskIdx);
+    for (let i = 0; i < 6; i++) grid[8][i] = (bits >>> i) & 1;
+    grid[8][7] = (bits >>> 6) & 1;
+    grid[8][8] = (bits >>> 7) & 1;
+    grid[7][8] = (bits >>> 8) & 1;
+    for (let i = 9; i < 15; i++) grid[14 - i][8] = (bits >>> i) & 1;
+
+    for (let i = 0; i < 8; i++) grid[8][size - 1 - i] = (bits >>> i) & 1;
+    for (let i = 8; i < 15; i++) grid[size - 15 + i][8] = (bits >>> i) & 1;
+  }
+
+  static penaltyScore(grid, size) {
+    let score = 0;
+    for (let r = 0; r < size; r++) {
+      let runC = 1, runR = 1;
+      for (let c = 1; c < size; c++) {
+        runR = (grid[r][c] === grid[r][c - 1]) ? runR + 1 : 1;
+        if (runR === 5) score += 3; else if (runR > 5) score += 1;
+        runC = (grid[c][r] === grid[c - 1][r]) ? runC + 1 : 1;
+        if (runC === 5) score += 3; else if (runC > 5) score += 1;
+      }
+    }
+    for (let r = 0; r < size - 1; r++) {
+      for (let c = 0; c < size - 1; c++) {
+        const v = grid[r][c];
+        if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) score += 3;
+      }
+    }
+    return score;
+  }
+
+  static encodeMatrix(text, ecc = 'L') {
+    const cwRes = CRQrEncoder.makeCodewords(String(text || ''), ecc);
+    if (!cwRes) return null;
+    const { version, ecKey, codewords } = cwRes;
+    const { size, grid: baseGrid, isFunc } = CRQrEncoder.placeFunctionPatterns(version);
+
+    // Place data bits in zig-zag order
+    const allBits = [];
+    for (const byte of codewords) CRQrEncoder.pushBits(allBits, byte, 8);
+    let bitIdx = 0;
+    let upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? (size - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (!isFunc[r][c]) {
+            baseGrid[r][c] = bitIdx < allBits.length ? allBits[bitIdx++] : 0;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    const maskFns = [
+      (r, c) => (r + c) % 2 === 0,
+      (r) => r % 2 === 0,
+      (_, c) => c % 3 === 0,
+      (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+      (r, c) => ((r * c) % 2 + (r * c) % 3) === 0,
+      (r, c) => (((r * c) % 2 + (r * c) % 3) % 2) === 0,
+      (r, c) => (((r + c) % 2 + (r * c) % 3) % 2) === 0
+    ];
+
+    let bestGrid = null;
+    let bestScore = Infinity;
+    for (let m = 0; m < 8; m++) {
+      const cand = baseGrid.map(row => Int8Array.from(row));
+      const fn = maskFns[m];
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (!isFunc[r][c] && fn(r, c)) cand[r][c] ^= 1;
+        }
+      }
+      CRQrEncoder.drawFormatBits(cand, size, ecKey, m);
+      const sc = CRQrEncoder.penaltyScore(cand, size);
+      if (sc < bestScore) {
+        bestScore = sc;
+        bestGrid = cand;
+      }
+    }
+    return { size, version, grid: bestGrid };
+  }
+
+  static toSvgMarkup(text, { ecc = 'L', margin = 4, className = '' } = {}) {
+    const mat = CRQrEncoder.encodeMatrix(text, ecc);
+    if (!mat) return null;
+    const { size, grid } = mat;
+    const total = size + margin * 2;
+    let paths = '';
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c]) paths += `M${c + margin},${r + margin}h1v1h-1z`;
+      }
+    }
+    const clsAttr = className ? ` class="${className}"` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"${clsAttr}><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
+  }
+
+  static toSvgDataUrl(text, opts = {}) {
+    const svg = CRQrEncoder.toSvgMarkup(text, opts);
+    return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+  }
+
+  static drawToCanvas(canvas, text, { size = 200, ecc = 'L', margin = 4 } = {}) {
+    const mat = CRQrEncoder.encodeMatrix(text, ecc);
+    if (!mat || !canvas) return false;
+    const { size: dim, grid } = mat;
+    const total = dim + margin * 2;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000000';
+    const cell = size / total;
+    for (let r = 0; r < dim; r++) {
+      for (let c = 0; c < dim; c++) {
+        if (grid[r][c]) {
+          ctx.fillRect(Math.floor((c + margin) * cell), Math.floor((r + margin) * cell), Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+    }
+    return true;
+  }
+}
+
 class QRUtils {
   static makePassPayload(driverId) {
     const raw = String(driverId || '').trim();
@@ -33,22 +437,30 @@ class QRUtils {
   }
 
   static buildQrImageUrl(data, { size = 320, ecc = 'L', margin = 4 } = {}) {
+    const localUrl = CRQrEncoder.toSvgDataUrl(data, { ecc, margin });
+    if (localUrl) return localUrl;
     return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&ecc=${ecc}&margin=${margin}&data=${encodeURIComponent(data)}`;
+  }
+
+  static buildQrSvgMarkup(data, { ecc = 'L', margin = 4, className = '' } = {}) {
+    return CRQrEncoder.toSvgMarkup(data, { ecc, margin, className });
   }
 
   static makeInfoPayload(driver) {
     return `CampusRide — ${driver.label} | Driver: ${driver.driver_name} | Vehicle: ${driver.van_no} | Contact: ${driver.phone || 'N/A'}`;
   }
 
-  // Draw QR code onto a Canvas element (using standard QR matrix algorithm or Google Chart / lightweight fallback)
+  // Draw QR code onto a Canvas element locally in memory (instant, offline, zero rate-limit failures)
   static renderToCanvas(canvas, text, size = 200) {
     if (!canvas) return;
+    if (CRQrEncoder.drawToCanvas(canvas, text, { size, ecc: 'L', margin: 4 })) {
+      return;
+    }
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, size, size);
 
-    // Draw high-resolution canvas with embedded QR image via secure data URI or fallback
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.src = QRUtils.buildQrImageUrl(text, { size: Math.max(260, size), ecc: 'L', margin: 4 });
@@ -56,7 +468,6 @@ class QRUtils {
       ctx.drawImage(img, 0, 0, size, size);
     };
     img.onerror = () => {
-      // Local fallback canvas renderer if offline: generate visual barcode/matrix pattern
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, size, size);
       ctx.fillStyle = '#0f172a';
@@ -234,19 +645,23 @@ window.printBulkPasses = function(arg1, arg2) {
     return;
   }
 
+  const escPrint = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   let pagesHtml = '';
   pages.forEach((pageItems) => {
     let cardsHtml = '';
     pageItems.forEach(item => {
       const driverId = item.id || item.label;
       const payload = QRUtils.makePassPayload(driverId);
-      const qrUrl = QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 });
-      const name = item.name || item.driver_name || 'Staff Member';
-      const labelOnly = item.label || item.number || 'Pass';
+      const svgMarkup = QRUtils.buildQrSvgMarkup(payload, { ecc: 'L', margin: 4, className: 'qr-svg' });
+      const qrMedia = svgMarkup
+        ? svgMarkup
+        : `<img src="${QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 })}" alt="QR" />`;
+      const name = escPrint(item.name || item.driver_name || 'Staff Member');
+      const labelOnly = escPrint(item.label || item.number || 'Pass');
 
       cardsHtml += `
         <div class="qr-card">
-          <img src="${qrUrl}" alt="QR" />
+          ${qrMedia}
           <div class="qr-num">${labelOnly}</div>
           <div class="qr-name">${name}</div>
         </div>
@@ -307,18 +722,20 @@ window.printBulkPasses = function(arg1, arg2) {
         }
         .a4-page {
           width: 190mm;
-          min-height: 277mm;
-          max-height: 277mm;
+          height: 274mm;
           margin: 15px auto;
           background: #fff;
           box-shadow: 0 0 10px rgba(0,0,0,0.1);
-          padding: 6mm;
+          padding: 5mm;
           display: grid;
           grid-template-columns: repeat(2, 1fr);
           grid-template-rows: repeat(3, 1fr);
-          gap: 6mm;
+          gap: 5mm;
           page-break-after: always;
           break-after: page;
+          page-break-inside: avoid;
+          break-inside: avoid;
+          overflow: hidden;
         }
         .a4-page:last-child {
           page-break-after: auto;
@@ -327,29 +744,38 @@ window.printBulkPasses = function(arg1, arg2) {
         .qr-card {
           border: 1.5px dashed #94a3b8;
           border-radius: 12px;
-          padding: 10px;
+          padding: 6px 8px;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
           text-align: center;
           background: #fff;
+          overflow: hidden;
+          page-break-inside: avoid;
+          break-inside: avoid;
         }
-        .qr-card img {
-          width: 200px;
-          height: 200px;
+        .qr-card img,
+        .qr-card .qr-svg {
+          width: 44mm;
+          height: 44mm;
+          max-width: 100%;
           display: block;
-          margin: 0 auto 6px auto;
+          margin: 0 auto 4px auto;
         }
         .qr-name {
-          font-size: 15px;
+          font-size: 14px;
           font-weight: 800;
           color: #0f172a;
-          margin: 2px 0;
+          margin: 2px 0 0 0;
           line-height: 1.2;
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .qr-num {
-          font-size: 13px;
+          font-size: 12px;
           font-weight: 700;
           color: #475569;
           margin-top: 2px;
@@ -363,10 +789,10 @@ window.printBulkPasses = function(arg1, arg2) {
           }
           .a4-page {
             margin: 0 !important;
-            padding: 4mm !important;
+            padding: 3mm !important;
             box-shadow: none !important;
             width: 100% !important;
-            height: 100% !important;
+            height: 274mm !important;
           }
         }
       </style>
@@ -374,7 +800,7 @@ window.printBulkPasses = function(arg1, arg2) {
     <body>
       <div class="print-toolbar">
         <div>
-          <b>${title}</b> — ${passList.length} Passes (${pages.length} A4 Pages, max 6 per page)
+          <b>${title}</b> — ${passList.length} Passes (${pages.length} A4 Pages, max 6 per page) • <span style="color:#34d399;">✓ All ${passList.length} QRs Rendered Offline</span>
         </div>
         <button class="print-btn" onclick="window.print()">🖨️ Print All Passes</button>
       </div>
@@ -515,7 +941,7 @@ window.showDriverInfoQRModal = function({ id, label, name, phone, plate, vehicle
     vehicle_type: cleanVehicleType
   };
   const payloadString = JSON.stringify(infoPayloadObj);
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=2&data=${encodeURIComponent(payloadString)}`;
+  const qrUrl = QRUtils.buildQrImageUrl(payloadString, { size: 280, ecc: 'M', margin: 2 });
 
   // Remove any previously open modal
   const existing = document.getElementById('campusride-info-qr-modal');

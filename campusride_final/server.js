@@ -1827,6 +1827,55 @@ function sendError(res, statusCode, message) {
   sendJson(res, statusCode, { error: message });
 }
 
+// Auto-clicker / Entry-Exit spam protection tracker
+const scanSpamTracker = new Map();
+function checkScanSpamAndKick(user, req, driverKey, isManual) {
+  const key = user && user.id ? String(user.id) : 'anon';
+  const now = Date.now();
+  let rec = scanSpamTracker.get(key);
+  if (!rec) {
+    rec = { all: [], manual: [], byTarget: new Map() };
+    scanSpamTracker.set(key, rec);
+  }
+  rec.all.push(now);
+  rec.all = rec.all.filter(t => (now - t) <= 5000);
+
+  if (isManual) {
+    rec.manual.push(now);
+    rec.manual = rec.manual.filter(t => (now - t) <= 10000);
+  }
+
+  let kickReason = null;
+  if (rec.all.length >= 10) {
+    kickReason = 'Session kicked: Rapid Entry/Exit scan flood detected (auto-clicker blocked).';
+  } else if (isManual && (rec.manual.filter(t => (now - t) <= 5000).length >= 4 || rec.manual.length >= 6)) {
+    kickReason = 'Session kicked: Manual Entry/Exit auto-clicker spam detected.';
+  } else if (driverKey) {
+    const tKey = String(driverKey);
+    const list = (rec.byTarget.get(tKey) || []).filter(t => (now - t) <= 12000);
+    list.push(now);
+    rec.byTarget.set(tKey, list);
+    if (list.length >= 5) {
+      kickReason = 'Session kicked: Repeated Entry/Exit ping-pong spam on same pass.';
+    }
+  }
+
+  if (scanSpamTracker.size > 500) {
+    scanSpamTracker.clear();
+  }
+  if (!kickReason) return null;
+
+  const authHeader = req.headers['authorization'];
+  const tok = (authHeader && authHeader.startsWith('Bearer ')) ? authHeader.slice(7).trim() : null;
+  if (tok) {
+    try { deleteSession(tok); } catch {}
+  }
+  scanSpamTracker.delete(key);
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+  console.warn('[SecurityGuard] Auto-clicker / Entry-Exit spam kicked:', { ip, userId: key, driverKey: driverKey || null, reason: kickReason });
+  return kickReason;
+}
+
 // Main HTTP Router
 const server = http.createServer(async (req, res) => {
   // CORS Preflight
@@ -3197,8 +3246,9 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
-        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
+        const { qrPayload, scanType, scanSource } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
         if (!qrPayload || !scanType) return sendError(res, 400, 'QR payload and scanType are required');
+        const isManualScan = String(scanSource || '').toLowerCase() === 'manual';
 
         const reqType = String(scanType).trim().toLowerCase();
         if (!['entry', 'exit', 'auto'].includes(reqType)) {
@@ -3224,6 +3274,10 @@ const server = http.createServer(async (req, res) => {
           SELECT * FROM drivers
           WHERE id = ? OR lower(id) = lower(?) OR lower(label) = lower(?) OR lower(replace(label, ' ', '')) = lower(replace(?, ' ', ''))
         `).get(driverId, rawToken, rawToken, rawToken);
+        const spamKick = checkScanSpamAndKick(user, req, driver ? driver.id : driverId, isManualScan);
+        if (spamKick) {
+          return sendJson(res, 403, { error: spamKick, securityKick: true });
+        }
         if (!driver) return sendError(res, 404, 'No registered vehicle or staff matches this pass.');
 
         // Alternation enforcement:
