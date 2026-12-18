@@ -69,12 +69,6 @@ class ApiClient {
       const data = isJson ? await res.json() : await res.text();
 
       if (!res.ok) {
-        if (res.status === 403 && data && data.securityKick) {
-          this.setToken(null);
-          if (typeof window.__crKickUser === 'function') {
-            window.__crKickUser(data.error || 'Auto-clicker / Entry-Exit spam detected.');
-          }
-        }
         const err = new Error(data && data.error ? data.error : `Request failed with status ${res.status}`);
         err.status = res.status;
         throw err;

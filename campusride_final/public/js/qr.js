@@ -363,7 +363,7 @@ class CRQrEncoder {
     return { size, version, grid: bestGrid };
   }
 
-  static toSvgMarkup(text, { ecc = 'L', margin = 4, className = '' } = {}) {
+  static toSvgMarkup(text, { ecc = 'L', margin = 4, className = '', attrSize = 0 } = {}) {
     const mat = CRQrEncoder.encodeMatrix(text, ecc);
     if (!mat) return null;
     const { size, grid } = mat;
@@ -375,7 +375,8 @@ class CRQrEncoder {
       }
     }
     const clsAttr = className ? ` class="${className}"` : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"${clsAttr}><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
+    const dimAttr = attrSize > 0 ? ` width="${attrSize}" height="${attrSize}"` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg"${dimAttr} viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"${clsAttr}><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${paths}" fill="#000000"/></svg>`;
   }
 
   static toSvgDataUrl(text, opts = {}) {
@@ -442,8 +443,8 @@ class QRUtils {
     return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&ecc=${ecc}&margin=${margin}&data=${encodeURIComponent(data)}`;
   }
 
-  static buildQrSvgMarkup(data, { ecc = 'L', margin = 4, className = '' } = {}) {
-    return CRQrEncoder.toSvgMarkup(data, { ecc, margin, className });
+  static buildQrSvgMarkup(data, { ecc = 'L', margin = 4, className = '', attrSize = 0 } = {}) {
+    return CRQrEncoder.toSvgMarkup(data, { ecc, margin, className, attrSize });
   }
 
   static makeInfoPayload(driver) {
@@ -522,7 +523,7 @@ window.QRUtils = QRUtils;
 window.printSinglePass = function({ label, name, number, id, payload, isInfoQr }) {
   const driverId = id || label;
   const qrPayload = payload || QRUtils.makePassPayload(driverId);
-  const qrUrl = QRUtils.buildQrImageUrl(qrPayload, { size: 320, ecc: isInfoQr ? 'M' : 'L', margin: isInfoQr ? 2 : 4 });
+  const qrUrl = QRUtils.buildQrImageUrl(qrPayload, { size: 420, ecc: isInfoQr ? 'M' : 'L', margin: 1 });
   const printWin = window.open('', '_blank', 'width=500,height=600');
   if (!printWin) {
     if (typeof window.crAlert === 'function') {
@@ -561,16 +562,16 @@ window.printSinglePass = function({ label, name, number, id, payload, isInfoQr }
         .pass-card {
           border: 2px dashed #64748b;
           border-radius: 16px;
-          padding: 24px;
+          padding: 16px;
           text-align: center;
-          width: 280px;
+          width: 380px;
           box-sizing: border-box;
         }
         .pass-card img {
-          width: 200px;
-          height: 200px;
+          width: 330px;
+          height: 330px;
           display: block;
-          margin: 0 auto 14px auto;
+          margin: 0 auto 10px auto;
           image-rendering: pixelated;
           image-rendering: crisp-edges;
         }
@@ -652,10 +653,10 @@ window.printBulkPasses = function(arg1, arg2) {
     pageItems.forEach(item => {
       const driverId = item.id || item.label;
       const payload = QRUtils.makePassPayload(driverId);
-      const svgMarkup = QRUtils.buildQrSvgMarkup(payload, { ecc: 'L', margin: 4, className: 'qr-svg' });
+      const svgMarkup = QRUtils.buildQrSvgMarkup(payload, { ecc: 'L', margin: 1, className: 'qr-svg', attrSize: 280 });
       const qrMedia = svgMarkup
         ? svgMarkup
-        : `<img src="${QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 })}" alt="QR" />`;
+        : `<img src="${QRUtils.buildQrImageUrl(payload, { size: 400, ecc: 'L', margin: 1 })}" alt="QR" />`;
       const name = escPrint(item.name || item.driver_name || 'Staff Member');
       const labelOnly = escPrint(item.label || item.number || 'Pass');
 
@@ -683,7 +684,7 @@ window.printBulkPasses = function(arg1, arg2) {
       <style>
         @page {
           size: A4 portrait;
-          margin: 10mm;
+          margin: 6mm;
         }
         * {
           box-sizing: border-box;
@@ -721,16 +722,16 @@ window.printBulkPasses = function(arg1, arg2) {
           background: #059669;
         }
         .a4-page {
-          width: 190mm;
-          height: 274mm;
+          width: 196mm;
+          height: 282mm;
           margin: 15px auto;
           background: #fff;
           box-shadow: 0 0 10px rgba(0,0,0,0.1);
-          padding: 5mm;
+          padding: 2mm;
           display: grid;
           grid-template-columns: repeat(2, 1fr);
           grid-template-rows: repeat(3, 1fr);
-          gap: 5mm;
+          gap: 3mm;
           page-break-after: always;
           break-after: page;
           page-break-inside: avoid;
@@ -743,8 +744,8 @@ window.printBulkPasses = function(arg1, arg2) {
         }
         .qr-card {
           border: 1.5px dashed #94a3b8;
-          border-radius: 12px;
-          padding: 6px 8px;
+          border-radius: 10px;
+          padding: 2px 4px;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -757,28 +758,30 @@ window.printBulkPasses = function(arg1, arg2) {
         }
         .qr-card img,
         .qr-card .qr-svg {
-          width: 44mm;
-          height: 44mm;
+          width: 76mm;
+          height: 76mm;
           max-width: 100%;
+          flex-shrink: 0;
           display: block;
-          margin: 0 auto 4px auto;
+          margin: 0 auto 2px auto;
         }
         .qr-name {
-          font-size: 14px;
+          font-size: 13px;
           font-weight: 800;
           color: #0f172a;
-          margin: 2px 0 0 0;
-          line-height: 1.2;
+          margin: 1px 0 0 0;
+          line-height: 1.15;
           max-width: 100%;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
         .qr-num {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 700;
           color: #475569;
-          margin-top: 2px;
+          margin: 0;
+          line-height: 1.1;
         }
         @media print {
           body {
@@ -789,10 +792,10 @@ window.printBulkPasses = function(arg1, arg2) {
           }
           .a4-page {
             margin: 0 !important;
-            padding: 3mm !important;
+            padding: 2mm !important;
             box-shadow: none !important;
             width: 100% !important;
-            height: 274mm !important;
+            height: 282mm !important;
           }
         }
       </style>
@@ -842,7 +845,7 @@ window.showPassModal = function({ id, label, name, plate, phone, type }) {
   const driverId = id || label;
   const isStaff = type === 'staff' || (label && label.toLowerCase().startsWith('staff')) || plate === 'Staff Pass';
   const payload = QRUtils.makePassPayload(driverId);
-  const qrUrl = QRUtils.buildQrImageUrl(payload, { size: 320, ecc: 'L', margin: 4 });
+  const qrUrl = QRUtils.buildQrImageUrl(payload, { size: 360, ecc: 'L', margin: 2 });
 
   const isRawId = (str) => typeof str === 'string' && (str.startsWith('drv_') || str.startsWith('usr_') || str.startsWith('id_') || str.length > 25);
   const cleanLabel = (label && !isRawId(label)) ? label : (isStaff ? 'Staff Pass' : 'Vehicle Pass');
@@ -871,9 +874,9 @@ window.showPassModal = function({ id, label, name, plate, phone, type }) {
       </div>
 
       <!-- Minimalist Pass Content: Only QR, Name, and Label Number (No vehicle plate or vehicle type) -->
-      <div id="printable-pass-card" class="p-4 bg-white rounded-2xl border-2 border-dashed border-slate-300 text-slate-900 space-y-3 max-w-[260px] mx-auto shadow-sm">
-        <div class="w-[200px] h-[200px] mx-auto bg-slate-50 rounded-xl flex items-center justify-center overflow-hidden">
-          <img src="${qrUrl}" width="200" height="200" alt="QR Pass" class="rounded-xl shadow-xs mx-auto block" 
+      <div id="printable-pass-card" class="p-4 bg-white rounded-2xl border-2 border-dashed border-slate-300 text-slate-900 space-y-2.5 mx-auto shadow-sm" style="max-width:300px;">
+        <div class="mx-auto bg-white rounded-xl flex items-center justify-center overflow-hidden" style="width:240px;height:240px;">
+          <img src="${qrUrl}" width="240" height="240" alt="QR Pass" class="rounded-xl mx-auto block" style="width:240px;height:240px;"
                onerror="window.drawQrCanvasFallback(this, '${encodeURIComponent(payload)}');" />
         </div>
         <div>

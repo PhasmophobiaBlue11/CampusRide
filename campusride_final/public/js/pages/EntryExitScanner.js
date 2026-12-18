@@ -16,99 +16,6 @@ class EntryExitScannerPage {
   static scanInFlight = false;
   static activeScanKey = null;
   static queuedScan = null;
-  static uiClickHistory = [];
-  static manualScanHistory = [];
-
-  static triggerAutoClickerKick(reason) {
-    try { EntryExitScannerPage.cleanup(); } catch {}
-    if (typeof window.__crKickUser === 'function') {
-      window.__crKickUser(reason);
-      return;
-    }
-    try {
-      if (window.api && window.api.token) {
-        fetch('/api/security-alert', {
-          method: 'POST',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.api.token },
-          body: JSON.stringify({ reason, role: 'staff', path: location.pathname })
-        }).catch(() => {});
-        if (typeof window.api.setToken === 'function') window.api.setToken(null);
-      }
-    } catch {}
-    window.location.replace('/');
-  }
-
-  static recordUiClickAndCheckSpam(e, tag) {
-    if (e && e.isTrusted === false) {
-      EntryExitScannerPage.triggerAutoClickerKick(`Automated / simulated click blocked (${tag}).`);
-      return true;
-    }
-    const now = Date.now();
-    const x = e && typeof e.clientX === 'number' ? Math.round(e.clientX) : -1;
-    const y = e && typeof e.clientY === 'number' ? Math.round(e.clientY) : -1;
-    const hist = EntryExitScannerPage.uiClickHistory;
-    const prev = hist.length > 0 ? hist[hist.length - 1] : null;
-    hist.push({ t: now, x, y, tag });
-    while (hist.length > 0 && (now - hist[0].t) > 6500) hist.shift();
-
-    // 1. Inhuman sub-45ms click interval across Entry / Exit / Manual buttons
-    if (prev && (now - prev.t) < 45 && (prev.tag !== tag || tag === 'manual-submit' || tag === 'manual-pick')) {
-      EntryExitScannerPage.triggerAutoClickerKick('Auto-clicker detected on Entry/Exit controls (inhuman speed).');
-      return true;
-    }
-
-    // 2. Rapid burst (>= 7 clicks in 2.0s across scanner controls)
-    const burst = hist.filter(h => (now - h.t) <= 2000);
-    if (burst.length >= 7) {
-      EntryExitScannerPage.triggerAutoClickerKick('Auto-clicker burst detected on Entry/Exit buttons.');
-      return true;
-    }
-
-    // 3. Rapid Entry <-> Exit alternating toggles (>= 5 mode-entry / mode-exit switches in 4.5s)
-    const modeAlternations = hist.filter(h => (now - h.t) <= 4500 && (h.tag === 'mode-entry' || h.tag === 'mode-exit'));
-    if (modeAlternations.length >= 5) {
-      EntryExitScannerPage.triggerAutoClickerKick('Rapid Entry/Exit toggle spam detected (auto-clicker).');
-      return true;
-    }
-
-    // 4. Dual-target / fixed-coordinate mouse auto-clicker (even slower 150ms-850ms auto-clickers hitting exact pixels)
-    if (hist.length >= 6 && x >= 0 && y >= 0) {
-      const coordBuckets = new Map();
-      for (const h of hist) {
-        if (h.x < 0 || h.y < 0) continue;
-        let matchedKey = null;
-        for (const [k, pts] of coordBuckets.entries()) {
-          if (Math.abs(pts[0].x - h.x) <= 1 && Math.abs(pts[0].y - h.y) <= 1) {
-            matchedKey = k;
-            pts.push(h);
-            break;
-          }
-        }
-        if (!matchedKey) {
-          coordBuckets.set(`${h.x},${h.y}`, [h]);
-        }
-      }
-      const repeatedExactSpots = Array.from(coordBuckets.values()).filter(pts => pts.length >= 3);
-      if (repeatedExactSpots.length >= 2) {
-        EntryExitScannerPage.triggerAutoClickerKick('Two-point auto-clicker detected spamming Entry & Exit.');
-        return true;
-      }
-    }
-    return false;
-  }
-
-  static recordManualScanAndCheckSpam() {
-    const now = Date.now();
-    const list = EntryExitScannerPage.manualScanHistory;
-    list.push(now);
-    while (list.length > 0 && (now - list[0]) > 5000) list.shift();
-    if (list.length >= 4) {
-      EntryExitScannerPage.triggerAutoClickerKick('Rapid manual Entry/Exit spam detected.');
-      return true;
-    }
-    return false;
-  }
 
   static render() {
     const m = EntryExitScannerPage.currentMode;
@@ -236,9 +143,9 @@ class EntryExitScannerPage {
     const resumeOverlayBtn = document.getElementById('resume-camera-overlay-btn');
 
     // Smooth mode switching (Never closes or restarts the camera stream)
-    if (autoBtn) autoBtn.onclick = (e) => { if (!EntryExitScannerPage.recordUiClickAndCheckSpam(e, 'mode-auto')) EntryExitScannerPage.switchMode('auto'); };
-    if (entryBtn) entryBtn.onclick = (e) => { if (!EntryExitScannerPage.recordUiClickAndCheckSpam(e, 'mode-entry')) EntryExitScannerPage.switchMode('entry'); };
-    if (exitBtn) exitBtn.onclick = (e) => { if (!EntryExitScannerPage.recordUiClickAndCheckSpam(e, 'mode-exit')) EntryExitScannerPage.switchMode('exit'); };
+    if (autoBtn) autoBtn.onclick = () => EntryExitScannerPage.switchMode('auto');
+    if (entryBtn) entryBtn.onclick = () => EntryExitScannerPage.switchMode('entry');
+    if (exitBtn) exitBtn.onclick = () => EntryExitScannerPage.switchMode('exit');
 
     // Camera toolbar controls
     if (pauseBtn) {
@@ -430,14 +337,12 @@ class EntryExitScannerPage {
       }).join('');
 
       sugBox.querySelectorAll('.scanner-manual-pick-btn').forEach(btn => {
-        btn.onclick = async (e) => {
-          if (EntryExitScannerPage.recordUiClickAndCheckSpam(e, 'manual-pick')) return;
-          if (EntryExitScannerPage.recordManualScanAndCheckSpam()) return;
+        btn.onclick = async () => {
           const id = btn.getAttribute('data-id');
           if (!id) return;
           sugBox.classList.add('hidden');
           if (input) input.value = btn.getAttribute('data-label') || '';
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`, null, 'manual');
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`);
         };
       });
     };
@@ -453,20 +358,9 @@ class EntryExitScannerPage {
       };
     }
 
-    const manualSubmitBtn = document.getElementById('scanner-manual-submit-btn');
-    if (manualSubmitBtn) {
-      manualSubmitBtn.addEventListener('click', (e) => {
-        if (EntryExitScannerPage.recordUiClickAndCheckSpam(e, 'manual-submit')) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-        }
-      }, true);
-    }
-
     if (form) {
       form.onsubmit = async (e) => {
         e.preventDefault();
-        if (EntryExitScannerPage.recordManualScanAndCheckSpam()) return;
         const q = (input?.value || '').trim();
         if (!q) return;
 
@@ -480,7 +374,7 @@ class EntryExitScannerPage {
         const matches = findMatches(q);
         if (matches.length === 1) {
           if (sugBox) sugBox.classList.add('hidden');
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`, null, 'manual');
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`);
           return;
         }
         if (matches.length > 1) {
@@ -490,7 +384,7 @@ class EntryExitScannerPage {
         }
 
         // Direct fallback to backend lookup (e.g., if list wasn't loaded)
-        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`, null, 'manual');
+        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`);
       };
     }
   }
@@ -605,7 +499,7 @@ class EntryExitScannerPage {
     return EntryExitScannerPage.processScan(payload, mode);
   }
 
-  static async processScan(qrPayload, explicitMode = null, scanSource = 'camera') {
+  static async processScan(qrPayload, explicitMode = null) {
     const mode = explicitMode || EntryExitScannerPage.currentMode;
     const scanKey = `${mode}:${qrPayload}`;
     const feedbackBox = document.getElementById('gate-scan-feedback');
@@ -615,7 +509,7 @@ class EntryExitScannerPage {
     try {
       const res = await window.api.request('/api/scanner/scan', {
         method: 'POST',
-        body: JSON.stringify({ qrPayload, scanType: mode, scanSource })
+        body: JSON.stringify({ qrPayload, scanType: mode })
       });
       const recordedType = res.event_type || (mode === 'exit' ? 'exit' : 'entry');
       EntryExitScannerPage.lockedKey = scanKey;

@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.58';
+const CACHE_NAME = 'campusride-app-v10.60';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -25,13 +25,13 @@ const PRECACHE_ASSETS = [
   '/manifest-parent.json',
   '/manifest-admin.json',
   '/js/intro-boot.js?v=2026-12-14-8',
-  '/js/security-guard.js?v=2026-12-16-6',
-  '/js/jsqr.js?v=2026-12-16-7',
+  '/js/security-guard.js?v=2026-12-18-1',
+  '/js/jsqr.js?v=2026-12-18-1',
   '/js/sounds.js?v=2026-12-16-3',
   '/js/i18n.js?v=6.1',
-  '/js/api.js?v=2026-12-16-6',
+  '/js/api.js?v=2026-12-18-1',
   '/js/firebase-client.js?v=6.1',
-  '/js/qr.js?v=2026-12-16-7',
+  '/js/qr.js?v=2026-12-18-1',
   '/js/components/Header.js?v=6.1',
   '/js/components/LanguageGate.js?v=6.1',
   '/js/pages/Login.js?v=6.1',
@@ -42,7 +42,7 @@ const PRECACHE_ASSETS = [
   '/js/pages/ForgotUsername.js?v=6.1',
   '/js/pages/AdminDashboard.js?v=2026-12-16-5',
   '/js/pages/StaffHome.js?v=2026-12-16-5',
-  '/js/pages/EntryExitScanner.js?v=2026-12-16-6',
+  '/js/pages/EntryExitScanner.js?v=2026-12-18-1',
   '/js/pages/RegistrationScanner.js?v=6.1',
   '/js/pages/VanRegister.js?v=2026-12-16-5',
   '/js/pages/DriversRegistry.js?v=2026-12-16-4',
