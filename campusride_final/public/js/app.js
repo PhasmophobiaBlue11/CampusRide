@@ -1120,6 +1120,7 @@
     },
     syncBellButtons() {
       const enabled = this.isEnabled();
+      window.__crLastNotifEnabled = enabled;
       const permitted = this.hasSystemPermission();
       document.querySelectorAll('#alerts-bell-btn').forEach((btn) => {
         btn.textContent = enabled ? '🔔' : '🔕';
@@ -1223,13 +1224,15 @@
           if (st !== 'granted') {
             window.CampusRideAndroid.requestNotificationPermission();
             // Re-check briefly in case the user approves the native dialog right away
+            let rearmedOnce = false;
             [500, 1200, 2200, 3500].forEach((ms) => {
-              setTimeout(() => {
-                if (getState() === 'granted' && this.isManualEnabled()) {
+              setTimeout(async () => {
+                if (!rearmedOnce && getState() === 'granted' && this.isManualEnabled()) {
+                  rearmedOnce = true;
                   this.syncBellButtons();
                   this.syncSwNotifState(true);
                   if (window.api && window.api.token) {
-                    window.api.request('/api/push/preference', { method: 'POST', body: JSON.stringify({ enabled: true }) }).catch(() => {});
+                    await window.api.request('/api/push/preference', { method: 'POST', body: JSON.stringify({ enabled: true }) }).catch(() => {});
                   }
                   if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
                   if (window.ParentHomePage && window.currentUser) window.ParentHomePage.initPushBanner(window.currentUser);
@@ -1394,12 +1397,18 @@
     });
   }
 
-  const refreshNotifStateOnFocus = () => {
+  const refreshNotifStateOnFocus = async () => {
     if (!window.CampusRideNotif) return;
+    const prevEnabled = window.__crLastNotifEnabled;
+    const nowEnabled = window.CampusRideNotif.isEnabled();
+    const transitionedOn = prevEnabled === false && nowEnabled === true;
     window.CampusRideNotif.syncBellButtons();
-    window.CampusRideNotif.syncSwNotifState(window.CampusRideNotif.isEnabled());
+    window.CampusRideNotif.syncSwNotifState(nowEnabled);
+    if (transitionedOn && window.api && window.api.token) {
+      await window.api.request('/api/push/preference', { method: 'POST', body: JSON.stringify({ enabled: true }) }).catch(() => {});
+    }
     if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
-    if (window.CampusRideNotif.isEnabled() && window.api && window.api.token) {
+    if (nowEnabled && window.api && window.api.token) {
       if (window.ParentHomePage && window.currentUser) {
         window.ParentHomePage.initPushBanner(window.currentUser);
       } else if (!window.CampusRideAndroid) {

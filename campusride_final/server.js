@@ -485,22 +485,36 @@ async function dispatchWebPushToUsers(userIds, payloadObj) {
 }
 
 function pushToFirebase(subpath, data, method = 'PUT') {
-  try {
-    const payload = JSON.stringify(data);
-    const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
-    const req = https.request({
-      hostname: parsed.hostname,
-      path: parsed.pathname,
-      method: method,
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload)
-      }
-    });
-    req.on('error', () => {});
-    req.write(payload);
-    req.end();
-  } catch (err) {}
+  return new Promise((resolve) => {
+    try {
+      const payload = JSON.stringify(data);
+      const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
+      const timer = setTimeout(() => resolve(false), 2500);
+      const req = https.request({
+        hostname: parsed.hostname,
+        path: parsed.pathname,
+        method: method,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        }
+      }, (res) => {
+        res.on('data', () => {});
+        res.on('end', () => {
+          clearTimeout(timer);
+          resolve(res.statusCode >= 200 && res.statusCode < 300);
+        });
+      });
+      req.on('error', () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
+      req.write(payload);
+      req.end();
+    } catch (err) {
+      resolve(false);
+    }
+  });
 }
 
 function deleteFromFirebase(subpath) {
@@ -4036,6 +4050,17 @@ const server = http.createServer(async (req, res) => {
         const body = await readJsonBody(req).catch(() => ({}));
         const enabled = Boolean(body && body.enabled);
         db.prepare('UPDATE users SET notif_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, user.id);
+
+        if (enabled) {
+          // Clear/acknowledge any events created while notifications were turned OFF so re-enabling does not replay old alerts
+          const now = new Date().toISOString();
+          try { db.prepare('UPDATE parent_notifications SET read = 1 WHERE parent_id = ? AND read = 0').run(user.id); } catch {}
+          if (user.role === 'staff' || user.role === 'admin') {
+            try { db.prepare('UPDATE ride_alerts SET read = 1 WHERE read = 0').run(); } catch {}
+          }
+          await pushToFirebase('events/latest', { type: 'notif_sync', payload: { userId: user.id, rearmedAt: now }, timestamp: now });
+        }
+
         saveBackupJson();
         return sendJson(res, 200, { success: true, notifEnabled: enabled });
       }
