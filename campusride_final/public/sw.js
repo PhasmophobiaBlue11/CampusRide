@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.60';
+const CACHE_NAME = 'campusride-app-v10.61';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -47,11 +47,11 @@ const PRECACHE_ASSETS = [
   '/js/pages/VanRegister.js?v=2026-12-16-5',
   '/js/pages/DriversRegistry.js?v=2026-12-16-4',
   '/js/pages/DriverHome.js?v=2026-12-15-5',
-  '/js/pages/ParentHome.js?v=2026-12-15-6',
+  '/js/pages/ParentHome.js?v=2026-12-20-1',
   '/js/pages/Directories.js?v=2026-12-15-5',
   '/js/pages/WorkingStaff.js?v=6.1',
   '/js/pages/Settings.js?v=2026-12-15-4',
-  '/js/app.js?v=2026-12-15-6'
+  '/js/app.js?v=2026-12-20-1'
 ];
 
 self.addEventListener('install', (e) => {
@@ -149,6 +149,20 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
+const NOTIF_PREF_CACHE = 'campusride-notif-pref';
+
+self.addEventListener('message', (e) => {
+  const data = e && e.data;
+  if (data && data.type === 'SET_NOTIF_ENABLED') {
+    e.waitUntil(
+      caches.open(NOTIF_PREF_CACHE).then((c) => {
+        if (data.enabled) return c.delete('/__cr_notif_muted');
+        return c.put('/__cr_notif_muted', new Response('1'));
+      }).catch(() => {})
+    );
+  }
+});
+
 // 5. Background Push Notifications (Fires even when browser or app is completely closed)
 self.addEventListener('push', (e) => {
   let payload = {};
@@ -172,7 +186,15 @@ self.addEventListener('push', (e) => {
     }
   };
 
-  e.waitUntil(self.registration.showNotification(title, options));
+  e.waitUntil(
+    caches.open(NOTIF_PREF_CACHE)
+      .then((c) => c.match('/__cr_notif_muted'))
+      .then((muted) => {
+        if (muted) return;
+        return self.registration.showNotification(title, options);
+      })
+      .catch(() => self.registration.showNotification(title, options))
+  );
 });
 
 self.addEventListener('notificationclick', (e) => {

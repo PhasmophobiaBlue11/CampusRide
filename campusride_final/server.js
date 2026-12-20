@@ -432,7 +432,11 @@ async function dispatchWebPushToUsers(userIds, payloadObj) {
     if (uniqueUsers.length === 0) return [];
 
     const placeholders = uniqueUsers.map(() => '?').join(',');
-    const subs = db.prepare(`SELECT * FROM push_subscriptions WHERE user_id IN (${placeholders})`).all(...uniqueUsers);
+    const subs = db.prepare(`
+      SELECT ps.* FROM push_subscriptions ps
+      LEFT JOIN users u ON u.id = ps.user_id
+      WHERE ps.user_id IN (${placeholders}) AND COALESCE(u.notif_enabled, 1) = 1
+    `).all(...uniqueUsers);
     if (!subs || subs.length === 0) {
       lastPushDiag = { time: new Date().toISOString(), users: uniqueUsers.length, matchedSubs: 0, results: [] };
       return [];
@@ -1280,6 +1284,9 @@ function initDatabase() {
   } catch (e) {}
   try {
     db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`);
+  } catch (e) {}
+  try {
+    db.exec(`ALTER TABLE users ADD COLUMN notif_enabled INTEGER DEFAULT 1;`);
   } catch (e) {}
 
   // Restore snapshot if needed
@@ -3973,6 +3980,7 @@ const server = http.createServer(async (req, res) => {
             auth = excluded.auth,
             user_agent = excluded.user_agent
         `).run(subId, user.id, user.role || 'parent', endpoint, p256dh, auth, ua, now);
+        db.prepare('UPDATE users SET notif_enabled = 1 WHERE id = ?').run(user.id);
 
         const pushRecord = {
           id: subId,
@@ -3991,17 +3999,45 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, id: subId });
       }
 
-      // WEB PUSH: Unsubscribe device
+      // WEB PUSH: Unsubscribe device & optionally pause account notifications until re-enabled
       if (pathname === '/api/push/unsubscribe' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        const { endpoint } = await readJsonBody(req);
-        if (endpoint) {
-          const existing = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').get(endpoint, user.id);
-          db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').run(endpoint, user.id);
+        const body = await readJsonBody(req).catch(() => ({}));
+        const endpoint = body && typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+        const token = body && typeof body.token === 'string' ? body.token.trim() : '';
+        const clearPlatform = body && typeof body.clearPlatformSubs === 'string' ? body.clearPlatformSubs.trim().toLowerCase() : '';
+        const pauseNotifications = Boolean(body && body.pauseNotifications);
+
+        const targetEndpoint = endpoint || (token ? `fcm://${token}` : '');
+        if (targetEndpoint) {
+          const existing = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').get(targetEndpoint, user.id);
+          db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').run(targetEndpoint, user.id);
           if (existing && existing.id) deleteFromFirebase(`push_subscriptions/${existing.id}`);
-          saveBackupJson();
         }
-        return sendJson(res, 200, { success: true });
+        if (clearPlatform === 'fcm') {
+          const oldFcm = db.prepare("SELECT id FROM push_subscriptions WHERE user_id = ? AND endpoint LIKE 'fcm://%'").all(user.id);
+          db.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint LIKE 'fcm://%'").run(user.id);
+          for (const row of oldFcm || []) { if (row && row.id) deleteFromFirebase(`push_subscriptions/${row.id}`); }
+        } else if (clearPlatform === 'web') {
+          const oldWeb = db.prepare("SELECT id FROM push_subscriptions WHERE user_id = ? AND endpoint NOT LIKE 'fcm://%'").all(user.id);
+          db.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint NOT LIKE 'fcm://%'").run(user.id);
+          for (const row of oldWeb || []) { if (row && row.id) deleteFromFirebase(`push_subscriptions/${row.id}`); }
+        }
+        if (pauseNotifications) {
+          db.prepare('UPDATE users SET notif_enabled = 0 WHERE id = ?').run(user.id);
+        }
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, notifEnabled: pauseNotifications ? false : undefined });
+      }
+
+      // WEB PUSH / FCM: Toggle per-user notification delivery preference
+      if (pathname === '/api/push/preference' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req).catch(() => ({}));
+        const enabled = Boolean(body && body.enabled);
+        db.prepare('UPDATE users SET notif_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, user.id);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, notifEnabled: enabled });
       }
 
       // WEB PUSH / FCM: Subscribe native Android APK FCM device token
@@ -4029,6 +4065,7 @@ const server = http.createServer(async (req, res) => {
             auth = excluded.auth,
             user_agent = excluded.user_agent
         `).run(subId, user.id, user.role || 'parent', endpoint, platform, ua, now);
+        db.prepare('UPDATE users SET notif_enabled = 1 WHERE id = ?').run(user.id);
 
         const pushRecord = {
           id: subId,
@@ -4097,9 +4134,13 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        const uRow = db.prepare('SELECT notif_enabled FROM users WHERE id = ?').get(user.id);
+        const userNotifEnabled = !uRow || uRow.notif_enabled === null || Number(uRow.notif_enabled) !== 0;
+
         return sendJson(res, 200, {
           fcmConfigured: Boolean(getFcmCredentials()),
           bgFcmOk,
+          notifEnabled: userNotifEnabled,
           subscriptionCount: subs.length,
           thisDeviceSubscribed,
           hasFcmToken: subs.some(s => s.endpoint && s.endpoint.startsWith('fcm://')),

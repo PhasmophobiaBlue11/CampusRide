@@ -677,8 +677,13 @@ class ParentHomePage {
   static async initNativeApkPush(container, user) {
     // Keep parent interface completely clean (no Test Alert, no Sync banner/button)
     if (container) container.innerHTML = '';
-    if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) {
+    const manualEnabled = !window.CampusRideNotif || window.CampusRideNotif.isManualEnabled();
+    if (window.CampusRideNotif) window.CampusRideNotif.syncBellButtons();
+
+    // If user manually turned notifications OFF, clear native session and stop background sync/FCM
+    if (!manualEnabled) {
       if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
+      if (window.CampusRideNotif) window.CampusRideNotif.unsubscribeAllDevicePush(false).catch(() => {});
       return;
     }
 
@@ -687,9 +692,16 @@ class ParentHomePage {
       if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
       try {
         const permState = String(window.CampusRideAndroid.getNotificationState() || '').toLowerCase();
+        if (window.CampusRideNotif) window.CampusRideNotif.syncBellButtons();
         if (permState !== 'granted' && !sessionStorage.getItem('campusride_push_prompt_dismissed')) {
           ParentHomePage.showPushPromptModal(async () => {
-            try { window.CampusRideAndroid.requestNotificationPermission(); } catch {}
+            try {
+              window.CampusRideAndroid.requestNotificationPermission();
+              [600, 1500, 3000].forEach((ms) => setTimeout(() => {
+                if (window.CampusRideNotif) window.CampusRideNotif.syncBellButtons();
+                if (window.syncCampusRideNativeBridge) window.syncCampusRideNativeBridge();
+              }, ms));
+            } catch {}
           });
         }
       } catch {}
@@ -1024,14 +1036,16 @@ class ParentHomePage {
       });
     }
 
-    // Report boot state immediately & always register FCM in background regardless of permission prompt timing
+    // Report boot state, and ONLY register/sync FCM token when notification permission is actually granted & enabled!
     sendSilentDiag({ stage: 'apk_boot' });
-    retryTokenRegistration(false).catch(() => {});
 
     const permInit = await getDevicePermissionDetails();
     const initialGranted = permInit.state === 'granted' || permInit.state === 'allowed' || permInit.permCap === 'granted';
 
-    if (!initialGranted) {
+    if (initialGranted && manualEnabled) {
+      retryTokenRegistration(false).catch(() => {});
+    } else {
+      if (window.CampusRideNotif) window.CampusRideNotif.unsubscribeAllDevicePush(false).catch(() => {});
       try {
         if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
           let waitTries = 0;
@@ -1057,8 +1071,12 @@ class ParentHomePage {
       return ParentHomePage.initNativeApkPush(container, user);
     }
 
-    if (window.CampusRideNotif && !window.CampusRideNotif.isEnabled()) {
-      return;
+    if (window.CampusRideNotif) {
+      window.CampusRideNotif.syncBellButtons();
+      if (!window.CampusRideNotif.isManualEnabled()) {
+        window.CampusRideNotif.unsubscribeAllDevicePush(false).catch(() => {});
+        return;
+      }
     }
 
     const ua = navigator.userAgent || '';
@@ -1097,11 +1115,17 @@ class ParentHomePage {
 
     const requestAndSubscribe = async () => {
       const permResult = await Notification.requestPermission();
+      if (window.CampusRideNotif) window.CampusRideNotif.syncBellButtons();
       if (permResult !== 'granted') {
-        window.showToast('Please tap Allow when prompted by your browser.', 'warning');
+        window.showToast('🔕 Notifications kept OFF. Click the bell icon later if you want to allow them.', 'info');
         return;
       }
       await ParentHomePage.subscribeDevicePush(false);
+      if (window.CampusRideNotif) {
+        try { localStorage.setItem('campusride_notif_enabled_' + window.CampusRideNotif.getRole(), 'true'); } catch {}
+        window.CampusRideNotif.syncBellButtons();
+        window.CampusRideNotif.syncSwNotifState(true);
+      }
       window.showToast('🔔 Phone notifications enabled!', 'success');
     };
 
@@ -1109,6 +1133,8 @@ class ParentHomePage {
       ParentHomePage.subscribeDevicePush(false).catch((err) => {
         console.warn('[Push Sync]', err && err.message);
       });
+    } else if (Notification.permission === 'denied') {
+      if (window.CampusRideNotif) window.CampusRideNotif.unsubscribeAllDevicePush(false).catch(() => {});
     } else if (Notification.permission === 'default') {
       try {
         if (!sessionStorage.getItem('campusride_push_prompt_dismissed')) {
