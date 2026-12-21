@@ -13,6 +13,25 @@
     static prevTargetEl = null;
     static targetClickCleanup = null;
     static authWaitTimer = null;
+    static scrollHandler = null;
+    static origHtmlOverflow = '';
+    static origBodyOverflow = '';
+
+    static lockScroll() {
+      try {
+        CampusTour.origHtmlOverflow = document.documentElement.style.overflow || '';
+        CampusTour.origBodyOverflow = document.body.style.overflow || '';
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+      } catch {}
+    }
+
+    static unlockScroll() {
+      try {
+        document.documentElement.style.overflow = CampusTour.origHtmlOverflow;
+        document.body.style.overflow = CampusTour.origBodyOverflow;
+      } catch {}
+    }
 
     static getStorageKey(appRole, userId) {
       return `cr_tour_done_v1_${appRole || 'app'}_${userId || 'user'}`;
@@ -402,7 +421,9 @@
         CampusTour.ensureStyles();
         CampusTour.renderStep();
         CampusTour.resizeHandler = () => { if (CampusTour.isActive) CampusTour.positionCurrentStep(); };
+        CampusTour.scrollHandler = () => { if (CampusTour.isActive) CampusTour.positionCurrentStep(); };
         window.addEventListener('resize', CampusTour.resizeHandler);
+        window.addEventListener('scroll', CampusTour.scrollHandler, true);
       };
       CampusTour.authWaitTimer = setTimeout(tryStart, 450);
     }
@@ -436,7 +457,11 @@
       CampusTour.resizeHandler = () => {
         if (CampusTour.isActive) CampusTour.positionCurrentStep();
       };
+      CampusTour.scrollHandler = () => {
+        if (CampusTour.isActive) CampusTour.positionCurrentStep();
+      };
       window.addEventListener('resize', CampusTour.resizeHandler);
+      window.addEventListener('scroll', CampusTour.scrollHandler, true);
     }
 
     static advanceStep(currentStep) {
@@ -446,7 +471,7 @@
       CampusTour.stepIndex++;
       setTimeout(() => {
         if (CampusTour.isActive) CampusTour.renderStep();
-      }, 420);
+      }, 550);
     }
 
     static renderStep(retries = 0) {
@@ -468,13 +493,17 @@
       }
 
       CampusTour.clearPreviousHighlight();
-      try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+      CampusTour.unlockScroll();
+      try { target.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch {}
 
       if (!CampusTour.overlayEl) {
         const root = document.createElement('div');
         root.id = 'cr-tour-root';
         root.innerHTML = `
-          <div id="cr-tour-blocker" style="position:fixed;inset:0;z-index:9989;background:transparent;"></div>
+          <div id="cr-tour-shield-top" style="position:fixed;z-index:9989;background:transparent;touch-action:none;"></div>
+          <div id="cr-tour-shield-bottom" style="position:fixed;z-index:9989;background:transparent;touch-action:none;"></div>
+          <div id="cr-tour-shield-left" style="position:fixed;z-index:9989;background:transparent;touch-action:none;"></div>
+          <div id="cr-tour-shield-right" style="position:fixed;z-index:9989;background:transparent;touch-action:none;"></div>
           <div id="cr-tour-spotlight"></div>
           <div id="cr-tour-card"></div>
         `;
@@ -483,8 +512,11 @@
       }
 
       setTimeout(() => {
-        if (CampusTour.isActive) CampusTour.positionCurrentStep();
-      }, 240);
+        if (CampusTour.isActive) {
+          CampusTour.positionCurrentStep();
+          CampusTour.lockScroll();
+        }
+      }, 120);
     }
 
     static positionCurrentStep() {
@@ -499,21 +531,44 @@
 
       const r = target.getBoundingClientRect();
       const pad = 6;
-      spot.style.top = `${Math.max(4, r.top - pad)}px`;
-      spot.style.left = `${Math.max(4, r.left - pad)}px`;
-      spot.style.width = `${Math.max(32, r.width + pad * 2)}px`;
-      spot.style.height = `${Math.max(32, r.height + pad * 2)}px`;
+      const sTop = Math.max(4, r.top - pad);
+      const sLeft = Math.max(4, r.left - pad);
+      const sWidth = Math.max(32, r.width + pad * 2);
+      const sHeight = Math.max(32, r.height + pad * 2);
+      const sRight = sLeft + sWidth;
+      const sBottom = sTop + sHeight;
+
+      spot.style.top = `${sTop}px`;
+      spot.style.left = `${sLeft}px`;
+      spot.style.width = `${sWidth}px`;
+      spot.style.height = `${sHeight}px`;
+
+      // Position 4 edge shields leaving a physical clickable hole over the highlighted target (bypasses CSS stacking contexts)
+      const st = document.getElementById('cr-tour-shield-top');
+      const sb = document.getElementById('cr-tour-shield-bottom');
+      const sl = document.getElementById('cr-tour-shield-left');
+      const sr = document.getElementById('cr-tour-shield-right');
+      const blockAll = !step.requireClick;
+      if (st && sb && sl && sr) {
+        if (blockAll) {
+          st.style.cssText = 'position:fixed;inset:0;z-index:9989;background:transparent;touch-action:none;';
+          sb.style.cssText = 'display:none;';
+          sl.style.cssText = 'display:none;';
+          sr.style.cssText = 'display:none;';
+        } else {
+          st.style.cssText = `position:fixed;top:0;left:0;right:0;height:${sTop}px;z-index:9989;background:transparent;touch-action:none;`;
+          sb.style.cssText = `position:fixed;top:${sBottom}px;left:0;right:0;bottom:0;z-index:9989;background:transparent;touch-action:none;`;
+          sl.style.cssText = `position:fixed;top:${sTop}px;left:0;width:${sLeft}px;height:${sHeight}px;z-index:9989;background:transparent;touch-action:none;`;
+          sr.style.cssText = `position:fixed;top:${sTop}px;left:${sRight}px;right:0;height:${sHeight}px;z-index:9989;background:transparent;touch-action:none;`;
+        }
+      }
 
       CampusTour.clearPreviousHighlight();
       if (step.requireClick) {
-        const computed = window.getComputedStyle(target).position;
-        if (computed === 'static') target.style.position = 'relative';
-        target.style.zIndex = '9992';
-        CampusTour.prevTargetEl = target;
         const onClickAdvance = () => {
           setTimeout(() => {
             if (CampusTour.isActive) CampusTour.advanceStep(step);
-          }, 420);
+          }, 520);
         };
         target.addEventListener('click', onClickAdvance, { once: true });
         CampusTour.targetClickCleanup = () => target.removeEventListener('click', onClickAdvance);
@@ -606,10 +661,15 @@
       const app = CampusTour.activeApp;
       CampusTour.isActive = false;
       CampusTour.clearPreviousHighlight();
+      CampusTour.unlockScroll();
       CampusTour.disableDemoSandbox();
       if (CampusTour.resizeHandler) {
         window.removeEventListener('resize', CampusTour.resizeHandler);
         CampusTour.resizeHandler = null;
+      }
+      if (CampusTour.scrollHandler) {
+        window.removeEventListener('scroll', CampusTour.scrollHandler, true);
+        CampusTour.scrollHandler = null;
       }
       if (CampusTour.overlayEl) {
         try { CampusTour.overlayEl.remove(); } catch {}

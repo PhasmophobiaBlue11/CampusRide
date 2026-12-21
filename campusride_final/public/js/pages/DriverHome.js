@@ -306,24 +306,24 @@ class DriverHomePage {
         : 'background:linear-gradient(135deg,#047857 0%,#0f766e 60%,#15803d 100%);color:#ffffff;box-shadow:0 12px 26px rgba(4,120,87,0.32);';
       const endHint = 'Live GPS active • Ends on Gate Exit or tap End Journey';
       return `
-        <div style="${gradStyle}" class="p-4 rounded-2xl text-white shadow-lg flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div style="${gradStyle}display:flex;flex-direction:column;gap:12px;" class="p-4 rounded-2xl text-white shadow-lg">
+          <div style="display:flex;align-items:center;gap:10px;width:100%;min-width:0;">
             <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
               <span class="animate-pulse">${isAfternoon ? '🌇' : '🌅'}</span>
             </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span class="font-black text-sm leading-tight">${isAfternoon ? 'Afternoon Journey Live' : 'Morning Journey Live'}</span>
                 <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">Started ${startedTime}</span>
               </div>
-              <p class="text-[11px] text-white/90 mt-0.5 leading-snug">${endHint}</p>
+              <p class="text-[11px] text-white/90 mt-1 leading-snug">${endHint}</p>
             </div>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;padding-top:8px;border-top:1px solid rgba(255,255,255,0.18);">
+            <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[11px] font-black border shrink-0">
               ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : '📡 GPS Active'}
             </span>
-            <button type="button" id="driver-end-journey-btn" style="background:#dc2626;color:#ffffff;border:1px solid rgba(255,255,255,0.35);" class="px-3 py-1.5 rounded-xl active:scale-95 text-xs font-black shadow-sm cursor-pointer transition shrink-0">
+            <button type="button" id="driver-end-journey-btn" style="background:#dc2626;color:#ffffff;border:1px solid rgba(255,255,255,0.35);padding:7px 14px;border-radius:12px;" class="active:scale-95 text-xs font-black shadow-sm cursor-pointer transition shrink-0">
               ⏹ End Journey
             </button>
           </div>
