@@ -385,8 +385,10 @@
       if (CampusTour.authWaitTimer) clearTimeout(CampusTour.authWaitTimer);
       const tryStart = () => {
         if (CampusTour.isActive || CampusTour.isAuthCompleted(appRole)) return;
-        if (document.getElementById('language-gate-modal')) {
-          CampusTour.authWaitTimer = setTimeout(tryStart, 500);
+        const langChosen = Boolean(localStorage.getItem('campusride_lang'));
+        const introVisible = Boolean(document.getElementById('cr-intro-overlay'));
+        if (!langChosen || document.getElementById('language-gate-modal') || introVisible) {
+          CampusTour.authWaitTimer = setTimeout(tryStart, 450);
           return;
         }
         const steps = CampusTour.getAuthSteps(appRole).filter(s => Boolean(CampusTour.findTargetElement(s.selector)));
@@ -409,6 +411,10 @@
       if (!user || !user.id || !appRole) return;
       if (CampusTour.isActive) return;
       if (CampusTour.isCompleted(appRole, user.id)) return;
+      if (!localStorage.getItem('campusride_lang') || document.getElementById('language-gate-modal') || document.getElementById('cr-intro-overlay')) {
+        setTimeout(() => CampusTour.maybeStart(user, appRole), 450);
+        return;
+      }
 
       const steps = CampusTour.getStepsForRole(appRole);
       if (steps.length === 0) return;

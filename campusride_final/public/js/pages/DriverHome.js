@@ -301,12 +301,12 @@ class DriverHomePage {
       const activePhase = DriverHomePage.journeyPhase || mode || 'morning';
       const isAfternoon = activePhase === 'afternoon';
       const startedTime = DriverHomePage.formatTimeShort(DriverHomePage.journeyStartedAt) || 'Now';
-      const gradCls = isAfternoon
-        ? 'from-indigo-600 via-violet-600 to-purple-600 shadow-indigo-600/25'
-        : 'from-emerald-600 via-teal-600 to-green-600 shadow-emerald-600/25';
+      const gradStyle = isAfternoon
+        ? 'background:linear-gradient(135deg,#4338ca 0%,#6d28d9 60%,#7e22ce 100%);color:#ffffff;box-shadow:0 12px 26px rgba(67,56,202,0.34);'
+        : 'background:linear-gradient(135deg,#047857 0%,#0f766e 60%,#15803d 100%);color:#ffffff;box-shadow:0 12px 26px rgba(4,120,87,0.32);';
       const endHint = 'Live GPS active • Ends on Gate Exit or tap End Journey';
       return `
-        <div class="p-4 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex flex-wrap items-center justify-between gap-3">
+        <div style="${gradStyle}" class="p-4 rounded-2xl text-white shadow-lg flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0 flex-1">
             <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
               <span class="animate-pulse">${isAfternoon ? '🌇' : '🌅'}</span>
@@ -323,7 +323,7 @@ class DriverHomePage {
             <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
               ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : '📡 GPS Active'}
             </span>
-            <button type="button" id="driver-end-journey-btn" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-black border border-white/30 shadow-sm cursor-pointer transition shrink-0">
+            <button type="button" id="driver-end-journey-btn" style="background:#dc2626;color:#ffffff;border:1px solid rgba(255,255,255,0.35);" class="px-3 py-1.5 rounded-xl active:scale-95 text-xs font-black shadow-sm cursor-pointer transition shrink-0">
               ⏹ End Journey
             </button>
           </div>
@@ -332,15 +332,16 @@ class DriverHomePage {
     }
 
     const isAfternoon = mode === 'afternoon';
-    const btnGrad = isAfternoon
-      ? 'from-indigo-800 via-violet-800 to-purple-900 hover:from-indigo-700 hover:to-purple-800 shadow-indigo-950/40 border border-indigo-500/30'
-      : 'from-amber-700 via-orange-700 to-amber-800 hover:from-amber-600 hover:to-orange-700 shadow-amber-950/35 border border-amber-500/30';
+    const btnStyle = isAfternoon
+      ? 'background:linear-gradient(135deg,#3730a3 0%,#5b21b6 55%,#4c1d95 100%);color:#ffffff;border:1px solid rgba(129,140,248,0.4);box-shadow:0 12px 26px rgba(55,48,163,0.36);'
+      : 'background:linear-gradient(135deg,#b45309 0%,#c2410c 55%,#92400e 100%);color:#ffffff;border:1px solid rgba(245,158,11,0.45);box-shadow:0 12px 26px rgba(146,64,14,0.34);';
     return `
       <button
         type="button"
         id="driver-start-journey-btn"
         data-journey-phase="${isAfternoon ? 'afternoon' : 'morning'}"
-        class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r ${btnGrad} text-white font-black shadow-xl active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
+        style="${btnStyle}"
+        class="w-full py-4 px-5 rounded-2xl text-white font-black shadow-xl active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
       >
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
@@ -546,19 +547,21 @@ class DriverHomePage {
     const tabBtnCls = (active, color) => {
       const pad = isMobile ? 'py-3 px-2.5 text-sm' : 'py-3 px-4 text-sm';
       if (active) {
-        return `${pad} rounded-xl font-black transition-all duration-300 shadow-sm flex items-center justify-center gap-1.5 ${color === 'amber' ? 'bg-amber-600 text-white' : 'bg-indigo-700 text-white'}`;
+        return `${pad} rounded-xl font-black transition-all duration-300 shadow-sm flex items-center justify-center gap-1.5`;
       }
       return `${pad} rounded-xl font-bold text-slate-400 dark:text-slate-500 bg-slate-200/60 dark:bg-slate-800/70 flex items-center justify-center gap-1.5 cursor-not-allowed opacity-75`;
     };
+    const morningTabStyle = mode === 'morning' ? 'background:#d97706;color:#ffffff;' : '';
+    const afternoonTabStyle = mode === 'afternoon' ? 'background:#4338ca;color:#ffffff;' : '';
 
     return `
       <div class="space-y-3">
         ${DriverHomePage.renderJourneyControlHtml(mode)}
         <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl">
-          <button type="button" id="driver-mode-morning-btn" class="${tabBtnCls(mode === 'morning', 'amber')}">
+          <button type="button" id="driver-mode-morning-btn" style="${morningTabStyle}" class="${tabBtnCls(mode === 'morning', 'amber')}">
             <span>${mode === 'morning' ? '🌅' : '🔒'}</span><span>Morning Trip</span>
           </button>
-          <button type="button" id="driver-mode-afternoon-btn" class="${tabBtnCls(mode === 'afternoon', 'indigo')}">
+          <button type="button" id="driver-mode-afternoon-btn" style="${afternoonTabStyle}" class="${tabBtnCls(mode === 'afternoon', 'indigo')}">
             <span>${mode === 'afternoon' ? '🌇' : '🔒'}</span><span>Afternoon Trip</span>
           </button>
         </div>
