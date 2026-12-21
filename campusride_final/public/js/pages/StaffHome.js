@@ -108,21 +108,19 @@ class StaffHomePage {
             </div>
           </a>
 
-          <!-- Primary Live Map CTA (Prominent on Mobile Top) -->
-          <a href="#/live-map" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-teal-600 text-white p-4 shadow-lg shadow-blue-600/25 active:scale-[0.98] transition">
-            <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🗺️</div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="font-black text-base leading-tight">Live Fleet Map</span>
-                    <span class="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black uppercase">LIVE GPS</span>
-                  </div>
-                  <div class="text-[11px] text-blue-100 mt-0.5 truncate">Watch every driver moving live on map</div>
+          <!-- Primary Live Map CTA (Prominent on Mobile Top — high-contrast gradient) -->
+          <a href="#/live-map" style="background:linear-gradient(135deg,#1d4ed8 0%,#0f766e 100%);color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-radius:16px;text-decoration:none;box-shadow:0 10px 24px rgba(29,78,216,0.25);" class="active:scale-[0.98] transition">
+            <div class="flex items-center gap-3 min-w-0">
+              <div style="width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">🗺️</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span style="font-weight:900;font-size:15px;line-height:1.2;color:#ffffff;">Live Fleet Map</span>
+                  <span style="padding:2px 8px;border-radius:999px;background:#34d399;color:#052e16;font-size:9px;font-weight:900;">LIVE GPS</span>
                 </div>
+                <div style="font-size:11px;color:rgba(255,255,255,0.88);margin-top:2px;" class="truncate">Watch every driver moving live on map</div>
               </div>
-              <span class="text-xl font-black shrink-0">→</span>
             </div>
+            <span style="font-size:20px;font-weight:900;color:#ffffff;flex-shrink:0;">→</span>
           </a>
 
           <!-- Compact 2x2 Quick Tool Grid -->
@@ -185,33 +183,20 @@ class StaffHomePage {
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-fade-in-up">
-        <!-- Prominent Top Hero Action Bar: Live Fleet Map + Pass Scanner -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <a href="#/live-map" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-teal-600 text-white p-5 shadow-xl shadow-blue-600/20 hover:opacity-95 transition flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3.5">
-              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🗺️</div>
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-black text-base sm:text-lg leading-tight">Open Live Driver Fleet Map</span>
-                  <span class="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black uppercase">LIVE GPS</span>
-                </div>
-                <p class="text-xs text-blue-100 mt-0.5">Watch every driver moving live on the embedded campus map</p>
+        <!-- Prominent Top Live Driver Fleet Map Banner (high contrast, Pass Scanner already below) -->
+        <a href="#/live-map" style="background:linear-gradient(135deg,#1d4ed8 0%,#0f766e 100%);color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;border-radius:18px;text-decoration:none;box-shadow:0 12px 28px rgba(29,78,216,0.22);" class="hover:opacity-95 transition">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">🗺️</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span style="font-weight:900;font-size:17px;line-height:1.2;color:#ffffff;">Open Live Driver Fleet Map</span>
+                <span style="padding:2px 9px;border-radius:999px;background:#34d399;color:#052e16;font-size:10px;font-weight:900;">LIVE 1s GPS</span>
               </div>
+              <p style="font-size:12px;color:rgba(255,255,255,0.9);margin:3px 0 0;">Watch every driver moving live on the embedded campus map</p>
             </div>
-            <span class="text-2xl font-black shrink-0">→</span>
-          </a>
-
-          <a href="#/entry-exit-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-emerald-600 to-green-700 text-white p-5 shadow-xl shadow-emerald-600/20 hover:opacity-95 transition flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3.5">
-              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📷</div>
-              <div>
-                <div class="font-black text-base sm:text-lg leading-tight">Open Gate QR Scanner</div>
-                <p class="text-xs text-emerald-100 mt-0.5">Scan Driver & Staff passes with auto-alternation check</p>
-              </div>
-            </div>
-            <span class="text-2xl font-black shrink-0">→</span>
-          </a>
-        </div>
+          </div>
+          <span style="font-size:22px;font-weight:900;color:#ffffff;flex-shrink:0;">→</span>
+        </a>
 
         <!-- Gate Transit Status Summary -->
         <div class="cr-card p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl">

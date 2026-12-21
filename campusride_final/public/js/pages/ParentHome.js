@@ -18,36 +18,33 @@ class ParentHomePage {
 
   static renderLiveMapCardHtml(isMobile, assignedVans = [], tripStates = []) {
     if (!assignedVans || assignedVans.length === 0) return '';
-    const primaryVan = assignedVans[0];
-    const ts = tripStates.find(t => t.van_id === primaryVan.id) || tripStates[0] || {};
-    const isLive = Boolean(ts.journey_active);
-    const phase = ts.journey_phase || ts.current_phase || 'morning';
-    const statusBadge = isLive
-      ? `<span id="parent-live-map-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black border border-emerald-300 dark:border-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>${phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live'}</span>`
-      : `<span id="parent-live-map-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700">📍 Waiting for Journey Start</span>`;
+    const liveVan = assignedVans.find(v => {
+      const ts = tripStates.find(t => t.van_id === v.id);
+      return ts && ts.journey_active;
+    });
+    const activeTs = liveVan ? tripStates.find(t => t.van_id === liveVan.id) : (tripStates[0] || {});
+    const isLive = Boolean(activeTs && activeTs.journey_active);
+    const phase = (activeTs && (activeTs.journey_phase || activeTs.current_phase)) || 'morning';
+    const vanSummary = assignedVans.length > 1
+      ? `${assignedVans.length} vans assigned (${assignedVans.map(v => ParentHomePage.escapeHtml(v.label)).join(', ')}) — Tap to choose van`
+      : `${ParentHomePage.escapeHtml(assignedVans[0].label || 'Assigned Van')} • Tap to open live map`;
 
     return `
-      <div id="parent-live-map-card" class="cr-card ${isMobile ? 'p-3.5' : 'p-5 sm:p-6'} bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-          <div class="flex items-center gap-2">
-            <span class="${isMobile ? 'w-8 h-8 text-base' : 'w-10 h-10 text-xl'} rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0">🗺️</span>
-            <div>
-              <h2 class="font-bold ${isMobile ? 'text-xs' : 'text-base'} text-slate-900 dark:text-white leading-tight">Live Bus Location Map</h2>
-              <p class="text-[10px] sm:text-xs text-slate-500">${ParentHomePage.escapeHtml(primaryVan.label || 'Assigned Van')} • Real-time GPS tracking</p>
+      <a href="#/live-map" id="parent-open-live-map-card" style="background:linear-gradient(135deg,#1d4ed8 0%,#0f766e 100%);color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:${isMobile ? '14px' : '18px 22px'};border-radius:20px;text-decoration:none;box-shadow:0 12px 28px rgba(29,78,216,0.22);" class="transition active:scale-[0.99]">
+        <div class="flex items-center gap-3 min-w-0">
+          <div style="width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">🗺️</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span style="font-weight:900;font-size:${isMobile ? '14px' : '16px'};line-height:1.2;color:#ffffff;">Open Live Bus Map</span>
+              <span id="parent-live-map-status" style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;${isLive ? 'background:#34d399;color:#052e16;' : 'background:rgba(255,255,255,0.2);color:#ffffff;'}">
+                ${isLive ? (phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live') : '📍 Ready'}
+              </span>
             </div>
-          </div>
-          ${statusBadge}
-        </div>
-
-        <div id="parent-live-map-canvas" style="width:100%;height:${isMobile ? '260px' : '320px'};min-height:${isMobile ? '260px' : '320px'};position:relative;border-radius:16px;overflow:hidden;" class="border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"></div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-          <span id="parent-live-map-meta" class="font-medium">Checking latest GPS signal...</span>
-          <div class="flex items-center gap-1.5">
-            <button type="button" id="parent-map-center-btn" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] cursor-pointer shadow-sm">🎯 Center Live Van</button>
+            <div style="font-size:11px;color:rgba(255,255,255,0.88);margin-top:3px;" class="truncate">${vanSummary}</div>
           </div>
         </div>
-      </div>
+        <span style="font-weight:900;font-size:20px;color:#ffffff;flex-shrink:0;">→</span>
+      </a>
     `;
   }
 
@@ -201,9 +198,9 @@ class ParentHomePage {
               </span>
               <div class="flex items-center gap-1.5 shrink-0">
                 ${assignedVans.length > 0 ? `
-                  <button type="button" id="parent-jump-map-btn" class="px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-sm">
+                  <a href="#/live-map" id="parent-jump-map-btn" class="px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 text-[10px] font-black flex items-center gap-1 no-underline shadow-sm">
                     <span>🗺️</span><span>Live Map</span>
-                  </button>
+                  </a>
                 ` : ''}
                 <button type="button" id="parent-manual-refresh-btn" class="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer shrink-0">
                   <span>🔄</span><span>Refresh</span>
@@ -394,9 +391,9 @@ class ParentHomePage {
 
             <div class="flex flex-wrap items-center gap-2">
               ${assignedVans.length > 0 ? `
-                <button type="button" id="parent-jump-map-btn" class="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:scale-95 text-slate-950 text-xs font-black cursor-pointer flex items-center gap-1.5 shadow-md">
-                  <span>🗺️</span><span>View Live Bus Map</span>
-                </button>
+                <a href="#/live-map" id="parent-jump-map-btn" class="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:scale-95 text-slate-950 text-xs font-black no-underline flex items-center gap-1.5 shadow-md">
+                  <span>🗺️</span><span>Open Live Bus Map</span>
+                </a>
               ` : ''}
               <button type="button" id="parent-manual-refresh-btn" class="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 active:scale-95 text-white text-xs font-bold border border-white/25 cursor-pointer flex items-center gap-1.5">
                 <span>🔄</span><span>Refresh</span>
@@ -1251,83 +1248,18 @@ class ParentHomePage {
     const badgeEl = document.getElementById('parent-live-map-status');
     if (!badgeEl) return;
     if (isActive) {
-      badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black border border-emerald-300 dark:border-emerald-800';
-      badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>${phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live'}`;
+      badgeEl.style.cssText = 'padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:#34d399;color:#052e16;';
+      badgeEl.textContent = phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live';
     } else {
-      badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700';
-      badgeEl.textContent = '🏁 Journey Completed • Parked';
-    }
-  }
-
-  static async initEmbeddedLiveMap() {
-    ParentHomePage.destroyLiveMap();
-    const container = document.getElementById('parent-live-map-canvas');
-    if (!container || !window.CampusLiveMap) return;
-
-    const map = new window.CampusLiveMap('parent-live-map-canvas', { followMode: true });
-    ParentHomePage.liveMap = map;
-    const pAddr = ParentHomePage.parentAddress;
-    const initCenter = (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)) && !(Number(pAddr.address_lat) === 0 && Number(pAddr.address_lng) === 0))
-      ? [Number(pAddr.address_lat), Number(pAddr.address_lng)]
-      : [21.1458, 79.0882];
-
-    await map.init(initCenter, 14);
-    if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng))) {
-      map.plotStudentStops({ lat: pAddr.address_lat, lng: pAddr.address_lng, label: 'Home Stop' });
-    }
-
-    const fetchLocations = async () => {
-      try {
-        const res = await window.api.request('/api/locations');
-        const allLocs = (res && Array.isArray(res.locations)) ? res.locations : [];
-        const mine = allLocs.filter(l => ParentHomePage.myVanIds.size === 0 || ParentHomePage.myVanIds.has(l.van_id));
-        for (const loc of mine) {
-          ParentHomePage.latestLocations.set(loc.van_id, loc);
-          map.updateVanLocation(loc);
-          if (typeof loc.journey_active !== 'undefined') {
-            ParentHomePage.syncJourneyStatusBadge(Boolean(loc.journey_active), loc.active_journey_phase || loc.current_phase);
-          }
-        }
-        ParentHomePage.updateLiveMapTelemetryBar();
-      } catch {}
-    };
-
-    await fetchLocations();
-    ParentHomePage.locationPollTimer = setInterval(() => {
-      if (!document.getElementById('parent-live-map-canvas')) {
-        ParentHomePage.destroyLiveMap();
-        return;
-      }
-      fetchLocations();
-    }, 4000);
-    ParentHomePage.ageTickTimer = setInterval(() => {
-      if (!document.getElementById('parent-live-map-canvas')) return;
-      ParentHomePage.updateLiveMapTelemetryBar();
-    }, 1000);
-
-    const centerBtn = document.getElementById('parent-map-center-btn');
-    if (centerBtn) {
-      centerBtn.onclick = () => {
-        const targetId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
-        if (targetId && ParentHomePage.liveMap) ParentHomePage.liveMap.focusVan(targetId);
-      };
-    }
-    const jumpMapBtn = document.getElementById('parent-jump-map-btn');
-    if (jumpMapBtn) {
-      jumpMapBtn.onclick = () => {
-        const card = document.getElementById('parent-live-map-card');
-        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const targetId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
-        if (targetId && ParentHomePage.liveMap) ParentHomePage.liveMap.focusVan(targetId);
-      };
+      badgeEl.style.cssText = 'padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(255,255,255,0.2);color:#ffffff;';
+      badgeEl.textContent = '🏁 Journey Completed';
     }
   }
 
   static attachEvents(user) {
     // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
     ParentHomePage.initPushBanner(user);
-    // Mount Embedded Interactive Leaflet Live Map
-    ParentHomePage.initEmbeddedLiveMap();
+    ParentHomePage.destroyLiveMap();
 
     // Manual Refresh button (reloads only when user explicitly taps Refresh)
     const manualRefreshBtn = document.getElementById('parent-manual-refresh-btn');

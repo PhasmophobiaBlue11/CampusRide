@@ -35,7 +35,7 @@ class DriverHomePage {
       if (!coords || !DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
       DriverHomePage.lastKnownCoords = coords;
       const now = Date.now();
-      if (!force && (now - DriverHomePage.lastGpsSentAt < 3000)) return;
+      if (!force && (now - DriverHomePage.lastGpsSentAt < 900)) return;
       DriverHomePage.lastGpsSentAt = now;
       DriverHomePage.gpsStatus = 'live';
       const badgeEl = document.getElementById('driver-gps-lock-pill');
@@ -63,8 +63,8 @@ class DriverHomePage {
       try {
         navigator.geolocation.getCurrentPosition(onPos, () => {}, {
           enableHighAccuracy: true,
-          maximumAge: 3000,
-          timeout: 10000
+          maximumAge: 1000,
+          timeout: 8000
         });
         DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
           onPos,
@@ -75,14 +75,14 @@ class DriverHomePage {
               if (badgeEl) badgeEl.textContent = '⚠️ Allow Location';
             }
           },
-          { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
+          { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
         );
       } catch {
         DriverHomePage.gpsStatus = 'denied';
       }
     }
 
-    // Active 4s live heartbeat ensures continuous live map updates even when stationary or throttled
+    // Active 1s live heartbeat ensures real-time 1-second GPS map updates
     if (DriverHomePage.gpsPulseTimer === null) {
       DriverHomePage.gpsPulseTimer = setInterval(() => {
         if (!DriverHomePage.journeyActive || !DriverHomePage.currentVanId) {
@@ -93,10 +93,10 @@ class DriverHomePage {
           navigator.geolocation.getCurrentPosition(
             (pos) => { if (pos && pos.coords) transmitCoords(pos.coords, true); },
             () => { if (DriverHomePage.lastKnownCoords) transmitCoords(DriverHomePage.lastKnownCoords, true); },
-            { enableHighAccuracy: true, maximumAge: 4000, timeout: 8000 }
+            { enableHighAccuracy: true, maximumAge: 1000, timeout: 5000 }
           );
         } catch {}
-      }, 4000);
+      }, 1000);
     }
   }
 

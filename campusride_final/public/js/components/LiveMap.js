@@ -184,9 +184,19 @@ class CampusLiveMap {
       attributionControl: true
     }).setView(initialCenter, zoom);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).on('tileerror', () => {
+      if (this._usingArcGisFallback || !this.map || this.destroyed) return;
+      this._usingArcGisFallback = true;
+      try {
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: '&copy; Esri'
+        }).addTo(this.map);
+      } catch {}
     }).addTo(this.map);
 
     // Pause follow mode temporarily if user manually pans the map
@@ -274,7 +284,7 @@ class CampusLiveMap {
       return;
     }
 
-    const duration = 650;
+    const duration = 500;
     const t0 = performance.now();
     const step = (now) => {
       if (this.destroyed || !this.map) return;

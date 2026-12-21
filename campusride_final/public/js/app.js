@@ -501,7 +501,7 @@
       pageHtml = await window.DriversRegistryPage.render(user);
       attachCallback = () => window.DriversRegistryPage.attachEvents(user);
     } else if (path === '/live-map') {
-      if (activeApp === 'driver' || activeApp === 'parent' || user.role === 'admin') {
+      if (activeApp === 'driver' || user.role === 'admin') {
         window.location.hash = '#/';
         return;
       }
@@ -552,6 +552,10 @@
             <a href="#/" class="cr-nav-tab ${path === '/' || path === '' ? 'active' : ''}">
               <span class="cr-nav-ico">👨‍👩‍👧</span>
               <span>Status</span>
+            </a>
+            <a href="#/live-map" class="cr-nav-tab ${path === '/live-map' ? 'active' : ''}">
+              <span class="cr-nav-ico">🗺️</span>
+              <span>Live Map</span>
             </a>
             <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
               <span class="cr-nav-ico">⚙️</span>
