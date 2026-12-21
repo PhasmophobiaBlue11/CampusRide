@@ -10,6 +10,47 @@ class ParentHomePage {
   static seenSseIds = new Set();
   static hasAttachedSSE = false;
   static hasAttachedFcmListener = false;
+  static liveMap = null;
+  static latestLocations = new Map();
+  static tripStates = [];
+  static parentAddress = null;
+  static locationPollTimer = null;
+
+  static renderLiveMapCardHtml(isMobile, assignedVans = [], tripStates = []) {
+    if (!assignedVans || assignedVans.length === 0) return '';
+    const primaryVan = assignedVans[0];
+    const ts = tripStates.find(t => t.van_id === primaryVan.id) || tripStates[0] || {};
+    const isLive = Boolean(ts.journey_active);
+    const phase = ts.journey_phase || ts.current_phase || 'morning';
+    const statusBadge = isLive
+      ? `<span id="parent-live-map-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black border border-emerald-300 dark:border-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>${phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live'}</span>`
+      : `<span id="parent-live-map-status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700">📍 Waiting for Journey Start</span>`;
+
+    return `
+      <div id="parent-live-map-card" class="cr-card ${isMobile ? 'p-3.5' : 'p-5 sm:p-6'} bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="${isMobile ? 'w-8 h-8 text-base' : 'w-10 h-10 text-xl'} rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0">🗺️</span>
+            <div>
+              <h2 class="font-bold ${isMobile ? 'text-xs' : 'text-base'} text-slate-900 dark:text-white leading-tight">Live Bus Location Map</h2>
+              <p class="text-[10px] sm:text-xs text-slate-500">${ParentHomePage.escapeHtml(primaryVan.label || 'Assigned Van')} • Real-time GPS tracking</p>
+            </div>
+          </div>
+          ${statusBadge}
+        </div>
+
+        <div id="parent-live-map-canvas" class="w-full ${isMobile ? 'h-56' : 'h-72'} rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+          <span id="parent-live-map-meta" class="font-medium">Checking latest GPS signal...</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="parent-map-center-btn" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-[11px] cursor-pointer">🎯 Center Van</button>
+            <button type="button" id="parent-open-gmaps-btn" class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold text-[11px] cursor-pointer">Google Maps ↗</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   static formatTransitMeta(eventType, locationType) {
     const loc = String(locationType || '').toLowerCase();
@@ -137,6 +178,8 @@ class ParentHomePage {
 
     const pickupDropLogs = boards.pickupDropLogs || [];
     const gateLogs = boards.gateLogs || [];
+    ParentHomePage.tripStates = Array.isArray(boards.tripStates) ? boards.tripStates : [];
+    ParentHomePage.parentAddress = boards.parentAddress || null;
     const pickedUpChildren = children.filter(c => c.last_event === 'picked_up');
     const anyPickedUp = pickedUpChildren.length > 0;
 
@@ -171,6 +214,9 @@ class ParentHomePage {
 
           <!-- Background Phone Push Notifications Banner -->
           <div id="parent-push-banner"></div>
+
+          <!-- Embedded Live Van Location Map -->
+          ${ParentHomePage.renderLiveMapCardHtml(true, assignedVans, ParentHomePage.tripStates)}
 
           <!-- 2. Student Picked Up & Dropped Notification Board -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 space-y-2.5">
@@ -353,6 +399,9 @@ class ParentHomePage {
 
         <!-- Background Phone Push Notifications Banner -->
         <div id="parent-push-banner"></div>
+
+        <!-- Embedded Live Van Location Map -->
+        ${ParentHomePage.renderLiveMapCardHtml(false, assignedVans, ParentHomePage.tripStates)}
 
         <!-- TWO DEDICATED NOTIFICATION BOARDS -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1148,9 +1197,116 @@ class ParentHomePage {
     }
   }
 
+  static destroyLiveMap() {
+    if (ParentHomePage.locationPollTimer) {
+      clearInterval(ParentHomePage.locationPollTimer);
+      ParentHomePage.locationPollTimer = null;
+    }
+    if (ParentHomePage.liveMap) {
+      ParentHomePage.liveMap.destroy();
+      ParentHomePage.liveMap = null;
+    }
+  }
+
+  static updateLiveMapTelemetryBar() {
+    const metaEl = document.getElementById('parent-live-map-meta');
+    if (!metaEl) return;
+    const primaryVanId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
+    const loc = primaryVanId ? ParentHomePage.latestLocations.get(primaryVanId) : null;
+    if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng))) {
+      metaEl.textContent = '📡 Map ready — waiting for driver to start journey & share GPS.';
+      return;
+    }
+    const ago = window.CampusMapUtils ? window.CampusMapUtils.formatUpdatedAgo(loc.updated_at) : 'Recently';
+    let distPart = '';
+    const pAddr = ParentHomePage.parentAddress;
+    if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)) && window.CampusMapUtils) {
+      const km = window.CampusMapUtils.haversineKm(Number(loc.lat), Number(loc.lng), Number(pAddr.address_lat), Number(pAddr.address_lng));
+      distPart = ` • ~${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from home`;
+    }
+    metaEl.textContent = `📍 Updated ${ago}${distPart}`;
+  }
+
+  static syncJourneyStatusBadge(isActive, phase) {
+    const badgeEl = document.getElementById('parent-live-map-status');
+    if (!badgeEl) return;
+    if (isActive) {
+      badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 text-[10px] font-black border border-emerald-300 dark:border-emerald-800';
+      badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>${phase === 'afternoon' ? '🌇 Afternoon Journey Live' : '🌅 Morning Journey Live'}`;
+    } else {
+      badgeEl.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700';
+      badgeEl.textContent = '🏁 Journey Completed • Parked';
+    }
+  }
+
+  static async initEmbeddedLiveMap() {
+    ParentHomePage.destroyLiveMap();
+    const container = document.getElementById('parent-live-map-canvas');
+    if (!container || !window.CampusLiveMap) return;
+
+    const map = new window.CampusLiveMap('parent-live-map-canvas');
+    ParentHomePage.liveMap = map;
+    const pAddr = ParentHomePage.parentAddress;
+    const initCenter = (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)))
+      ? [Number(pAddr.address_lat), Number(pAddr.address_lng)]
+      : [21.1458, 79.0882];
+
+    await map.init(initCenter, 13);
+    if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng))) {
+      map.plotStudentStops({ lat: pAddr.address_lat, lng: pAddr.address_lng, label: 'Home Stop' });
+    }
+
+    const fetchLocations = async () => {
+      try {
+        const res = await window.api.request('/api/locations');
+        const allLocs = (res && Array.isArray(res.locations)) ? res.locations : [];
+        const mine = allLocs.filter(l => ParentHomePage.myVanIds.size === 0 || ParentHomePage.myVanIds.has(l.van_id));
+        for (const loc of mine) {
+          ParentHomePage.latestLocations.set(loc.van_id, loc);
+          map.updateVanLocation(loc);
+          if (typeof loc.journey_active !== 'undefined') {
+            ParentHomePage.syncJourneyStatusBadge(Boolean(loc.journey_active), loc.active_journey_phase || loc.current_phase);
+          }
+        }
+        ParentHomePage.updateLiveMapTelemetryBar();
+      } catch {}
+    };
+
+    await fetchLocations();
+    ParentHomePage.locationPollTimer = setInterval(() => {
+      if (!document.getElementById('parent-live-map-canvas')) {
+        ParentHomePage.destroyLiveMap();
+        return;
+      }
+      fetchLocations();
+    }, 12000);
+
+    const centerBtn = document.getElementById('parent-map-center-btn');
+    if (centerBtn) {
+      centerBtn.onclick = () => {
+        const targetId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
+        if (targetId && ParentHomePage.liveMap) ParentHomePage.liveMap.focusVan(targetId);
+      };
+    }
+    const gmapsBtn = document.getElementById('parent-open-gmaps-btn');
+    if (gmapsBtn) {
+      gmapsBtn.onclick = () => {
+        const targetId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
+        const loc = targetId ? ParentHomePage.latestLocations.get(targetId) : null;
+        if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng))) {
+          window.openGoogleMaps(loc.lat, loc.lng, loc.van_label || 'Van');
+        } else if (window.showToast) {
+          window.showToast('Waiting for live GPS coordinates from driver', 'info');
+        }
+      };
+    }
+  }
+
   static attachEvents(user) {
     // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
     ParentHomePage.initPushBanner(user);
+    // Mount Embedded Interactive Leaflet Live Map
+    ParentHomePage.initEmbeddedLiveMap();
 
     // Manual Refresh button (reloads only when user explicitly taps Refresh)
     const manualRefreshBtn = document.getElementById('parent-manual-refresh-btn');
@@ -1242,6 +1398,68 @@ class ParentHomePage {
           if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
             window.showToast(`🛂 Security Gate: ${data.driver.label || 'Van'} ${typeStr} — Tap Refresh to update list`, 'info');
             ParentHomePage.showNativeAndroidNotification(`🛂 ${data.driver.label || 'Van'} ${typeStr}`, `${data.driver.label || 'Van'} ${typeStr.toLowerCase()} safely.`, `campusride-gate-${data.driver.id || 'van'}-${data.event_type || 'scan'}`);
+          }
+          if (data.journeyEnded) {
+            ParentHomePage.syncJourneyStatusBadge(false, data.journeyEnded.phase);
+          }
+        } catch {}
+      });
+
+      window.api.on('location_update', (payload) => {
+        try {
+          if (!payload || !payload.van_id) return;
+          if (ParentHomePage.myVanIds.size > 0 && !ParentHomePage.myVanIds.has(payload.van_id)) return;
+          ParentHomePage.latestLocations.set(payload.van_id, payload);
+          if (ParentHomePage.liveMap) {
+            ParentHomePage.liveMap.updateVanLocation(payload);
+          }
+          ParentHomePage.syncJourneyStatusBadge(Boolean(payload.journey_active ?? payload.live), payload.journey_phase);
+          ParentHomePage.updateLiveMapTelemetryBar();
+        } catch {}
+      });
+
+      window.api.on('journey_started', (payload) => {
+        try {
+          if (!payload || !payload.vanId) return;
+          if (ParentHomePage.myVanIds.size > 0 && !ParentHomePage.myVanIds.has(payload.vanId)) return;
+          const jKey = `jstart:${payload.vanId}:${payload.timestamp || ''}`;
+          if (ParentHomePage.seenSseIds.has(jKey)) return;
+          ParentHomePage.seenSseIds.add(jKey);
+
+          ParentHomePage.syncJourneyStatusBadge(true, payload.phase);
+          if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+            window.showToast(payload.title || `🚌 ${payload.vanLabel || 'Van'} Started Journey!`, 'success');
+            ParentHomePage.showNativeAndroidNotification(
+              payload.title || `🚌 ${payload.vanLabel || 'Van'} Started Journey`,
+              payload.body || 'Tap to view live van location on map.',
+              `campusride-journey-${payload.vanId}-${payload.phase}-start`
+            );
+          }
+        } catch {}
+      });
+
+      window.api.on('journey_ended', (payload) => {
+        try {
+          if (!payload || !payload.vanId) return;
+          if (ParentHomePage.myVanIds.size > 0 && !ParentHomePage.myVanIds.has(payload.vanId)) return;
+          const jKey = `jend:${payload.vanId}:${payload.timestamp || ''}`;
+          if (ParentHomePage.seenSseIds.has(jKey)) return;
+          ParentHomePage.seenSseIds.add(jKey);
+
+          ParentHomePage.syncJourneyStatusBadge(false, payload.phase);
+          const existing = ParentHomePage.latestLocations.get(payload.vanId);
+          if (existing) {
+            existing.live = 0;
+            existing.journey_active = false;
+            if (ParentHomePage.liveMap) ParentHomePage.liveMap.updateVanLocation(existing);
+          }
+          if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+            window.showToast(payload.title || `🏁 ${payload.vanLabel || 'Van'} Completed Journey`, 'info');
+            ParentHomePage.showNativeAndroidNotification(
+              payload.title || `🏁 ${payload.vanLabel || 'Van'} Completed Journey`,
+              payload.body || 'Van journey completed safely.',
+              `campusride-journey-${payload.vanId}-${payload.phase}-end`
+            );
           }
         } catch {}
       });

@@ -143,6 +143,17 @@ class StaffHomePage {
             </a>
           </div>
 
+          <a href="#/live-map" class="cr-card p-3.5 no-underline text-inherit flex items-center justify-between gap-2.5 border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 active:scale-[0.98] transition">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 flex items-center justify-center text-lg shrink-0">🗺️</div>
+              <div class="min-w-0">
+                <div class="font-black text-xs text-slate-900 dark:text-white truncate">Live Fleet Map</div>
+                <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold truncate">Watch all drivers GPS live</div>
+              </div>
+            </div>
+            <span class="text-sm font-black text-emerald-600">→</span>
+          </a>
+
           <!-- Recent Activity Feed (Zero-Scroll Mobile Cards) -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -278,6 +289,27 @@ class StaffHomePage {
             <p class="text-xs text-slate-500 dark:text-slate-400">Separated audit logs for Drivers & Staff (Entry/Exit and Journeys).</p>
           </a>
         </div>
+
+        <!-- Live Fleet Map Access Card for Gate Staff -->
+        <a href="#/live-map" class="cr-card p-5 no-underline text-inherit border-2 border-emerald-200/80 dark:border-emerald-900/60 hover:border-emerald-500 transition group flex items-center justify-between shadow-sm hover:shadow-md bg-gradient-to-r from-emerald-50/60 via-white to-teal-50/40 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/20">
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl group-hover:scale-110 transition shadow-sm shrink-0">
+              🗺️
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="font-black text-base text-slate-900 dark:text-white">Live Driver Fleet Map</h3>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider">Live GPS</span>
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                View real-time GPS location of every driver & transit van on the embedded campus map.
+              </p>
+            </div>
+          </div>
+          <div class="text-emerald-600 dark:text-emerald-400 font-black text-2xl group-hover:translate-x-1.5 transition ml-2">
+            →
+          </div>
+        </a>
 
         <!-- Recent Activity Stream with Entity Filter Tabs -->
         <div class="cr-card p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">

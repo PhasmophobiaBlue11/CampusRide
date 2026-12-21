@@ -501,8 +501,12 @@
       pageHtml = await window.DriversRegistryPage.render(user);
       attachCallback = () => window.DriversRegistryPage.attachEvents(user);
     } else if (path === '/live-map') {
-      window.location.hash = '#/';
-      return;
+      if (activeApp === 'driver' || activeApp === 'parent' || user.role === 'admin') {
+        window.location.hash = '#/';
+        return;
+      }
+      pageHtml = await window.LiveMapPage.render(user);
+      attachCallback = () => window.LiveMapPage.attachEvents(user);
     } else if (path === '/working-staff') {
       pageHtml = await window.WorkingStaffPage.render(user);
       attachCallback = () => window.WorkingStaffPage.attachEvents(user);
@@ -585,13 +589,13 @@
               <span class="cr-nav-ico">📷</span>
               <span>Scan</span>
             </a>
+            <a href="#/live-map" class="cr-nav-tab ${path === '/live-map' ? 'active' : ''}">
+              <span class="cr-nav-ico">🗺️</span>
+              <span>Map</span>
+            </a>
             <a href="#/directories" class="cr-nav-tab ${path === '/directories' || path === '/parents' || path === '/drivers' ? 'active' : ''}">
               <span class="cr-nav-ico">👥</span>
               <span>Directory</span>
-            </a>
-            <a href="#/van-register" class="cr-nav-tab ${path === '/van-register' || path === '/daily-log' || path === '/daily-logs' || path === '/logs' ? 'active' : ''}">
-              <span class="cr-nav-ico">📋</span>
-              <span>Logs</span>
             </a>
             <a href="#/settings" class="cr-nav-tab ${path === '/settings' ? 'active' : ''}">
               <span class="cr-nav-ico">⚙️</span>

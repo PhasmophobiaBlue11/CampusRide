@@ -773,11 +773,11 @@ function restoreBackupJson() {
       }
     }
 
-    // Restore van trip phase state (morning / afternoon sequential lock)
+    // Restore van trip phase state (morning / afternoon sequential lock + journey tracking)
     if (Array.isArray(data.van_trip_state)) {
       const upsertVts = db.prepare(`
-        INSERT OR IGNORE INTO van_trip_state (van_id, current_phase, cycle_started_at, phase_changed_at, absent_child_ids, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT OR IGNORE INTO van_trip_state (van_id, current_phase, cycle_started_at, phase_changed_at, absent_child_ids, updated_at, journey_active, journey_phase, journey_started_at, journey_ended_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const vts of data.van_trip_state) {
         if (vts && vts.van_id && !isDeleted(vts.van_id)) {
@@ -789,7 +789,11 @@ function restoreBackupJson() {
             vts.cycle_started_at || ts,
             vts.phase_changed_at || ts,
             typeof vts.absent_child_ids === 'string' ? vts.absent_child_ids : '[]',
-            ts
+            ts,
+            vts.journey_active ? 1 : 0,
+            vts.journey_phase || null,
+            vts.journey_started_at || null,
+            vts.journey_ended_at || null
           );
         }
       }
@@ -1012,13 +1016,17 @@ async function restoreFromFirebase() {
 
   if (vanTripStateMap) {
     const upsertVts = db.prepare(`
-      INSERT INTO van_trip_state (van_id, current_phase, cycle_started_at, phase_changed_at, absent_child_ids, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO van_trip_state (van_id, current_phase, cycle_started_at, phase_changed_at, absent_child_ids, updated_at, journey_active, journey_phase, journey_started_at, journey_ended_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(van_id) DO UPDATE SET
         current_phase = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.current_phase ELSE van_trip_state.current_phase END,
         cycle_started_at = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.cycle_started_at ELSE van_trip_state.cycle_started_at END,
         phase_changed_at = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.phase_changed_at ELSE van_trip_state.phase_changed_at END,
         absent_child_ids = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.absent_child_ids ELSE van_trip_state.absent_child_ids END,
+        journey_active = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.journey_active ELSE van_trip_state.journey_active END,
+        journey_phase = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.journey_phase ELSE van_trip_state.journey_phase END,
+        journey_started_at = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.journey_started_at ELSE van_trip_state.journey_started_at END,
+        journey_ended_at = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.journey_ended_at ELSE van_trip_state.journey_ended_at END,
         updated_at = CASE WHEN excluded.updated_at > van_trip_state.updated_at THEN excluded.updated_at ELSE van_trip_state.updated_at END
     `);
     for (const vts of Object.values(vanTripStateMap)) {
@@ -1031,7 +1039,11 @@ async function restoreFromFirebase() {
           vts.cycle_started_at || ts,
           vts.phase_changed_at || ts,
           typeof vts.absent_child_ids === 'string' ? vts.absent_child_ids : '[]',
-          ts
+          ts,
+          vts.journey_active ? 1 : 0,
+          vts.journey_phase || null,
+          vts.journey_started_at || null,
+          vts.journey_ended_at || null
         );
       }
     }
@@ -1275,7 +1287,11 @@ function initDatabase() {
       cycle_started_at TEXT NOT NULL,
       phase_changed_at TEXT NOT NULL,
       absent_child_ids TEXT NOT NULL DEFAULT '[]',
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      journey_active INTEGER NOT NULL DEFAULT 0,
+      journey_phase TEXT,
+      journey_started_at TEXT,
+      journey_ended_at TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_stl_parent_ts ON student_transit_logs(parent_id, timestamp);
     CREATE INDEX IF NOT EXISTS idx_stl_van_ts ON student_transit_logs(van_id, timestamp);
@@ -1286,22 +1302,19 @@ function initDatabase() {
   // Free any previously saved skip-capture photo storage from earlier builds
   try { db.exec(`DROP TABLE IF EXISTS skip_captures;`); } catch (e) {}
 
-  // Ensure username and pin columns exist
-  try {
-    db.exec(`ALTER TABLE users ADD COLUMN username TEXT;`);
-  } catch (e) {}
-  try {
-    db.exec(`ALTER TABLE users ADD COLUMN pin TEXT;`);
-  } catch (e) {}
-  try {
-    db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`);
-  } catch (e) {}
-  try {
-    db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`);
-  } catch (e) {}
-  try {
-    db.exec(`ALTER TABLE users ADD COLUMN notif_enabled INTEGER DEFAULT 1;`);
-  } catch (e) {}
+  // Ensure username, pin, journey, and telemetry columns exist
+  try { db.exec(`ALTER TABLE users ADD COLUMN username TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE users ADD COLUMN pin TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE users ADD COLUMN notif_enabled INTEGER DEFAULT 1;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_active INTEGER NOT NULL DEFAULT 0;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_phase TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_started_at TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_ended_at TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_locations ADD COLUMN speed REAL DEFAULT 0;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_locations ADD COLUMN heading REAL DEFAULT 0;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_locations ADD COLUMN journey_phase TEXT;`); } catch (e) {}
 
   // Restore snapshot if needed
   restoreBackupJson();
@@ -1424,7 +1437,11 @@ function getOrInitVanTripState(vanId, nowIso = new Date().toISOString()) {
       cycle_started_at: todayStartIso,
       phase_changed_at: nowIso,
       absentChildIds: [],
-      updated_at: nowIso
+      updated_at: nowIso,
+      journey_active: 0,
+      journey_phase: null,
+      journey_started_at: null,
+      journey_ended_at: null
     };
   }
 
@@ -1433,16 +1450,22 @@ function getOrInitVanTripState(vanId, nowIso = new Date().toISOString()) {
   let phaseChangedAt = row.phase_changed_at || nowIso;
   let absentChildIds = parseAbsentChildIds(row.absent_child_ids);
   let updatedAt = row.updated_at || nowIso;
+  let journeyActive = Number(row.journey_active || 0) === 1 ? 1 : 0;
+  let journeyPhase = row.journey_phase === 'morning' || row.journey_phase === 'afternoon' ? row.journey_phase : null;
+  let journeyStartedAt = row.journey_started_at || null;
+  let journeyEndedAt = row.journey_ended_at || null;
 
   // If still in Morning phase from an earlier calendar day, advance cycle start cleanly to today 00:00 IST.
   // If in Afternoon phase, NEVER auto-reset so the driver must finish all home drops first.
   if (currentPhase === 'morning' && cycleStartedAt < todayStartIso) {
     cycleStartedAt = todayStartIso;
     absentChildIds = [];
+    journeyActive = 0;
+    journeyPhase = null;
     updatedAt = nowIso;
     db.prepare(`
       UPDATE van_trip_state
-      SET cycle_started_at = ?, absent_child_ids = '[]', updated_at = ?
+      SET cycle_started_at = ?, absent_child_ids = '[]', journey_active = 0, journey_phase = NULL, updated_at = ?
       WHERE van_id = ?
     `).run(cycleStartedAt, updatedAt, vanId);
   }
@@ -1453,7 +1476,11 @@ function getOrInitVanTripState(vanId, nowIso = new Date().toISOString()) {
     cycle_started_at: cycleStartedAt,
     phase_changed_at: phaseChangedAt,
     absentChildIds,
-    updated_at: updatedAt
+    updated_at: updatedAt,
+    journey_active: journeyActive,
+    journey_phase: journeyPhase,
+    journey_started_at: journeyStartedAt,
+    journey_ended_at: journeyEndedAt
   };
 }
 
@@ -1504,11 +1531,18 @@ function evaluateAndAdvanceVanTrip(vanId, nowIso = new Date().toISOString()) {
 
   // Afternoon completed: start a fresh cycle strictly after the last logged timestamp so Morning resets cleanly
   const nextCycleStart = new Date(Math.max(Date.now(), Date.parse(nowIso) || Date.now()) + 10).toISOString();
+  const endedAfternoonJourney = (tripState.journey_active && tripState.journey_phase === 'afternoon') ? 'afternoon' : null;
   db.prepare(`
     UPDATE van_trip_state
-    SET current_phase = 'morning', cycle_started_at = ?, phase_changed_at = ?, absent_child_ids = '[]', updated_at = ?
+    SET current_phase = 'morning', cycle_started_at = ?, phase_changed_at = ?, absent_child_ids = '[]',
+        journey_active = 0, journey_phase = NULL, journey_ended_at = COALESCE(?, journey_ended_at), updated_at = ?
     WHERE van_id = ?
-  `).run(nextCycleStart, nowIso, nowIso, vanId);
+  `).run(nextCycleStart, nowIso, endedAfternoonJourney ? nowIso : null, nowIso, vanId);
+  if (endedAfternoonJourney) {
+    try {
+      db.prepare('UPDATE van_locations SET live = 0, journey_phase = NULL, updated_at = ? WHERE van_id = ?').run(nowIso, vanId);
+    } catch {}
+  }
   saveBackupJson();
   return {
     tripState: {
@@ -1517,10 +1551,77 @@ function evaluateAndAdvanceVanTrip(vanId, nowIso = new Date().toISOString()) {
       cycle_started_at: nextCycleStart,
       phase_changed_at: nowIso,
       absentChildIds: [],
+      journey_active: 0,
+      journey_phase: null,
+      journey_ended_at: endedAfternoonJourney ? nowIso : tripState.journey_ended_at,
       updated_at: nowIso
     },
-    transition: { from: 'afternoon', to: 'morning', reason: 'afternoon_completed' }
+    transition: { from: 'afternoon', to: 'morning', reason: 'afternoon_completed', endedJourneyPhase: endedAfternoonJourney }
   };
+}
+
+function getParentRecipientUserIdsForVan(vanId) {
+  if (!vanId) return [];
+  try {
+    return db.prepare(`
+      SELECT DISTINCT u.id
+      FROM children c
+      JOIN users u ON c.parent_id = u.id
+      WHERE c.van_id = ? AND u.role = 'parent' AND COALESCE(u.blocked, 0) = 0
+    `).all(vanId).map(r => r.id).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function notifyParentsOfVanJourney({ vanId, vanLabel, driverName, phase, eventType, now, skipPushAwait = true }) {
+  const ts = now || new Date().toISOString();
+  const modeLabel = phase === 'afternoon' ? 'Afternoon Journey' : 'Morning Journey';
+  const isStart = eventType === 'journey_started';
+  const timeStr = new Date(ts).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+  const title = isStart
+    ? `${phase === 'afternoon' ? '🌇' : '🌅'} ${vanLabel || 'Van'} Started ${modeLabel}`
+    : `🏁 ${vanLabel || 'Van'} Ended ${modeLabel}`;
+  const body = isStart
+    ? `${vanLabel || 'Van'} (${driverName || 'Driver'}) started the ${modeLabel} at ${timeStr}. View live location on the map.`
+    : `${vanLabel || 'Van'} (${driverName || 'Driver'}) ended the ${modeLabel} at ${timeStr}.`;
+
+  // Strictly notify ONLY parents assigned to this van (never Staff or Admin)
+  const parentIds = getParentRecipientUserIdsForVan(vanId);
+  if (parentIds.length > 0) {
+    const insertNotif = db.prepare(`
+      INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `);
+    for (const pid of parentIds) {
+      insertNotif.run(generateId('notif'), pid, vanId, vanLabel || 'Van', eventType, ts, body, ts);
+    }
+
+    const pushPromise = dispatchWebPushToUsers(parentIds, {
+      title,
+      body,
+      tag: `campusride-journey-${vanId}-${phase}-${eventType}`,
+      url: '/parent/mobile',
+      eventType,
+      journeyPhase: phase,
+      vanId,
+      timestamp: ts
+    }).catch(() => {});
+    if (!skipPushAwait) await pushPromise;
+  }
+
+  broadcastEvent(eventType, {
+    vanId,
+    vanLabel: vanLabel || 'Van',
+    driverName: driverName || 'Driver',
+    phase,
+    title,
+    body,
+    parentIds,
+    journeyActive: isStart,
+    timestamp: ts
+  });
+  return parentIds;
 }
 
 function resolveStudentLocationType(vanId, action, requestedLocation, nowIso) {
@@ -3310,16 +3411,23 @@ const server = http.createServer(async (req, res) => {
           throw txErr;
         }
 
-        // Auto-drop at School: when a transport van enters campus gate, mark all currently Morning Picked Up students as Dropped at School
+        // Auto-drop at School & Auto-pickup fallback + Automatic Journey End on Campus Exit
         let autoDroppedCount = 0;
+        let autoPickedUpCount = 0;
         let tripTransition = null;
-        if (resolvedType === 'entry' && driver.type === 'van') {
+        let journeyEnded = null;
+
+        if (driver.type === 'van') {
           const vanTripState = getOrInitVanTripState(driver.id, now);
-          if (vanTripState.current_phase === 'morning') {
-            const vanChildren = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ?').all(driver.id);
+          const absentSet = new Set(vanTripState.absentChildIds || []);
+          const vanChildren = db.prepare('SELECT id, parent_id, name, van_id, van_label FROM children WHERE van_id = ?').all(driver.id);
+
+          if (resolvedType === 'entry' && vanTripState.current_phase === 'morning') {
+            // Morning Campus Entry: auto-drop ALL remaining active (non-absent) students not yet dropped at school
             for (const ch of vanChildren) {
+              if (absentSet.has(ch.id)) continue;
               const morningLatest = getChildCycleTripState(ch.id, 'morning', vanTripState.cycle_started_at);
-              if (morningLatest && morningLatest.event_type === 'picked_up') {
+              if (!morningLatest || morningLatest.event_type !== 'dropped') {
                 await recordStudentTransitEvent({
                   child: ch,
                   vanId: driver.id,
@@ -3338,6 +3446,69 @@ const server = http.createServer(async (req, res) => {
             }
             const evalRes = evaluateAndAdvanceVanTrip(driver.id, now);
             tripTransition = evalRes.transition;
+          } else if (resolvedType === 'exit') {
+            const isClosingMorningJourney = Boolean(vanTripState.journey_active && vanTripState.journey_phase === 'morning');
+
+            // Afternoon Campus Exit (when not closing an already-open morning journey):
+            // auto-mark all remaining non-absent students as Picked Up from School if forgotten
+            if (!isClosingMorningJourney && vanTripState.current_phase === 'afternoon') {
+              for (const ch of vanChildren) {
+                if (absentSet.has(ch.id)) continue;
+                const afternoonLatest = getChildCycleTripState(ch.id, 'afternoon', vanTripState.cycle_started_at);
+                if (!afternoonLatest || (afternoonLatest.event_type !== 'picked_up' && afternoonLatest.event_type !== 'dropped')) {
+                  await recordStudentTransitEvent({
+                    child: ch,
+                    vanId: driver.id,
+                    vanLabel: driver.label,
+                    driverName: driver.driver_name,
+                    action: 'picked_up',
+                    locationType: 'school',
+                    tripPeriod: 'afternoon',
+                    markedBy: `Gate Auto-Pickup (${scannedBy})`,
+                    now,
+                    skipBackup: true,
+                    skipPushAwait: true
+                  });
+                  autoPickedUpCount++;
+                }
+              }
+            }
+
+            // Automatic End Journey on Campus Exit:
+            // - Morning Journey always ends automatically on campus Exit.
+            // - Afternoon Journey ends automatically if no remaining students still need home drop-off; otherwise stays live while delivering home and auto-ends on final drop.
+            if (vanTripState.journey_active) {
+              const latestStateAfterPickup = getOrInitVanTripState(driver.id, now);
+              const pendingAfternoonDrops = latestStateAfterPickup.current_phase === 'afternoon'
+                ? vanChildren.filter(ch => {
+                    if (absentSet.has(ch.id)) return false;
+                    const row = getChildCycleTripState(ch.id, 'afternoon', latestStateAfterPickup.cycle_started_at);
+                    return !row || row.event_type !== 'dropped';
+                  }).length
+                : 0;
+
+              if (isClosingMorningJourney || pendingAfternoonDrops === 0) {
+                const endedPhase = vanTripState.journey_phase || (isClosingMorningJourney ? 'morning' : latestStateAfterPickup.current_phase);
+                db.prepare(`
+                  UPDATE van_trip_state
+                  SET journey_active = 0, journey_phase = NULL, journey_ended_at = ?, updated_at = ?
+                  WHERE van_id = ?
+                `).run(now, now, driver.id);
+                try {
+                  db.prepare('UPDATE van_locations SET live = 0, journey_phase = NULL, updated_at = ? WHERE van_id = ?').run(now, driver.id);
+                } catch {}
+                journeyEnded = { phase: endedPhase, endedAt: now };
+                notifyParentsOfVanJourney({
+                  vanId: driver.id,
+                  vanLabel: driver.label,
+                  driverName: driver.driver_name,
+                  phase: endedPhase,
+                  eventType: 'journey_ended',
+                  now,
+                  skipPushAwait: true
+                }).catch(() => {});
+              }
+            }
           }
         }
 
@@ -3345,7 +3516,9 @@ const server = http.createServer(async (req, res) => {
           success: true,
           event_type: resolvedType,
           autoDroppedCount,
+          autoPickedUpCount,
           tripTransition,
+          journeyEnded,
           driver: {
             id: driver.id,
             label: driver.label,
@@ -3820,6 +3993,17 @@ const server = http.createServer(async (req, res) => {
         });
 
         const { tripState: nextTripState, transition } = evaluateAndAdvanceVanTrip(resolvedVanId || '', now);
+        if (transition && transition.endedJourneyPhase && resolvedVanId) {
+          notifyParentsOfVanJourney({
+            vanId: resolvedVanId,
+            vanLabel,
+            driverName,
+            phase: transition.endedJourneyPhase,
+            eventType: 'journey_ended',
+            now,
+            skipPushAwait: true
+          }).catch(() => {});
+        }
 
         return sendJson(res, 200, {
           success: true,
@@ -3831,6 +4015,8 @@ const server = http.createServer(async (req, res) => {
           tripPhase: nextTripState.current_phase,
           cycleStartedAt: nextTripState.cycle_started_at,
           absentChildIds: nextTripState.absentChildIds,
+          journeyActive: Boolean(nextTripState.journey_active),
+          journeyPhase: nextTripState.journey_phase || null,
           transition,
           timestamp: now
         });
@@ -3907,6 +4093,17 @@ const server = http.createServer(async (req, res) => {
         }
 
         const { tripState: nextTripState, transition } = evaluateAndAdvanceVanTrip(vanId, now);
+        if (transition && transition.endedJourneyPhase) {
+          notifyParentsOfVanJourney({
+            vanId,
+            vanLabel,
+            driverName,
+            phase: transition.endedJourneyPhase,
+            eventType: 'journey_ended',
+            now,
+            skipPushAwait: true
+          }).catch(() => {});
+        }
         if (updated.length > 0 && !transition) {
           saveBackupJson();
         }
@@ -3919,10 +4116,64 @@ const server = http.createServer(async (req, res) => {
           tripPhase: nextTripState.current_phase,
           cycleStartedAt: nextTripState.cycle_started_at,
           absentChildIds: nextTripState.absentChildIds,
+          journeyActive: Boolean(nextTripState.journey_active),
+          journeyPhase: nextTripState.journey_phase || null,
           transition,
           updatedCount: updated.length,
           skippedCount,
           logs: updated,
+          timestamp: now
+        });
+      }
+
+      // DRIVER: Start Journey manually (separate Morning vs Afternoon Journey) -> notifies Parents ONLY & turns on Live GPS
+      if (pathname === '/api/driver/journey/start' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role !== 'driver' && user.role !== 'staff') return sendError(res, 403, 'Driver access required.');
+        const body = await readJsonBody(req);
+        const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
+        if (!vanId) return sendError(res, 400, 'vanId is required');
+
+        const van = db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId);
+        if (!van) return sendError(res, 404, 'Assigned van not found');
+
+        const now = new Date().toISOString();
+        const vanTripState = getOrInitVanTripState(vanId, now);
+        const requestedPhase = (body.phase || body.tripMode || '').trim().toLowerCase();
+        const journeyPhase = (requestedPhase === 'morning' || requestedPhase === 'afternoon')
+          ? requestedPhase
+          : vanTripState.current_phase;
+
+        db.prepare(`
+          UPDATE van_trip_state
+          SET journey_active = 1, journey_phase = ?, journey_started_at = ?, journey_ended_at = NULL, updated_at = ?
+          WHERE van_id = ?
+        `).run(journeyPhase, now, now, vanId);
+
+        try {
+          db.prepare('UPDATE van_locations SET live = 1, journey_phase = ?, updated_at = ? WHERE van_id = ?').run(journeyPhase, now, vanId);
+        } catch {}
+
+        saveBackupJson();
+
+        notifyParentsOfVanJourney({
+          vanId,
+          vanLabel: van.label,
+          driverName: van.driver_name || user.display_name || user.username || 'Driver',
+          phase: journeyPhase,
+          eventType: 'journey_started',
+          now,
+          skipPushAwait: true
+        }).catch(() => {});
+
+        return sendJson(res, 200, {
+          success: true,
+          vanId,
+          vanLabel: van.label,
+          tripPhase: vanTripState.current_phase,
+          journeyActive: true,
+          journeyPhase,
+          journeyStartedAt: now,
           timestamp: now
         });
       }
@@ -4272,6 +4523,20 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        const tripStates = [];
+        for (const vid of myVanIds) {
+          const ts = getOrInitVanTripState(vid);
+          tripStates.push({
+            van_id: vid,
+            current_phase: ts.current_phase,
+            journey_active: Boolean(ts.journey_active),
+            journey_phase: ts.journey_phase,
+            journey_started_at: ts.journey_started_at,
+            journey_ended_at: ts.journey_ended_at
+          });
+        }
+        const parentRow = db.prepare('SELECT address, address_lat, address_lng FROM parents WHERE user_id = ?').get(user.id) || null;
+
         return sendJson(res, 200, {
           van,
           vans,
@@ -4279,35 +4544,70 @@ const server = http.createServer(async (req, res) => {
           children: enrichedChildren,
           isCampusPresent,
           pickupDropLogs,
-          gateLogs
+          gateLogs,
+          tripStates,
+          parentAddress: parentRow
         });
       }
 
       // LIVE GPS: Update position from driver device (§7.8)
       if (pathname === '/api/location/update' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        const { vanId, lat, lng } = await readJsonBody(req);
-        if (!vanId || lat === undefined || lng === undefined) return sendError(res, 400, 'vanId, lat and lng are required');
+        const body = await readJsonBody(req);
+        const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
+        const lat = Number(body.lat);
+        const lng = Number(body.lng);
+        const speed = Number.isFinite(Number(body.speed)) ? Number(body.speed) : 0;
+        const heading = Number.isFinite(Number(body.heading)) ? Number(body.heading) : 0;
+        if (!vanId || !Number.isFinite(lat) || !Number.isFinite(lng)) return sendError(res, 400, 'vanId, valid lat and lng are required');
 
         const now = new Date().toISOString();
-        db.prepare(`
-          INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at)
-          VALUES (?, (SELECT label FROM drivers WHERE id = ?), ?, ?, 1, ?)
-          ON CONFLICT(van_id) DO UPDATE SET lat = excluded.lat, lng = excluded.lng, live = 1, updated_at = excluded.updated_at
-        `).run(vanId, vanId, lat, lng, now);
+        const vanTripState = getOrInitVanTripState(vanId, now);
+        const vanRow = db.prepare('SELECT label, driver_name, van_no FROM drivers WHERE id = ?').get(vanId);
+        const jPhase = vanTripState.journey_phase || vanTripState.current_phase;
 
-        const payload = { van_id: vanId, lat, lng, live: 1, updated_at: now };
+        db.prepare(`
+          INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at, speed, heading, journey_phase)
+          VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+          ON CONFLICT(van_id) DO UPDATE SET
+            van_label = COALESCE(excluded.van_label, van_locations.van_label),
+            lat = excluded.lat,
+            lng = excluded.lng,
+            live = 1,
+            updated_at = excluded.updated_at,
+            speed = excluded.speed,
+            heading = excluded.heading,
+            journey_phase = excluded.journey_phase
+        `).run(vanId, (vanRow && vanRow.label) || null, lat, lng, now, speed, heading, jPhase);
+
+        const payload = {
+          van_id: vanId,
+          van_label: (vanRow && vanRow.label) || 'Van',
+          driver_name: (vanRow && vanRow.driver_name) || '',
+          van_no: (vanRow && vanRow.van_no) || '',
+          lat,
+          lng,
+          speed,
+          heading,
+          live: 1,
+          journey_active: Boolean(vanTripState.journey_active),
+          journey_phase: jPhase,
+          updated_at: now
+        };
         broadcastEvent('location_update', payload);
         pushToFirebase(`van_locations/${vanId}`, payload);
-        return sendJson(res, 200, { success: true });
+        return sendJson(res, 200, { success: true, location: payload });
       }
 
       // LIVE GPS: Get all van locations (§7.10)
       if (pathname === '/api/locations' && req.method === 'GET') {
         const locations = db.prepare(`
-          SELECT vl.*, d.driver_name, d.van_no, d.phone 
+          SELECT vl.*, d.label as driver_label, d.driver_name, d.van_no, d.phone,
+                 vts.current_phase, vts.journey_active, vts.journey_phase as active_journey_phase,
+                 vts.journey_started_at, vts.journey_ended_at
           FROM van_locations vl
           LEFT JOIN drivers d ON vl.van_id = d.id
+          LEFT JOIN van_trip_state vts ON vl.van_id = vts.van_id
         `).all();
         return sendJson(res, 200, { locations });
       }
@@ -4325,9 +4625,10 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true });
       }
 
-      // PARENT: Get notifications (§7.9)
+      // PARENT: Get notifications (§7.9) — strictly restricted to parents so staff/admin never receive parent/journey alerts
       if (pathname === '/api/notifications' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role !== 'parent') return sendJson(res, 200, { notifications: [] });
         const notifications = db.prepare(`
           SELECT * FROM parent_notifications 
           WHERE parent_id = ? 
@@ -4477,7 +4778,11 @@ const server = http.createServer(async (req, res) => {
           lastGateEvent: lastGate ? lastGate.event_type : null,
           tripPhase: vanTripState.current_phase,
           cycleStartedAt: vanTripState.cycle_started_at,
-          absentChildIds: vanTripState.absentChildIds
+          absentChildIds: vanTripState.absentChildIds,
+          journeyActive: Boolean(vanTripState.journey_active),
+          journeyPhase: vanTripState.journey_phase || null,
+          journeyStartedAt: vanTripState.journey_started_at || null,
+          journeyEndedAt: vanTripState.journey_ended_at || null
         });
       }
 

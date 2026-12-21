@@ -14,6 +14,137 @@ class DriverHomePage {
   static absentChildIds = null;
   static isCampusPresent = false;
   static isTransitioning = false;
+  static journeyActive = false;
+  static journeyPhase = null;
+  static journeyStartedAt = null;
+  static gpsWatchId = null;
+  static lastGpsSentAt = 0;
+  static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied'
+  static hasAttachedSSE = false;
+
+  static startGpsWatch() {
+    if (!DriverHomePage.currentVanId || !navigator.geolocation) {
+      if (!navigator.geolocation) DriverHomePage.gpsStatus = 'denied';
+      return;
+    }
+    if (DriverHomePage.gpsWatchId !== null) return;
+    DriverHomePage.gpsStatus = 'acquiring';
+
+    const pushCoords = (pos) => {
+      if (!pos || !pos.coords || !DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
+      const now = Date.now();
+      if (now - DriverHomePage.lastGpsSentAt < 3000) return;
+      DriverHomePage.lastGpsSentAt = now;
+      DriverHomePage.gpsStatus = 'live';
+      const badgeEl = document.getElementById('driver-gps-lock-pill');
+      if (badgeEl) {
+        badgeEl.textContent = '📡 GPS Live';
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-100 text-[10px] font-black border border-emerald-300/40';
+      }
+      window.api.request('/api/location/update', {
+        method: 'POST',
+        body: JSON.stringify({
+          vanId: DriverHomePage.currentVanId,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          speed: pos.coords.speed || 0,
+          heading: pos.coords.heading || 0
+        })
+      }).catch(() => {});
+    };
+
+    try {
+      navigator.geolocation.getCurrentPosition(pushCoords, () => {}, {
+        enableHighAccuracy: true,
+        maximumAge: 3000,
+        timeout: 10000
+      });
+      DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
+        pushCoords,
+        (err) => {
+          if (err && err.code === 1) {
+            DriverHomePage.gpsStatus = 'denied';
+            const badgeEl = document.getElementById('driver-gps-lock-pill');
+            if (badgeEl) badgeEl.textContent = '⚠️ Allow Location';
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
+      );
+    } catch {
+      DriverHomePage.gpsStatus = 'denied';
+    }
+  }
+
+  static stopGpsWatch() {
+    if (DriverHomePage.gpsWatchId !== null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(DriverHomePage.gpsWatchId); } catch {}
+    }
+    DriverHomePage.gpsWatchId = null;
+    DriverHomePage.gpsStatus = 'idle';
+  }
+
+  static renderJourneyControlHtml(mode) {
+    if (DriverHomePage.journeyActive) {
+      const activePhase = DriverHomePage.journeyPhase || mode || 'morning';
+      const isAfternoon = activePhase === 'afternoon';
+      const startedTime = DriverHomePage.formatTimeShort(DriverHomePage.journeyStartedAt) || 'Now';
+      const gradCls = isAfternoon
+        ? 'from-indigo-600 via-violet-600 to-purple-600 shadow-indigo-600/25'
+        : 'from-emerald-600 via-teal-600 to-green-600 shadow-emerald-600/25';
+      const endHint = isAfternoon
+        ? 'Auto-picks up on Campus Exit • Ends when all dropped at Home'
+        : 'Live on Parent & Staff maps • Ends automatically on Campus Exit';
+      return `
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
+              <span class="animate-pulse">${isAfternoon ? '🌇' : '🌅'}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-black text-sm leading-tight">${isAfternoon ? 'Afternoon Journey Live' : 'Morning Journey Live'}</span>
+                <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">Started ${startedTime}</span>
+              </div>
+              <p class="text-[11px] text-white/90 mt-0.5 leading-snug">${endHint}</p>
+            </div>
+          </div>
+          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[10px] font-black border border-white/30 shrink-0">
+            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : DriverHomePage.gpsStatus === 'denied' ? '⚠️ Allow GPS' : '📡 Starting GPS'}
+          </span>
+        </div>
+      `;
+    }
+
+    const isAfternoon = mode === 'afternoon';
+    const btnGrad = isAfternoon
+      ? 'from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-indigo-600/25'
+      : 'from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 shadow-amber-500/25';
+    return `
+      <button
+        type="button"
+        id="driver-start-journey-btn"
+        data-journey-phase="${isAfternoon ? 'afternoon' : 'morning'}"
+        class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r ${btnGrad} text-white font-black shadow-lg active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
+      >
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
+            ${isAfternoon ? '🌇' : '🚀'}
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm sm:text-base font-black leading-tight">
+              ${isAfternoon ? 'Start Afternoon Journey' : 'Start Morning Journey'}
+            </div>
+            <div class="text-[11px] font-semibold text-white/90 mt-0.5 truncate">
+              ${isAfternoon
+                ? 'Notify parents & share live GPS from School'
+                : 'Tap before picking first child • Auto-ends on Exit'}
+            </div>
+          </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-xl bg-white/20 text-xs font-black shrink-0">Start →</span>
+      </button>
+    `;
+  }
 
   static getSavedPhase(vanId) {
     if (!vanId) return 'morning';
@@ -365,6 +496,7 @@ class DriverHomePage {
 
     return `
       <div class="space-y-3">
+        ${DriverHomePage.renderJourneyControlHtml(mode)}
         <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl">
           <button type="button" id="driver-mode-morning-btn" class="${tabBtnCls(mode === 'morning', 'amber')}">
             <span>${mode === 'morning' ? '🌅' : '🔒'}</span><span>Morning Trip</span>
@@ -637,6 +769,14 @@ class DriverHomePage {
             DriverHomePage.tripMode = res.tripPhase;
             DriverHomePage.savePhase(vanId, res.tripPhase);
           }
+          DriverHomePage.journeyActive = Boolean(res.journeyActive);
+          DriverHomePage.journeyPhase = res.journeyPhase || null;
+          DriverHomePage.journeyStartedAt = res.journeyStartedAt || null;
+          if (DriverHomePage.journeyActive) {
+            DriverHomePage.startGpsWatch();
+          } else {
+            DriverHomePage.stopGpsWatch();
+          }
           if (Array.isArray(res.absentChildIds)) {
             DriverHomePage.saveAbsentSet(vanId, new Set(res.absentChildIds));
           }
@@ -751,6 +891,14 @@ class DriverHomePage {
       if (res && Array.isArray(res.students)) {
         DriverHomePage.isCampusPresent = Boolean(res.isCampusPresent);
         DriverHomePage.cachedStudents = res.students;
+        DriverHomePage.journeyActive = Boolean(res.journeyActive);
+        DriverHomePage.journeyPhase = res.journeyPhase || null;
+        DriverHomePage.journeyStartedAt = res.journeyStartedAt || null;
+        if (DriverHomePage.journeyActive) {
+          DriverHomePage.startGpsWatch();
+        } else {
+          DriverHomePage.stopGpsWatch();
+        }
         if (Array.isArray(res.absentChildIds)) {
           DriverHomePage.saveAbsentSet(vanId, new Set(res.absentChildIds));
         }
@@ -828,6 +976,11 @@ class DriverHomePage {
         window.showToast(`🏠 ${count} student(s) marked Dropped at Home!`, 'success');
       }
 
+      if (res.journeyActive === false) {
+        DriverHomePage.journeyActive = false;
+        DriverHomePage.journeyPhase = null;
+        DriverHomePage.stopGpsWatch();
+      }
       if (res.transition) {
         await DriverHomePage.playTripTransitionAnimation(res.transition);
       } else {
@@ -844,11 +997,40 @@ class DriverHomePage {
   }
 
   static bindTripBulkControls() {
+    const startJourneyBtn = document.getElementById('driver-start-journey-btn');
     const morningBtn = document.getElementById('driver-mode-morning-btn');
     const afternoonBtn = document.getElementById('driver-mode-afternoon-btn');
     const dropSchoolBtn = document.getElementById('driver-bulk-drop-school-btn');
     const pickupSchoolBtn = document.getElementById('driver-bulk-pickup-school-btn');
     const dropHomeBtn = document.getElementById('driver-bulk-drop-home-btn');
+
+    if (startJourneyBtn) {
+      startJourneyBtn.onclick = async () => {
+        const vanId = DriverHomePage.currentVanId;
+        const phase = startJourneyBtn.getAttribute('data-journey-phase') || DriverHomePage.tripMode || 'morning';
+        if (!vanId) return;
+        startJourneyBtn.disabled = true;
+        startJourneyBtn.innerHTML = `<div class="flex items-center gap-2 font-black text-sm"><span class="animate-spin">⏳</span><span>Starting ${phase === 'afternoon' ? 'Afternoon' : 'Morning'} Journey...</span></div>`;
+        try {
+          const res = await window.api.request('/api/driver/journey/start', {
+            method: 'POST',
+            body: JSON.stringify({ vanId, phase })
+          });
+          DriverHomePage.journeyActive = true;
+          DriverHomePage.journeyPhase = res.journeyPhase || phase;
+          DriverHomePage.journeyStartedAt = res.journeyStartedAt || new Date().toISOString();
+          DriverHomePage.startGpsWatch();
+          window.showToast(
+            `${phase === 'afternoon' ? '🌇 Afternoon' : '🌅 Morning'} Journey Started! Parents notified & Live GPS active.`,
+            'success'
+          );
+          DriverHomePage.updateStudentsDOM();
+        } catch (err) {
+          window.showToast(err.message || 'Could not start journey', 'error');
+          DriverHomePage.updateStudentsDOM();
+        }
+      };
+    }
 
     if (morningBtn) {
       morningBtn.onclick = () => {
@@ -987,6 +1169,11 @@ class DriverHomePage {
             window.showToast(`${icon} ${student.name} Dropped ${locText}! Parent notified.`, 'success');
           }
 
+          if (res.journeyActive === false) {
+            DriverHomePage.journeyActive = false;
+            DriverHomePage.journeyPhase = null;
+            DriverHomePage.stopGpsWatch();
+          }
           if (res.transition) {
             await DriverHomePage.playTripTransitionAnimation(res.transition);
           } else {
@@ -1066,6 +1253,32 @@ class DriverHomePage {
           });
         }
       };
+    }
+
+    if (!DriverHomePage.hasAttachedSSE && window.api && typeof window.api.on === 'function') {
+      DriverHomePage.hasAttachedSSE = true;
+      window.api.connectSSE();
+
+      window.api.on('journey_ended', (payload) => {
+        if (!payload || (DriverHomePage.currentVanId && payload.vanId !== DriverHomePage.currentVanId)) return;
+        DriverHomePage.journeyActive = false;
+        DriverHomePage.journeyPhase = null;
+        DriverHomePage.stopGpsWatch();
+        window.showToast('🏁 Campus Exit detected — Journey ended & GPS stopped automatically.', 'info');
+        DriverHomePage.refreshStudentsFromServer({ silentTransition: true });
+      });
+
+      window.api.on('scan_recorded', (data) => {
+        if (!data || !data.driver || !DriverHomePage.currentVanId || data.driver.id !== DriverHomePage.currentVanId) return;
+        if (data.journeyEnded || data.event_type === 'exit' || data.event_type === 'entry') {
+          if (data.journeyEnded) {
+            DriverHomePage.journeyActive = false;
+            DriverHomePage.journeyPhase = null;
+            DriverHomePage.stopGpsWatch();
+          }
+          DriverHomePage.refreshStudentsFromServer({ silentTransition: Boolean(data.tripTransition) });
+        }
+      });
     }
   }
 }
