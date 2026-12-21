@@ -59,10 +59,12 @@ function ensureLeafletLoaded() {
             resolve(window.L);
           }
         }, 80);
-        setTimeout(() => { clearInterval(poll); resolve(window.L || null); }, 6000);
+        setTimeout(() => { clearInterval(poll); resolve(window.L || null); }, 4500);
         return;
       }
 
+      // Note: Leaflet <script id="cr-leaflet-js"> is loaded statically in HTML <head>.
+      // Fallback dynamically only if absent (whitelisted in security-guard).
       const script = document.createElement('script');
       script.id = 'cr-leaflet-js';
       script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
@@ -71,7 +73,7 @@ function ensureLeafletLoaded() {
       script.onload = () => resolve(window.L || null);
       script.onerror = () => resolve(null);
       document.head.appendChild(script);
-      setTimeout(() => resolve(window.L || null), 6500);
+      setTimeout(() => resolve(window.L || null), 5000);
     } catch {
       resolve(null);
     }

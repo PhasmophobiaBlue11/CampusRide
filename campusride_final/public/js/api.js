@@ -39,6 +39,10 @@ class ApiClient {
     this.token = token;
     if (token) {
       localStorage.setItem(key, token);
+      try {
+        localStorage.removeItem('cr_sec_lock_until');
+        if (window.CampusRideSecurity) window.CampusRideSecurity.clearCooldown();
+      } catch {}
       this.connectSSE();
     } else {
       localStorage.removeItem(key);

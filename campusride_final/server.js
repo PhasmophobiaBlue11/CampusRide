@@ -1567,7 +1567,10 @@ function getParentRecipientUserIdsForVan(vanId) {
       SELECT DISTINCT u.id
       FROM children c
       JOIN users u ON c.parent_id = u.id
-      WHERE c.van_id = ? AND u.role = 'parent' AND COALESCE(u.blocked, 0) = 0
+      JOIN parents p ON p.user_id = u.id
+      WHERE c.van_id = ?
+        AND u.role NOT IN ('admin', 'staff', 'driver')
+        AND COALESCE(u.blocked, 0) = 0
     `).all(vanId).map(r => r.id).filter(Boolean);
   } catch {
     return [];
@@ -4129,7 +4132,9 @@ const server = http.createServer(async (req, res) => {
       // DRIVER: Start Journey manually (separate Morning vs Afternoon Journey) -> notifies Parents ONLY & turns on Live GPS
       if (pathname === '/api/driver/journey/start' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        if (user.role !== 'driver' && user.role !== 'staff') return sendError(res, 403, 'Driver access required.');
+        const isDriverAccount = Boolean(user.driverProfile || user.role === 'driver');
+        const isStaffAccount = Boolean(user.role !== 'admin' && (user.role === 'staff' || user.staffProfile));
+        if (!isDriverAccount && !isStaffAccount) return sendError(res, 403, 'Driver access required.');
         const body = await readJsonBody(req);
         const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
         if (!vanId) return sendError(res, 400, 'vanId is required');
@@ -4628,7 +4633,8 @@ const server = http.createServer(async (req, res) => {
       // PARENT: Get notifications (§7.9) — strictly restricted to parents so staff/admin never receive parent/journey alerts
       if (pathname === '/api/notifications' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
-        if (user.role !== 'parent') return sendJson(res, 200, { notifications: [] });
+        const isParentAccount = Boolean((user.parentProfile || user.role === 'parent') && user.role !== 'admin' && user.role !== 'staff' && !user.driverProfile);
+        if (!isParentAccount) return sendJson(res, 200, { notifications: [] });
         const notifications = db.prepare(`
           SELECT * FROM parent_notifications 
           WHERE parent_id = ? 

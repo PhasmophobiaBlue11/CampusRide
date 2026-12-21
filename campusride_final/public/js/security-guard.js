@@ -4,14 +4,14 @@
   window.__crSecurityGuardActive = true;
 
   const LOCK_KEY = 'cr_sec_lock_until';
-  const LOCK_DURATION_MS = 45000;
+  const LOCK_DURATION_MS = 30000; // Exact 30-second cooldown
   const ROLE_LIST = ['admin', 'staff', 'driver', 'parent'];
 
   function isNativeApkWebView() {
     try {
       if (window.CampusRideAndroid) return true;
       const ua = navigator.userAgent || '';
-      if (/;\s*wv\)/i.test(ua)) return true;
+      if (/;\s*wv\)/i.test(ua) || /CampusRideNativeAPK/i.test(ua)) return true;
     } catch {}
     return false;
   }
@@ -32,8 +32,8 @@
   }
 
   let kicked = false;
-  let probeTimer = null;
   let observer = null;
+  let roleWatcher = null;
 
   function escapeHtml(str) {
     return String(str || '')
@@ -94,6 +94,8 @@
       for (const k of toRemove) localStorage.removeItem(k);
       if (setCooldown) {
         localStorage.setItem(LOCK_KEY, String(Date.now() + LOCK_DURATION_MS));
+      } else {
+        localStorage.removeItem(LOCK_KEY);
       }
     } catch {}
     try {
@@ -101,99 +103,75 @@
     } catch {}
   }
 
-  function renderLockoutScreen(reason, untilTs) {
+  // Expose helper so fresh login clears any old lockout state and never re-blocks without a new tamper attempt
+  window.CampusRideSecurity = {
+    clearCooldown: function () {
+      try { localStorage.removeItem(LOCK_KEY); } catch {}
+      kicked = false;
+    }
+  };
+
+  function renderLockoutOverlay(reason, untilTs) {
     const secs = Math.max(1, Math.ceil((untilTs - Date.now()) / 1000));
-    const safeReason = escapeHtml(reason || 'Inspection or code modification attempt detected.');
-    const targetUrl = lockedRole ? `/${lockedRole}` : '/';
+    const safeReason = escapeHtml(reason || 'Inspecting or editing CampusRide code detected.');
 
-    const html = `
-      <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Access Blocked — CampusRide Security</title>
-        <style>
-          * { box-sizing: border-box; user-select: none; }
-          html, body {
-            margin: 0; padding: 0; min-height: 100vh;
-            background: radial-gradient(circle at top, #1f0a14 0%, #060913 65%);
-            color: #f8fafc;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            display: flex; align-items: center; justify-content: center;
-          }
-          .card {
-            width: min(92vw, 460px);
-            background: rgba(15, 23, 42, 0.92);
-            border: 1px solid rgba(239, 68, 68, 0.45);
-            border-radius: 22px;
-            padding: 28px 24px;
-            text-align: center;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
-          }
-          .badge {
-            width: 64px; height: 64px; margin: 0 auto 16px;
-            border-radius: 18px;
-            background: rgba(239, 68, 68, 0.16);
-            border: 1px solid rgba(248, 113, 113, 0.5);
-            display: flex; align-items: center; justify-content: center;
-            color: #f87171;
-          }
-          h1 { margin: 0 0 8px; font-size: 20px; font-weight: 800; color: #fecaca; }
-          p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.55; color: #cbd5e1; }
-          .reason {
-            background: rgba(239, 68, 68, 0.12);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: #fca5a5;
-            border-radius: 12px;
-            padding: 10px 12px;
-            font-size: 12px;
-            font-weight: 700;
-            margin-bottom: 16px;
-          }
-          .timer { font-size: 12px; color: #94a3b8; font-weight: 600; }
-        </style>
-      </head>
-      <body>
-        <div class="card">
-          <div class="badge">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-          </div>
-          <h1>Session Kicked — Security Alert</h1>
-          <p>Inspecting Developer Tools, viewing source code, or modifying the CampusRide page is strictly prohibited. Your session has been terminated and logged.</p>
-          <div class="reason">${safeReason}</div>
-          <div class="timer" id="cr-sec-cd">Close Developer Tools. Access resets in ${secs}s...</div>
-        </div>
-      </body>
-    `;
+    const mountOverlay = function () {
+      try {
+        const appEl = document.getElementById('app');
+        if (appEl) appEl.style.display = 'none';
+        const lgModal = document.getElementById('language-gate-modal');
+        if (lgModal) lgModal.remove();
+        const prev = document.getElementById('cr-security-lockout');
+        if (prev) prev.remove();
 
-    try {
-      if (document.documentElement) {
-        document.documentElement.innerHTML = html;
-      }
-      const cdEl = document.getElementById('cr-sec-cd');
-      const iv = setInterval(function () {
-        const left = Math.ceil((untilTs - Date.now()) / 1000);
-        if (left <= 0) {
-          clearInterval(iv);
-          try {
-            localStorage.removeItem(LOCK_KEY);
-            window.location.replace(targetUrl);
-          } catch {}
-          return;
-        }
-        if (cdEl) cdEl.textContent = 'Close Developer Tools. Access resets in ' + left + 's...';
-      }, 1000);
-    } catch {}
+        const overlay = document.createElement('div');
+        overlay.id = 'cr-security-lockout';
+        overlay.style.cssText =
+          'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;' +
+          'background:radial-gradient(circle at top,#1f0a14 0%,#060913 70%);color:#f8fafc;' +
+          'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;user-select:none;';
+        overlay.innerHTML =
+          '<div style="width:min(92vw,440px);background:rgba(15,23,42,0.96);border:1px solid rgba(239,68,68,0.45);border-radius:22px;padding:28px 24px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.7);">' +
+            '<div style="width:60px;height:60px;margin:0 auto 14px;border-radius:16px;background:rgba(239,68,68,0.16);border:1px solid rgba(248,113,113,0.5);display:flex;align-items:center;justify-content:center;color:#f87171;">' +
+              '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+                '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>' +
+                '<line x1="12" y1="8" x2="12" y2="12"></line>' +
+                '<line x1="12" y1="16" x2="12.01" y2="16"></line>' +
+              '</svg>' +
+            '</div>' +
+            '<h1 style="margin:0 0 8px;font-size:20px;font-weight:800;color:#fecaca;">Session Blocked (30s)</h1>' +
+            '<p style="margin:0 0 14px;font-size:13px;line-height:1.55;color:#cbd5e1;">Inspecting Developer Tools or attempting to edit CampusRide code is prohibited. You can sign in again once the 30-second cooldown finishes.</p>' +
+            '<div style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#fca5a5;border-radius:12px;padding:10px 12px;font-size:12px;font-weight:700;margin-bottom:14px;">' + safeReason + '</div>' +
+            '<div id="cr-sec-cd" style="font-size:12px;color:#94a3b8;font-weight:600;">Access resets in ' + secs + 's...</div>' +
+          '</div>';
+        (document.body || document.documentElement).appendChild(overlay);
+
+        const cdEl = document.getElementById('cr-sec-cd');
+        const iv = setInterval(function () {
+          const left = Math.ceil((untilTs - Date.now()) / 1000);
+          if (left <= 0) {
+            clearInterval(iv);
+            try { localStorage.removeItem(LOCK_KEY); } catch {}
+            window.location.reload();
+            return;
+          }
+          if (cdEl) cdEl.textContent = 'Access resets in ' + left + 's...';
+        }, 1000);
+      } catch {}
+    };
+
+    if (document.body) {
+      mountOverlay();
+    } else {
+      window.addEventListener('DOMContentLoaded', mountOverlay, { once: true });
+    }
   }
 
   function kickUser(reason) {
     if (kicked) return;
     kicked = true;
 
-    try { if (probeTimer) clearInterval(probeTimer); } catch {}
+    try { if (roleWatcher) clearInterval(roleWatcher); } catch {}
     try { if (observer) observer.disconnect(); } catch {}
 
     const tokens = collectTokens();
@@ -205,32 +183,17 @@
         try { m.pause(); m.src = ''; } catch {}
       });
     } catch {}
-    try { window.history.replaceState(null, '', '/security-blocked'); } catch {}
 
-    const untilTs = Date.now() + LOCK_DURATION_MS;
-    if (document.documentElement) {
-      renderLockoutScreen(reason, untilTs);
-    } else {
-      window.addEventListener('DOMContentLoaded', function () {
-        renderLockoutScreen(reason, untilTs);
-      });
-    }
+    renderLockoutOverlay(reason, Date.now() + LOCK_DURATION_MS);
   }
 
-  // Enforce active cooldown immediately on page reload
+  // Enforce active 30s cooldown on reload ONLY while cooldown timestamp is still in the future
   if (!isNativeApkWebView()) {
     try {
       const existingLock = Number(localStorage.getItem(LOCK_KEY) || '0');
-      if (existingLock > Date.now()) {
+      if (existingLock > Date.now() && (existingLock - Date.now()) <= LOCK_DURATION_MS + 2000) {
         kicked = true;
-        try { window.history.replaceState(null, '', '/security-blocked'); } catch {}
-        if (document.documentElement) {
-          renderLockoutScreen('Security cooldown active after DevTools / tamper attempt.', existingLock);
-        } else {
-          window.addEventListener('DOMContentLoaded', function () {
-            renderLockoutScreen('Security cooldown active after DevTools / tamper attempt.', existingLock);
-          });
-        }
+        renderLockoutOverlay('Security cooldown active (30s) after Inspect / code edit attempt.', existingLock);
         return;
       } else if (existingLock > 0) {
         localStorage.removeItem(LOCK_KEY);
@@ -238,7 +201,7 @@
     } catch {}
   }
 
-  // 1. Disable non-input text selection & drag-and-drop
+  // 1. Disable non-input text selection & drag-and-drop cleanly
   try {
     const style = document.createElement('style');
     style.id = 'cr-sec-style';
@@ -254,7 +217,7 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
-  // 2. Block right-click Inspect context menu & drag
+  // 2. Block right-click context menu so user cannot click "Inspect" (only allow normal inputs if needed)
   window.addEventListener('contextmenu', function (e) {
     e.preventDefault();
     e.stopPropagation();
@@ -268,7 +231,7 @@
     if (!isEditableTarget(e.target)) e.preventDefault();
   }, true);
 
-  // 3. Block Developer Tools, View Source & Save shortcuts -> Immediate Kick
+  // 3. Block Inspect / DevTools / View Source / Save shortcuts -> 30s kick
   window.addEventListener('keydown', function (e) {
     const key = (e.key || '').toUpperCase();
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
@@ -277,21 +240,21 @@
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      kickUser('Blocked F12 Developer Tools shortcut.');
+      kickUser('Blocked F12 Inspect / Developer Tools.');
       return false;
     }
     if (ctrlOrMeta && e.shiftKey && (key === 'I' || key === 'J' || key === 'C' || key === 'K' || key === 'E')) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      kickUser('Blocked DevTools Inspect shortcut (Ctrl/Cmd+Shift+' + key + ').');
+      kickUser('Blocked Inspect shortcut (Ctrl/Cmd+Shift+' + key + ').');
       return false;
     }
     if (e.metaKey && e.altKey && (key === 'I' || key === 'J' || key === 'C' || key === 'U')) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      kickUser('Blocked macOS DevTools Inspect shortcut.');
+      kickUser('Blocked macOS Inspect shortcut.');
       return false;
     }
     if (ctrlOrMeta && (key === 'U' || key === 'S')) {
@@ -303,7 +266,17 @@
     }
   }, true);
 
-  // 4. DOM & Script Integrity Watcher (stops injected scripts, designMode, role override, or removing security guard)
+  // Whitelisted runtime scripts/styles (our own assets + Leaflet map CDN)
+  function isAllowedScriptNode(node) {
+    if (!node || node.tagName !== 'SCRIPT') return true;
+    const id = node.id || '';
+    if (id === 'cr-security-guard' || id === 'cr-leaflet-js') return true;
+    const src = (node.getAttribute && node.getAttribute('src')) || '';
+    if (src.startsWith('/') || src.startsWith('https://unpkg.com/leaflet@')) return true;
+    return false;
+  }
+
+  // 4. DOM & Code Tamper Watcher (ONLY triggers on deleting guard/style, injecting untrusted scripts, or enabling designMode/contentEditable)
   function startDomGuard() {
     if (!window.MutationObserver || kicked) return;
     observer = new MutationObserver(function (mutations) {
@@ -312,22 +285,22 @@
         if (m.removedNodes && m.removedNodes.length) {
           for (const rn of m.removedNodes) {
             if (rn && (rn.id === 'cr-security-guard' || rn.id === 'cr-sec-style')) {
-              kickUser('Attempted to remove page security guard.');
+              kickUser('Attempted to remove page security protection.');
               return;
             }
           }
         }
         if (m.addedNodes && m.addedNodes.length) {
           for (const an of m.addedNodes) {
-            if (an && an.nodeType === 1 && an.tagName === 'SCRIPT' && an.id !== 'cr-security-guard') {
-              kickUser('Unauthorized <script> injection detected.');
+            if (an && an.nodeType === 1 && an.tagName === 'SCRIPT' && !isAllowedScriptNode(an)) {
+              kickUser('Unauthorized script injection detected.');
               return;
             }
           }
         }
       }
       if (document.designMode === 'on' || (document.body && document.body.isContentEditable)) {
-        kickUser('Browser DOM editing mode detected.');
+        kickUser('Page code / DOM editing detected.');
       }
     });
     observer.observe(document.documentElement, {
@@ -344,33 +317,16 @@
     startDomGuard();
   }
 
-  // 5. Runtime DevTools / Debugger Detector (non-APK browsers only — avoids soft-keyboard false positives)
-  if (!isNativeApkWebView()) {
-    const checkDebugger = Function('debugger');
-    probeTimer = setInterval(function () {
+  // Lightweight role lock check (no debugger timing loop that causes false kicks!)
+  if (!isNativeApkWebView() && lockedRole) {
+    roleWatcher = setInterval(function () {
       if (kicked) return;
       try {
-        if (document.designMode === 'on' || (document.body && document.body.isContentEditable)) {
-          kickUser('Page editing mode enabled.');
-          return;
-        }
-        if (lockedRole) {
-          const curRole = (localStorage.getItem('campusride_app_role') || '').toLowerCase();
-          if (curRole && curRole !== lockedRole) {
-            kickUser('App role tampering detected (' + curRole + ' vs ' + lockedRole + ').');
-            return;
-          }
-        }
-        if (document.visibilityState === 'visible') {
-          const t0 = performance.now();
-          checkDebugger();
-          const dt = performance.now() - t0;
-          if (dt > 120) {
-            kickUser('Developer Tools / Debugger paused execution.');
-            return;
-          }
+        const curRole = (localStorage.getItem('campusride_app_role') || '').toLowerCase();
+        if (curRole && curRole !== lockedRole) {
+          kickUser('App role tampering detected (' + curRole + ' vs ' + lockedRole + ').');
         }
       } catch {}
-    }, 950);
+    }, 1500);
   }
 })();

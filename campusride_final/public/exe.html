@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -20,7 +20,9 @@
       document.documentElement.classList.add('dark');
     }
   </script>
-  <script id="cr-security-guard" src="/js/security-guard.js?v=2026-12-18-1"></script>
+  <script id="cr-security-guard" src="/js/security-guard.js?v=2026-12-21-3"></script>
+  <link id="cr-leaflet-css" rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <script id="cr-leaflet-js" defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 </head>
 <body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
   <div class="max-w-4xl mx-auto px-4 py-6 sm:py-10 space-y-6">
@@ -44,11 +46,11 @@
       <div class="flex items-center gap-2">
         <select id="exe-lang-select" class="text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-2 outline-none cursor-pointer shadow-sm">
           <option value="en">EN</option>
-          <option value="mr">मराठी</option>
-          <option value="hi">हिन्दी</option>
+          <option value="mr">à¤®à¤°à¤¾à¤ à¥€</option>
+          <option value="hi">à¤¹à¤¿à¤¨à¥à¤¦à¥€</option>
         </select>
         <button type="button" id="exe-dark-btn" class="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-sm shadow-sm cursor-pointer" title="Toggle Dark Mode">
-          🌙
+          ðŸŒ™
         </button>
       </div>
     </header>
@@ -59,7 +61,7 @@
         <img src="/assets/icon-192.png?v=logo-van-2026" alt="CampusRide Logo" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/10 p-1.5 border border-white/20 shadow-lg shrink-0" />
         <div class="space-y-1.5">
           <span id="exe-hero-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-blue-100">
-            💻 Windows PC App (.exe)
+            ðŸ’» Windows PC App (.exe)
           </span>
           <h1 id="exe-hero-title" class="text-2xl sm:text-3xl font-black tracking-tight">Download CampusRide for Windows</h1>
           <p id="exe-hero-desc" class="text-xs sm:text-sm text-blue-100/90 max-w-2xl leading-relaxed">
@@ -77,7 +79,7 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-2xl">
-              👨‍👩‍👧
+              ðŸ‘¨â€ðŸ‘©â€ðŸ‘§
             </div>
             <span class="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-mono font-bold border border-indigo-200/70 dark:border-indigo-800/50">
               143 KB
@@ -90,18 +92,18 @@
             </p>
           </div>
           <ul id="exe-parent-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
-            <li>✓ Auto-creates &ldquo;CampusRide Parent&rdquo; Desktop icon</li>
-            <li>✓ Appears in Start Menu &amp; Installed Apps</li>
-            <li>✓ Instant Home &amp; School alerts</li>
+            <li>âœ“ Auto-creates &ldquo;CampusRide Parent&rdquo; Desktop icon</li>
+            <li>âœ“ Appears in Start Menu &amp; Installed Apps</li>
+            <li>âœ“ Instant Home &amp; School alerts</li>
           </ul>
         </div>
         <div class="space-y-2">
           <a href="/downloads/CampusRide-Parent-Setup.exe" download="CampusRide-Parent-Setup.exe" class="w-full py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-black text-sm text-center shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 transition no-underline">
-            <span>⬇️</span>
+            <span>â¬‡ï¸</span>
             <span class="exe-dl-btn-label" data-role="parent">Install Parent App</span>
           </a>
           <a href="/downloads/CampusRide-Parent-Setup.zip" download="CampusRide-Parent-Setup.zip" class="block text-center text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 no-underline">
-            📦 Download .zip (for WhatsApp / Email share)
+            ðŸ“¦ Download .zip (for WhatsApp / Email share)
           </a>
         </div>
       </div>
@@ -111,7 +113,7 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl">
-              🚌
+              ðŸšŒ
             </div>
             <span class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[11px] font-mono font-bold border border-amber-200/70 dark:border-amber-800/50">
               145 KB
@@ -124,18 +126,18 @@
             </p>
           </div>
           <ul id="exe-driver-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
-            <li>✓ Auto-creates &ldquo;CampusRide Driver&rdquo; Desktop icon</li>
-            <li>✓ Appears in Start Menu &amp; Installed Apps</li>
-            <li>✓ Morning &amp; Afternoon trip controls</li>
+            <li>âœ“ Auto-creates &ldquo;CampusRide Driver&rdquo; Desktop icon</li>
+            <li>âœ“ Appears in Start Menu &amp; Installed Apps</li>
+            <li>âœ“ Morning &amp; Afternoon trip controls</li>
           </ul>
         </div>
         <div class="space-y-2">
           <a href="/downloads/CampusRide-Driver-Setup.exe" download="CampusRide-Driver-Setup.exe" class="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-black text-sm text-center shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 transition no-underline">
-            <span>⬇️</span>
+            <span>â¬‡ï¸</span>
             <span class="exe-dl-btn-label" data-role="driver">Install Driver App</span>
           </a>
           <a href="/downloads/CampusRide-Driver-Setup.zip" download="CampusRide-Driver-Setup.zip" class="block text-center text-[11px] font-semibold text-slate-500 hover:text-amber-600 dark:text-slate-400 dark:hover:text-amber-400 no-underline">
-            📦 Download .zip (for WhatsApp / Email share)
+            ðŸ“¦ Download .zip (for WhatsApp / Email share)
           </a>
         </div>
       </div>
@@ -145,7 +147,7 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl">
-              👔
+              ðŸ‘”
             </div>
             <span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 text-[11px] font-mono font-bold border border-emerald-200/70 dark:border-emerald-800/50">
               142 KB
@@ -158,18 +160,18 @@
             </p>
           </div>
           <ul id="exe-staff-list" class="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 font-medium">
-            <li>✓ Auto-creates &ldquo;CampusRide Staff&rdquo; Desktop icon</li>
-            <li>✓ Appears in Start Menu &amp; Installed Apps</li>
-            <li>✓ Webcam QR Entry &amp; Exit scan</li>
+            <li>âœ“ Auto-creates &ldquo;CampusRide Staff&rdquo; Desktop icon</li>
+            <li>âœ“ Appears in Start Menu &amp; Installed Apps</li>
+            <li>âœ“ Webcam QR Entry &amp; Exit scan</li>
           </ul>
         </div>
         <div class="space-y-2">
           <a href="/downloads/CampusRide-Staff-Setup.exe" download="CampusRide-Staff-Setup.exe" class="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-black text-sm text-center shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition no-underline">
-            <span>⬇️</span>
+            <span>â¬‡ï¸</span>
             <span class="exe-dl-btn-label" data-role="staff">Install Staff App</span>
           </a>
           <a href="/downloads/CampusRide-Staff-Setup.zip" download="CampusRide-Staff-Setup.zip" class="block text-center text-[11px] font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 no-underline">
-            📦 Download .zip (for WhatsApp / Email share)
+            ðŸ“¦ Download .zip (for WhatsApp / Email share)
           </a>
         </div>
       </div>
@@ -180,7 +182,7 @@
     <section class="rounded-3xl bg-amber-50/90 dark:bg-amber-950/25 border-2 border-amber-300 dark:border-amber-800/70 p-5 sm:p-6 shadow-sm space-y-4">
       <div class="flex items-start gap-3">
         <div class="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center text-2xl shrink-0 shadow-sm">
-          🛡️
+          ðŸ›¡ï¸
         </div>
         <div class="space-y-1">
           <h3 id="exe-smart-title" class="text-base sm:text-lg font-black text-slate-900 dark:text-white">
@@ -208,7 +210,7 @@
       </div>
 
       <p id="exe-smart-note" class="text-[11px] sm:text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-        <span>✅</span>
+        <span>âœ…</span>
         <span>You only need to do this once &mdash; Windows remembers your choice next time.</span>
       </p>
     </section>
@@ -216,7 +218,7 @@
     <!-- Step-by-Step Windows Run Instructions -->
     <section class="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
       <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-        <span class="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg">🖥️</span>
+        <span class="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg">ðŸ–¥ï¸</span>
         <div>
           <h3 id="exe-guide-title" class="text-base font-black text-slate-900 dark:text-white">How to Run the .exe on Windows PC</h3>
           <p id="exe-guide-sub" class="text-xs text-slate-500 dark:text-slate-400">Works on Windows 10 and Windows 11 with zero extra setup</p>
@@ -246,7 +248,7 @@
     <!-- Bottom Link -->
     <footer class="text-center pt-1 pb-4">
       <a href="/" id="exe-back-browser-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition no-underline">
-        <span>←</span>
+        <span>â†</span>
         <span id="exe-back-text">Continue in Web Browser</span>
       </a>
     </footer>
@@ -256,7 +258,7 @@
     (function() {
       const darkBtn = document.getElementById('exe-dark-btn');
       const syncDarkIcon = () => {
-        darkBtn.textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+        darkBtn.textContent = document.documentElement.classList.contains('dark') ? 'â˜€ï¸' : 'ðŸŒ™';
       };
       syncDarkIcon();
       darkBtn.onclick = () => {
@@ -267,68 +269,68 @@
 
       const COPY = {
         mr: {
-          brandSub: 'अधिकृत विंडोज PC अॅप डाउनलोड्स',
-          heroBadge: '💻 विंडोज PC अॅप (.exe)',
-          heroTitle: 'विंडोजसाठी कॅम्पसराईड डाउनलोड करा',
-          heroDesc: 'स्वतंत्र डेस्कटॉप विंडोमध्ये कॅम्पसराईड वापरण्यासाठी खालील तुमची भूमिका निवडून .exe फाईल डाउनलोड करा.',
-          parentTitle: 'पालक डेस्कटॉप अॅप (Parent)',
-          parentDesc: 'मुलांचे पिकअप व ड्रॉप अलर्ट, कॅम्पस गेट प्रवेश/निर्गमन नोंदी आणि डेस्कटॉप सूचना पहा.',
-          parentList: ['✓ डेस्कटॉपवर आपोआप “CampusRide Parent” आयकॉन तयार होतो', '✓ Start Menu आणि Installed Apps मध्ये दिसते', '✓ घर व शाळेचे त्वरित अपडेट'],
-          parentBtn: 'पालक अॅप इन्स्टॉल करा',
-          driverTitle: 'चालक डेस्कटॉप अॅप (Driver)',
-          driverDesc: 'सकाळ व दुपारचे विद्यार्थी पिकअप/ड्रॉप, १-टॅप बटणे आणि डिजिटल गेट QR पास.',
-          driverList: ['✓ डेस्कटॉपवर आपोआप “CampusRide Driver” आयकॉन तयार होतो', '✓ Start Menu आणि Installed Apps मध्ये दिसते', '✓ सकाळ व दुपारचे ट्रिप पर्याय'],
-          driverBtn: 'चालक अॅप इन्स्टॉल करा',
-          staffTitle: 'गेट कर्मचारी डेस्कटॉप अॅप (Staff)',
-          staffDesc: 'वेबकॅमद्वारे चालक व कर्मचारी QR पास स्कॅन करा, दैनिक नोंदी आणि निर्देशिका पहा.',
-          staffList: ['✓ डेस्कटॉपवर आपोआप “CampusRide Staff” आयकॉन तयार होतो', '✓ Start Menu आणि Installed Apps मध्ये दिसते', '✓ वेबकॅम QR प्रवेश/निर्गमन स्कॅन'],
-          staffBtn: 'कर्मचारी अॅप इन्स्टॉल करा',
-          guideTitle: 'विंडोज PC वर अॅप कसे इन्स्टॉल करावे',
-          guideSub: 'कोणत्याही अतिरिक्त सेटअपशिवाय Windows 10 आणि 11 वर चालते',
-          smartTitle: '“Windows protected your PC” चेतावणी दिसत आहे का?',
-          smartDesc: 'काही विंडोज PC वर नवीन अॅप्स उघडताना निळी सुरक्षा चेतावणी दिसते. CampusRide अॅप सुरक्षित आहे — उघडण्यासाठी फक्त २ क्लिक करा:',
-          smartStep1: 'निळ्या Windows चेतावणीवर असलेल्या <b>“More info”</b> (किंवा <b>“Learn more”</b>) वर क्लिक करा.',
-          smartStep2: 'खाली <b>“Run anyway”</b> हे नवीन बटण दिसेल — अॅप सुरू करण्यासाठी <b>“Run anyway”</b> वर क्लिक करा.',
-          smartNote: 'हे फक्त पहिल्यांदाच करावे लागते — पुढच्या वेळी अॅप थेट उघडते.',
+          brandSub: 'à¤…à¤§à¤¿à¤•à¥ƒà¤¤ à¤µà¤¿à¤‚à¤¡à¥‹à¤œ PC à¤…à¥…à¤ª à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡à¥à¤¸',
+          heroBadge: 'ðŸ’» à¤µà¤¿à¤‚à¤¡à¥‹à¤œ PC à¤…à¥…à¤ª (.exe)',
+          heroTitle: 'à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¸à¤¾à¤ à¥€ à¤•à¥…à¤®à¥à¤ªà¤¸à¤°à¤¾à¤ˆà¤¡ à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¤¾',
+          heroDesc: 'à¤¸à¥à¤µà¤¤à¤‚à¤¤à¥à¤° à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤µà¤¿à¤‚à¤¡à¥‹à¤®à¤§à¥à¤¯à¥‡ à¤•à¥…à¤®à¥à¤ªà¤¸à¤°à¤¾à¤ˆà¤¡ à¤µà¤¾à¤ªà¤°à¤£à¥à¤¯à¤¾à¤¸à¤¾à¤ à¥€ à¤–à¤¾à¤²à¥€à¤² à¤¤à¥à¤®à¤šà¥€ à¤­à¥‚à¤®à¤¿à¤•à¤¾ à¤¨à¤¿à¤µà¤¡à¥‚à¤¨ .exe à¤«à¤¾à¤ˆà¤² à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¤¾.',
+          parentTitle: 'à¤ªà¤¾à¤²à¤• à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤…à¥…à¤ª (Parent)',
+          parentDesc: 'à¤®à¥à¤²à¤¾à¤‚à¤šà¥‡ à¤ªà¤¿à¤•à¤…à¤ª à¤µ à¤¡à¥à¤°à¥‰à¤ª à¤…à¤²à¤°à¥à¤Ÿ, à¤•à¥…à¤®à¥à¤ªà¤¸ à¤—à¥‡à¤Ÿ à¤ªà¥à¤°à¤µà¥‡à¤¶/à¤¨à¤¿à¤°à¥à¤—à¤®à¤¨ à¤¨à¥‹à¤‚à¤¦à¥€ à¤†à¤£à¤¿ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤¸à¥‚à¤šà¤¨à¤¾ à¤ªà¤¹à¤¾.',
+          parentList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ªà¤µà¤° à¤†à¤ªà¥‹à¤†à¤ª â€œCampusRide Parentâ€ à¤†à¤¯à¤•à¥‰à¤¨ à¤¤à¤¯à¤¾à¤° à¤¹à¥‹à¤¤à¥‹', 'âœ“ Start Menu à¤†à¤£à¤¿ Installed Apps à¤®à¤§à¥à¤¯à¥‡ à¤¦à¤¿à¤¸à¤¤à¥‡', 'âœ“ à¤˜à¤° à¤µ à¤¶à¤¾à¤³à¥‡à¤šà¥‡ à¤¤à¥à¤µà¤°à¤¿à¤¤ à¤…à¤ªà¤¡à¥‡à¤Ÿ'],
+          parentBtn: 'à¤ªà¤¾à¤²à¤• à¤…à¥…à¤ª à¤‡à¤¨à¥à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¤¾',
+          driverTitle: 'à¤šà¤¾à¤²à¤• à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤…à¥…à¤ª (Driver)',
+          driverDesc: 'à¤¸à¤•à¤¾à¤³ à¤µ à¤¦à¥à¤ªà¤¾à¤°à¤šà¥‡ à¤µà¤¿à¤¦à¥à¤¯à¤¾à¤°à¥à¤¥à¥€ à¤ªà¤¿à¤•à¤…à¤ª/à¤¡à¥à¤°à¥‰à¤ª, à¥§-à¤Ÿà¥…à¤ª à¤¬à¤Ÿà¤£à¥‡ à¤†à¤£à¤¿ à¤¡à¤¿à¤œà¤¿à¤Ÿà¤² à¤—à¥‡à¤Ÿ QR à¤ªà¤¾à¤¸.',
+          driverList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ªà¤µà¤° à¤†à¤ªà¥‹à¤†à¤ª â€œCampusRide Driverâ€ à¤†à¤¯à¤•à¥‰à¤¨ à¤¤à¤¯à¤¾à¤° à¤¹à¥‹à¤¤à¥‹', 'âœ“ Start Menu à¤†à¤£à¤¿ Installed Apps à¤®à¤§à¥à¤¯à¥‡ à¤¦à¤¿à¤¸à¤¤à¥‡', 'âœ“ à¤¸à¤•à¤¾à¤³ à¤µ à¤¦à¥à¤ªà¤¾à¤°à¤šà¥‡ à¤Ÿà¥à¤°à¤¿à¤ª à¤ªà¤°à¥à¤¯à¤¾à¤¯'],
+          driverBtn: 'à¤šà¤¾à¤²à¤• à¤…à¥…à¤ª à¤‡à¤¨à¥à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¤¾',
+          staffTitle: 'à¤—à¥‡à¤Ÿ à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤…à¥…à¤ª (Staff)',
+          staffDesc: 'à¤µà¥‡à¤¬à¤•à¥…à¤®à¤¦à¥à¤µà¤¾à¤°à¥‡ à¤šà¤¾à¤²à¤• à¤µ à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ QR à¤ªà¤¾à¤¸ à¤¸à¥à¤•à¥…à¤¨ à¤•à¤°à¤¾, à¤¦à¥ˆà¤¨à¤¿à¤• à¤¨à¥‹à¤‚à¤¦à¥€ à¤†à¤£à¤¿ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶à¤¿à¤•à¤¾ à¤ªà¤¹à¤¾.',
+          staffList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ªà¤µà¤° à¤†à¤ªà¥‹à¤†à¤ª â€œCampusRide Staffâ€ à¤†à¤¯à¤•à¥‰à¤¨ à¤¤à¤¯à¤¾à¤° à¤¹à¥‹à¤¤à¥‹', 'âœ“ Start Menu à¤†à¤£à¤¿ Installed Apps à¤®à¤§à¥à¤¯à¥‡ à¤¦à¤¿à¤¸à¤¤à¥‡', 'âœ“ à¤µà¥‡à¤¬à¤•à¥…à¤® QR à¤ªà¥à¤°à¤µà¥‡à¤¶/à¤¨à¤¿à¤°à¥à¤—à¤®à¤¨ à¤¸à¥à¤•à¥…à¤¨'],
+          staffBtn: 'à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ à¤…à¥…à¤ª à¤‡à¤¨à¥à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¤¾',
+          guideTitle: 'à¤µà¤¿à¤‚à¤¡à¥‹à¤œ PC à¤µà¤° à¤…à¥…à¤ª à¤•à¤¸à¥‡ à¤‡à¤¨à¥à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¤¾à¤µà¥‡',
+          guideSub: 'à¤•à¥‹à¤£à¤¤à¥à¤¯à¤¾à¤¹à¥€ à¤…à¤¤à¤¿à¤°à¤¿à¤•à¥à¤¤ à¤¸à¥‡à¤Ÿà¤…à¤ªà¤¶à¤¿à¤µà¤¾à¤¯ Windows 10 à¤†à¤£à¤¿ 11 à¤µà¤° à¤šà¤¾à¤²à¤¤à¥‡',
+          smartTitle: 'â€œWindows protected your PCâ€ à¤šà¥‡à¤¤à¤¾à¤µà¤£à¥€ à¤¦à¤¿à¤¸à¤¤ à¤†à¤¹à¥‡ à¤•à¤¾?',
+          smartDesc: 'à¤•à¤¾à¤¹à¥€ à¤µà¤¿à¤‚à¤¡à¥‹à¤œ PC à¤µà¤° à¤¨à¤µà¥€à¤¨ à¤…à¥…à¤ªà¥à¤¸ à¤‰à¤˜à¤¡à¤¤à¤¾à¤¨à¤¾ à¤¨à¤¿à¤³à¥€ à¤¸à¥à¤°à¤•à¥à¤·à¤¾ à¤šà¥‡à¤¤à¤¾à¤µà¤£à¥€ à¤¦à¤¿à¤¸à¤¤à¥‡. CampusRide à¤…à¥…à¤ª à¤¸à¥à¤°à¤•à¥à¤·à¤¿à¤¤ à¤†à¤¹à¥‡ â€” à¤‰à¤˜à¤¡à¤£à¥à¤¯à¤¾à¤¸à¤¾à¤ à¥€ à¤«à¤•à¥à¤¤ à¥¨ à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾:',
+          smartStep1: 'à¤¨à¤¿à¤³à¥à¤¯à¤¾ Windows à¤šà¥‡à¤¤à¤¾à¤µà¤£à¥€à¤µà¤° à¤…à¤¸à¤²à¥‡à¤²à¥à¤¯à¤¾ <b>â€œMore infoâ€</b> (à¤•à¤¿à¤‚à¤µà¤¾ <b>â€œLearn moreâ€</b>) à¤µà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾.',
+          smartStep2: 'à¤–à¤¾à¤²à¥€ <b>â€œRun anywayâ€</b> à¤¹à¥‡ à¤¨à¤µà¥€à¤¨ à¤¬à¤Ÿà¤£ à¤¦à¤¿à¤¸à¥‡à¤² â€” à¤…à¥…à¤ª à¤¸à¥à¤°à¥‚ à¤•à¤°à¤£à¥à¤¯à¤¾à¤¸à¤¾à¤ à¥€ <b>â€œRun anywayâ€</b> à¤µà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾.',
+          smartNote: 'à¤¹à¥‡ à¤«à¤•à¥à¤¤ à¤ªà¤¹à¤¿à¤²à¥à¤¯à¤¾à¤‚à¤¦à¤¾à¤š à¤•à¤°à¤¾à¤µà¥‡ à¤²à¤¾à¤—à¤¤à¥‡ â€” à¤ªà¥à¤¢à¤šà¥à¤¯à¤¾ à¤µà¥‡à¤³à¥€ à¤…à¥…à¤ª à¤¥à¥‡à¤Ÿ à¤‰à¤˜à¤¡à¤¤à¥‡.',
           steps: [
-            '<b>तुमच्या भूमिकेचा सेटअप डाउनलोड करा:</b> वरून <b>पालक</b>, <b>चालक</b> किंवा <b>कर्मचारी</b> बटणावर क्लिक करा. Chrome/Edge ने विचारल्यास <b>Keep</b> निवडा.',
-            '<b>कुठूनही फाईल उघडा:</b> डाउनलोड केलेली फाईल <b>Downloads</b> (किंवा जिथे सेव्ह केली असेल तिथून) एकदा उघडा — अॅप आपोआप <b>Installed Apps</b>, <b>Start Menu</b> आणि <b>Desktop</b> वर (<code>.exe</code> शिवाय) इन्स्टॉल होते!',
-            '<b>Windows SmartScreen दिसल्यास:</b> एकदा <b>More info</b> → <b>Run anyway</b> वर क्लिक करा.',
-            '<b>इतर अॅप्सप्रमाणे वापरा:</b> Windows Search मध्ये <b>CampusRide</b> शोधा किंवा डेस्कटॉपवरील आयकॉनवर डबल-क्लिक करा.'
+            '<b>à¤¤à¥à¤®à¤šà¥à¤¯à¤¾ à¤­à¥‚à¤®à¤¿à¤•à¥‡à¤šà¤¾ à¤¸à¥‡à¤Ÿà¤…à¤ª à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¤¾:</b> à¤µà¤°à¥‚à¤¨ <b>à¤ªà¤¾à¤²à¤•</b>, <b>à¤šà¤¾à¤²à¤•</b> à¤•à¤¿à¤‚à¤µà¤¾ <b>à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€</b> à¤¬à¤Ÿà¤£à¤¾à¤µà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾. Chrome/Edge à¤¨à¥‡ à¤µà¤¿à¤šà¤¾à¤°à¤²à¥à¤¯à¤¾à¤¸ <b>Keep</b> à¤¨à¤¿à¤µà¤¡à¤¾.',
+            '<b>à¤•à¥à¤ à¥‚à¤¨à¤¹à¥€ à¤«à¤¾à¤ˆà¤² à¤‰à¤˜à¤¡à¤¾:</b> à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¥‡à¤²à¥‡à¤²à¥€ à¤«à¤¾à¤ˆà¤² <b>Downloads</b> (à¤•à¤¿à¤‚à¤µà¤¾ à¤œà¤¿à¤¥à¥‡ à¤¸à¥‡à¤µà¥à¤¹ à¤•à¥‡à¤²à¥€ à¤…à¤¸à¥‡à¤² à¤¤à¤¿à¤¥à¥‚à¤¨) à¤à¤•à¤¦à¤¾ à¤‰à¤˜à¤¡à¤¾ â€” à¤…à¥…à¤ª à¤†à¤ªà¥‹à¤†à¤ª <b>Installed Apps</b>, <b>Start Menu</b> à¤†à¤£à¤¿ <b>Desktop</b> à¤µà¤° (<code>.exe</code> à¤¶à¤¿à¤µà¤¾à¤¯) à¤‡à¤¨à¥à¤¸à¥à¤Ÿà¥‰à¤² à¤¹à¥‹à¤¤à¥‡!',
+            '<b>Windows SmartScreen à¤¦à¤¿à¤¸à¤²à¥à¤¯à¤¾à¤¸:</b> à¤à¤•à¤¦à¤¾ <b>More info</b> â†’ <b>Run anyway</b> à¤µà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾.',
+            '<b>à¤‡à¤¤à¤° à¤…à¥…à¤ªà¥à¤¸à¤ªà¥à¤°à¤®à¤¾à¤£à¥‡ à¤µà¤¾à¤ªà¤°à¤¾:</b> Windows Search à¤®à¤§à¥à¤¯à¥‡ <b>CampusRide</b> à¤¶à¥‹à¤§à¤¾ à¤•à¤¿à¤‚à¤µà¤¾ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ªà¤µà¤°à¥€à¤² à¤†à¤¯à¤•à¥‰à¤¨à¤µà¤° à¤¡à¤¬à¤²-à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¤¾.'
           ],
-          backText: 'वेब ब्राउझरमध्ये सुरू ठेवा'
+          backText: 'à¤µà¥‡à¤¬ à¤¬à¥à¤°à¤¾à¤‰à¤à¤°à¤®à¤§à¥à¤¯à¥‡ à¤¸à¥à¤°à¥‚ à¤ à¥‡à¤µà¤¾'
         },
         hi: {
-          brandSub: 'आधिकारिक विंडोज़ PC ऐप डाउनलोड',
-          heroBadge: '💻 विंडोज़ PC ऐप (.exe)',
-          heroTitle: 'विंडोज़ के लिए कैम्पसराइड डाउनलोड करें',
-          heroDesc: 'अलग डेस्कटॉप विंडो में कैम्पसराइड चलाने के लिए नीचे अपनी भूमिका चुनकर .exe फ़ाइल डाउनलोड करें।',
-          parentTitle: 'अभिभावक डेस्कटॉप ऐप (Parent)',
-          parentDesc: 'बच्चे के पिकअप व ड्रॉप अलर्ट, गेट प्रवेश/निकास अपडेट और डेस्कटॉप सूचनाएं देखें।',
-          parentList: ['✓ डेस्कटॉप पर अपने-आप “CampusRide Parent” आइकन बनता है', '✓ Start Menu और Installed Apps में दिखता है', '✓ घर और स्कूल के तुरंत अपडेट'],
-          parentBtn: 'अभिभावक ऐप इंस्टॉल करें',
-          driverTitle: 'ड्राइवर डेस्कटॉप ऐप (Driver)',
-          driverDesc: 'सुबह व दोपहर छात्र पिकअप/ड्रॉप ट्रैकर, 1-टैप विकल्प और डिजिटल गेट QR पास।',
-          driverList: ['✓ डेस्कटॉप पर अपने-आप “CampusRide Driver” आइकन बनता है', '✓ Start Menu और Installed Apps में दिखता है', '✓ सुबह व दोपहर ट्रिप नियंत्रण'],
-          driverBtn: 'ड्राइवर ऐप इंस्टॉल करें',
-          staffTitle: 'गेट कर्मचारी डेस्कटॉप ऐप (Staff)',
-          staffDesc: 'वेबकैम से ड्राइवर व कर्मचारी QR पास स्कैन करें, दैनिक लॉग और निर्देशिका देखें।',
-          staffList: ['✓ डेस्कटॉप पर अपने-आप “CampusRide Staff” आइकन बनता है', '✓ Start Menu और Installed Apps में दिखता है', '✓ वेबकैम QR प्रवेश/निकास स्कैन'],
-          staffBtn: 'कर्मचारी ऐप इंस्टॉल करें',
-          guideTitle: 'विंडोज़ PC पर ऐप कैसे इंस्टॉल करें',
-          guideSub: 'बिना किसी अतिरिक्त सेटअप के Windows 10 और 11 पर चलता है',
-          smartTitle: '“Windows protected your PC” चेतावनी दिख रही है?',
-          smartDesc: 'कुछ विंडोज़ PC पर नया ऐप खोलने पर नीली सुरक्षा चेतावनी आती है। CampusRide ऐप सुरक्षित है — खोलने के लिए 2 आसान क्लिक करें:',
-          smartStep1: 'नीली Windows चेतावनी पर दिख रहे <b>“More info”</b> (या <b>“Learn more”</b>) पर क्लिक करें।',
-          smartStep2: 'नीचे एक नया <b>“Run anyway”</b> बटन आ जाएगा — ऐप खोलने के लिए <b>“Run anyway”</b> पर क्लिक करें।',
-          smartNote: 'यह सिर्फ़ पहली बार करना होता है — अगली बार ऐप सीधे खुल जाएगा।',
+          brandSub: 'à¤†à¤§à¤¿à¤•à¤¾à¤°à¤¿à¤• à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¼ PC à¤à¤ª à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡',
+          heroBadge: 'ðŸ’» à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¼ PC à¤à¤ª (.exe)',
+          heroTitle: 'à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¼ à¤•à¥‡ à¤²à¤¿à¤ à¤•à¥ˆà¤®à¥à¤ªà¤¸à¤°à¤¾à¤‡à¤¡ à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¥‡à¤‚',
+          heroDesc: 'à¤…à¤²à¤— à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤µà¤¿à¤‚à¤¡à¥‹ à¤®à¥‡à¤‚ à¤•à¥ˆà¤®à¥à¤ªà¤¸à¤°à¤¾à¤‡à¤¡ à¤šà¤²à¤¾à¤¨à¥‡ à¤•à¥‡ à¤²à¤¿à¤ à¤¨à¥€à¤šà¥‡ à¤…à¤ªà¤¨à¥€ à¤­à¥‚à¤®à¤¿à¤•à¤¾ à¤šà¥à¤¨à¤•à¤° .exe à¤«à¤¼à¤¾à¤‡à¤² à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¥‡à¤‚à¥¤',
+          parentTitle: 'à¤…à¤­à¤¿à¤­à¤¾à¤µà¤• à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤à¤ª (Parent)',
+          parentDesc: 'à¤¬à¤šà¥à¤šà¥‡ à¤•à¥‡ à¤ªà¤¿à¤•à¤…à¤ª à¤µ à¤¡à¥à¤°à¥‰à¤ª à¤…à¤²à¤°à¥à¤Ÿ, à¤—à¥‡à¤Ÿ à¤ªà¥à¤°à¤µà¥‡à¤¶/à¤¨à¤¿à¤•à¤¾à¤¸ à¤…à¤ªà¤¡à¥‡à¤Ÿ à¤”à¤° à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤¸à¥‚à¤šà¤¨à¤¾à¤à¤‚ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤',
+          parentList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤ªà¤° à¤…à¤ªà¤¨à¥‡-à¤†à¤ª â€œCampusRide Parentâ€ à¤†à¤‡à¤•à¤¨ à¤¬à¤¨à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ Start Menu à¤”à¤° Installed Apps à¤®à¥‡à¤‚ à¤¦à¤¿à¤–à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ à¤˜à¤° à¤”à¤° à¤¸à¥à¤•à¥‚à¤² à¤•à¥‡ à¤¤à¥à¤°à¤‚à¤¤ à¤…à¤ªà¤¡à¥‡à¤Ÿ'],
+          parentBtn: 'à¤…à¤­à¤¿à¤­à¤¾à¤µà¤• à¤à¤ª à¤‡à¤‚à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¥‡à¤‚',
+          driverTitle: 'à¤¡à¥à¤°à¤¾à¤‡à¤µà¤° à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤à¤ª (Driver)',
+          driverDesc: 'à¤¸à¥à¤¬à¤¹ à¤µ à¤¦à¥‹à¤ªà¤¹à¤° à¤›à¤¾à¤¤à¥à¤° à¤ªà¤¿à¤•à¤…à¤ª/à¤¡à¥à¤°à¥‰à¤ª à¤Ÿà¥à¤°à¥ˆà¤•à¤°, 1-à¤Ÿà¥ˆà¤ª à¤µà¤¿à¤•à¤²à¥à¤ª à¤”à¤° à¤¡à¤¿à¤œà¤¿à¤Ÿà¤² à¤—à¥‡à¤Ÿ QR à¤ªà¤¾à¤¸à¥¤',
+          driverList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤ªà¤° à¤…à¤ªà¤¨à¥‡-à¤†à¤ª â€œCampusRide Driverâ€ à¤†à¤‡à¤•à¤¨ à¤¬à¤¨à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ Start Menu à¤”à¤° Installed Apps à¤®à¥‡à¤‚ à¤¦à¤¿à¤–à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ à¤¸à¥à¤¬à¤¹ à¤µ à¤¦à¥‹à¤ªà¤¹à¤° à¤Ÿà¥à¤°à¤¿à¤ª à¤¨à¤¿à¤¯à¤‚à¤¤à¥à¤°à¤£'],
+          driverBtn: 'à¤¡à¥à¤°à¤¾à¤‡à¤µà¤° à¤à¤ª à¤‡à¤‚à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¥‡à¤‚',
+          staffTitle: 'à¤—à¥‡à¤Ÿ à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤à¤ª (Staff)',
+          staffDesc: 'à¤µà¥‡à¤¬à¤•à¥ˆà¤® à¤¸à¥‡ à¤¡à¥à¤°à¤¾à¤‡à¤µà¤° à¤µ à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ QR à¤ªà¤¾à¤¸ à¤¸à¥à¤•à¥ˆà¤¨ à¤•à¤°à¥‡à¤‚, à¤¦à¥ˆà¤¨à¤¿à¤• à¤²à¥‰à¤— à¤”à¤° à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶à¤¿à¤•à¤¾ à¤¦à¥‡à¤–à¥‡à¤‚à¥¤',
+          staffList: ['âœ“ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤ªà¤° à¤…à¤ªà¤¨à¥‡-à¤†à¤ª â€œCampusRide Staffâ€ à¤†à¤‡à¤•à¤¨ à¤¬à¤¨à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ Start Menu à¤”à¤° Installed Apps à¤®à¥‡à¤‚ à¤¦à¤¿à¤–à¤¤à¤¾ à¤¹à¥ˆ', 'âœ“ à¤µà¥‡à¤¬à¤•à¥ˆà¤® QR à¤ªà¥à¤°à¤µà¥‡à¤¶/à¤¨à¤¿à¤•à¤¾à¤¸ à¤¸à¥à¤•à¥ˆà¤¨'],
+          staffBtn: 'à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€ à¤à¤ª à¤‡à¤‚à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¥‡à¤‚',
+          guideTitle: 'à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¼ PC à¤ªà¤° à¤à¤ª à¤•à¥ˆà¤¸à¥‡ à¤‡à¤‚à¤¸à¥à¤Ÿà¥‰à¤² à¤•à¤°à¥‡à¤‚',
+          guideSub: 'à¤¬à¤¿à¤¨à¤¾ à¤•à¤¿à¤¸à¥€ à¤…à¤¤à¤¿à¤°à¤¿à¤•à¥à¤¤ à¤¸à¥‡à¤Ÿà¤…à¤ª à¤•à¥‡ Windows 10 à¤”à¤° 11 à¤ªà¤° à¤šà¤²à¤¤à¤¾ à¤¹à¥ˆ',
+          smartTitle: 'â€œWindows protected your PCâ€ à¤šà¥‡à¤¤à¤¾à¤µà¤¨à¥€ à¤¦à¤¿à¤– à¤°à¤¹à¥€ à¤¹à¥ˆ?',
+          smartDesc: 'à¤•à¥à¤› à¤µà¤¿à¤‚à¤¡à¥‹à¤œà¤¼ PC à¤ªà¤° à¤¨à¤¯à¤¾ à¤à¤ª à¤–à¥‹à¤²à¤¨à¥‡ à¤ªà¤° à¤¨à¥€à¤²à¥€ à¤¸à¥à¤°à¤•à¥à¤·à¤¾ à¤šà¥‡à¤¤à¤¾à¤µà¤¨à¥€ à¤†à¤¤à¥€ à¤¹à¥ˆà¥¤ CampusRide à¤à¤ª à¤¸à¥à¤°à¤•à¥à¤·à¤¿à¤¤ à¤¹à¥ˆ â€” à¤–à¥‹à¤²à¤¨à¥‡ à¤•à¥‡ à¤²à¤¿à¤ 2 à¤†à¤¸à¤¾à¤¨ à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚:',
+          smartStep1: 'à¤¨à¥€à¤²à¥€ Windows à¤šà¥‡à¤¤à¤¾à¤µà¤¨à¥€ à¤ªà¤° à¤¦à¤¿à¤– à¤°à¤¹à¥‡ <b>â€œMore infoâ€</b> (à¤¯à¤¾ <b>â€œLearn moreâ€</b>) à¤ªà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚à¥¤',
+          smartStep2: 'à¤¨à¥€à¤šà¥‡ à¤à¤• à¤¨à¤¯à¤¾ <b>â€œRun anywayâ€</b> à¤¬à¤Ÿà¤¨ à¤† à¤œà¤¾à¤à¤—à¤¾ â€” à¤à¤ª à¤–à¥‹à¤²à¤¨à¥‡ à¤•à¥‡ à¤²à¤¿à¤ <b>â€œRun anywayâ€</b> à¤ªà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚à¥¤',
+          smartNote: 'à¤¯à¤¹ à¤¸à¤¿à¤°à¥à¤«à¤¼ à¤ªà¤¹à¤²à¥€ à¤¬à¤¾à¤° à¤•à¤°à¤¨à¤¾ à¤¹à¥‹à¤¤à¤¾ à¤¹à¥ˆ â€” à¤…à¤—à¤²à¥€ à¤¬à¤¾à¤° à¤à¤ª à¤¸à¥€à¤§à¥‡ à¤–à¥à¤² à¤œà¤¾à¤à¤—à¤¾à¥¤',
           steps: [
-            '<b>अपनी भूमिका का सेटअप डाउनलोड करें:</b> ऊपर से <b>अभिभावक</b>, <b>ड्राइवर</b> या <b>कर्मचारी</b> बटन दबाएं। Chrome/Edge पूछने पर <b>Keep</b> चुनें।',
-            '<b>कहीं से भी फ़ाइल खोलें:</b> डाउनलोड की गई फ़ाइल को <b>Downloads</b> (या जहाँ भी सेव किया हो) से एक बार चलाएं — ऐप अपने-आप <b>Installed Apps</b>, <b>Start Menu</b> और <b>Desktop</b> पर (बिना <code>.exe</code> नाम के) इंस्टॉल हो जाएगा!',
-            '<b>Windows SmartScreen दिखने पर:</b> एक बार <b>More info</b> → <b>Run anyway</b> पर क्लिक करें।',
-            '<b>सामान्य PC ऐप की तरह चलाएं:</b> Windows Search में <b>CampusRide</b> खोजें या डेस्कटॉप आइकन पर डबल-क्लिक करें।'
+            '<b>à¤…à¤ªà¤¨à¥€ à¤­à¥‚à¤®à¤¿à¤•à¤¾ à¤•à¤¾ à¤¸à¥‡à¤Ÿà¤…à¤ª à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¤°à¥‡à¤‚:</b> à¤Šà¤ªà¤° à¤¸à¥‡ <b>à¤…à¤­à¤¿à¤­à¤¾à¤µà¤•</b>, <b>à¤¡à¥à¤°à¤¾à¤‡à¤µà¤°</b> à¤¯à¤¾ <b>à¤•à¤°à¥à¤®à¤šà¤¾à¤°à¥€</b> à¤¬à¤Ÿà¤¨ à¤¦à¤¬à¤¾à¤à¤‚à¥¤ Chrome/Edge à¤ªà¥‚à¤›à¤¨à¥‡ à¤ªà¤° <b>Keep</b> à¤šà¥à¤¨à¥‡à¤‚à¥¤',
+            '<b>à¤•à¤¹à¥€à¤‚ à¤¸à¥‡ à¤­à¥€ à¤«à¤¼à¤¾à¤‡à¤² à¤–à¥‹à¤²à¥‡à¤‚:</b> à¤¡à¤¾à¤‰à¤¨à¤²à¥‹à¤¡ à¤•à¥€ à¤—à¤ˆ à¤«à¤¼à¤¾à¤‡à¤² à¤•à¥‹ <b>Downloads</b> (à¤¯à¤¾ à¤œà¤¹à¤¾à¤ à¤­à¥€ à¤¸à¥‡à¤µ à¤•à¤¿à¤¯à¤¾ à¤¹à¥‹) à¤¸à¥‡ à¤à¤• à¤¬à¤¾à¤° à¤šà¤²à¤¾à¤à¤‚ â€” à¤à¤ª à¤…à¤ªà¤¨à¥‡-à¤†à¤ª <b>Installed Apps</b>, <b>Start Menu</b> à¤”à¤° <b>Desktop</b> à¤ªà¤° (à¤¬à¤¿à¤¨à¤¾ <code>.exe</code> à¤¨à¤¾à¤® à¤•à¥‡) à¤‡à¤‚à¤¸à¥à¤Ÿà¥‰à¤² à¤¹à¥‹ à¤œà¤¾à¤à¤—à¤¾!',
+            '<b>Windows SmartScreen à¤¦à¤¿à¤–à¤¨à¥‡ à¤ªà¤°:</b> à¤à¤• à¤¬à¤¾à¤° <b>More info</b> â†’ <b>Run anyway</b> à¤ªà¤° à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚à¥¤',
+            '<b>à¤¸à¤¾à¤®à¤¾à¤¨à¥à¤¯ PC à¤à¤ª à¤•à¥€ à¤¤à¤°à¤¹ à¤šà¤²à¤¾à¤à¤‚:</b> Windows Search à¤®à¥‡à¤‚ <b>CampusRide</b> à¤–à¥‹à¤œà¥‡à¤‚ à¤¯à¤¾ à¤¡à¥‡à¤¸à¥à¤•à¤Ÿà¥‰à¤ª à¤†à¤‡à¤•à¤¨ à¤ªà¤° à¤¡à¤¬à¤²-à¤•à¥à¤²à¤¿à¤• à¤•à¤°à¥‡à¤‚à¥¤'
           ],
-          backText: 'वेब ब्राउज़र में जारी रखें'
+          backText: 'à¤µà¥‡à¤¬ à¤¬à¥à¤°à¤¾à¤‰à¤œà¤¼à¤° à¤®à¥‡à¤‚ à¤œà¤¾à¤°à¥€ à¤°à¤–à¥‡à¤‚'
         }
       };
 

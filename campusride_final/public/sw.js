@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.64';
+const CACHE_NAME = 'campusride-app-v10.65';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -25,16 +25,16 @@ const PRECACHE_ASSETS = [
   '/manifest-parent.json',
   '/manifest-admin.json',
   '/js/intro-boot.js?v=2026-12-14-8',
-  '/js/security-guard.js?v=2026-12-18-1',
+  '/js/security-guard.js?v=2026-12-21-3',
   '/js/jsqr.js?v=2026-12-18-1',
   '/js/sounds.js?v=2026-12-16-3',
   '/js/i18n.js?v=2026-12-21-2',
-  '/js/api.js?v=2026-12-18-1',
+  '/js/api.js?v=2026-12-21-3',
   '/js/firebase-client.js?v=6.1',
   '/js/qr.js?v=2026-12-18-1',
   '/js/components/Header.js?v=6.1',
   '/js/components/LanguageGate.js?v=6.1',
-  '/js/components/LiveMap.js?v=2026-12-21-1',
+  '/js/components/LiveMap.js?v=2026-12-21-3',
   '/js/pages/LiveMapPage.js?v=2026-12-21-1',
   '/js/pages/Login.js?v=6.1',
   '/js/pages/StaffRegister.js?v=6.1',
