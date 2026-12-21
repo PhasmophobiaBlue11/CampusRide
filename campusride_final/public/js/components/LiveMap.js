@@ -24,20 +24,25 @@ function ensureLeafletLoaded() {
         style.id = 'cr-livemap-styles';
         style.textContent = `
           .cr-van-div-icon { background: transparent !important; border: none !important; }
-          .cr-van-pin {
-            display: inline-flex; align-items: center; gap: 5px;
-            padding: 5px 10px 5px 7px; border-radius: 999px;
-            background: rgba(15, 23, 42, 0.94); color: #ffffff;
-            border: 2px solid #f59e0b; box-shadow: 0 8px 20px rgba(0,0,0,0.34);
-            font: 800 11px/1.1 'Inter', system-ui, sans-serif; white-space: nowrap;
-            transform: translate(-50%, -50%);
-            transition: transform 0.35s ease, box-shadow 0.35s ease;
+          .cr-van-marker-wrap {
+            display: flex; flex-direction: column; align-items: center;
+            transform: translate(-50%, -55%);
+            transition: transform 0.25s ease;
+            filter: drop-shadow(0 6px 12px rgba(0,0,0,0.38));
           }
-          .cr-van-pin.live { border-color: #10b981; background: rgba(6, 78, 59, 0.96); }
-          .cr-van-pin.focused { transform: translate(-50%, -50%) scale(1.12); box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(0,0,0,0.42); }
-          .cr-van-pin-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
-          .cr-van-pin.live .cr-van-pin-dot { background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.35); animation: crPulseDot 1.4s infinite; }
-          .cr-van-speed { padding: 1px 5px; border-radius: 999px; background: rgba(255,255,255,0.16); font-size: 9px; font-weight: 800; }
+          .cr-van-marker-wrap.focused {
+            transform: translate(-50%, -55%) scale(1.14);
+            filter: drop-shadow(0 0 8px rgba(16,185,129,0.75)) drop-shadow(0 8px 16px rgba(0,0,0,0.45));
+          }
+          .cr-van-live-badge {
+            margin-top: 2px;
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 1px 6px; border-radius: 999px;
+            background: rgba(15, 23, 42, 0.92); color: #ffffff;
+            border: 1.5px solid #10b981;
+            font: 800 9px/1.1 'Inter', system-ui, sans-serif; white-space: nowrap;
+          }
+          .cr-van-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; animation: crPulseDot 1.2s infinite; }
           .cr-home-pin {
             display: inline-flex; align-items: center; gap: 4px;
             padding: 4px 8px; border-radius: 999px;
@@ -310,17 +315,41 @@ class CampusLiveMap {
   _buildVanIconHtml(loc, isFocused) {
     const isLive = Boolean(loc.live || loc.journey_active);
     const label = escapeMapHtml(loc.van_label || loc.driver_label || loc.label || 'Van');
-    const phase = loc.journey_phase || loc.active_journey_phase || '';
-    const phaseEmoji = phase === 'afternoon' ? '🌇' : '🌅';
+    const bodyFill = isLive ? '#f59e0b' : '#94a3b8';
+    const roofFill = isLive ? '#d97706' : '#64748b';
+    const stripeFill = isLive ? '#065f46' : '#334155';
     const speedKmh = Number.isFinite(Number(loc.speed)) && Number(loc.speed) > 0.4
       ? `${Math.round(Number(loc.speed) * 3.6)} km/h`
       : '';
     return `
-      <div class="cr-van-pin ${isLive ? 'live' : ''} ${isFocused ? 'focused' : ''}">
-        <span class="cr-van-pin-dot"></span>
-        <span>🚌 ${label}</span>
-        ${isLive && phase ? `<span style="font-size:10px;">${phaseEmoji}</span>` : ''}
-        ${isLive && speedKmh ? `<span class="cr-van-speed">${speedKmh}</span>` : ''}
+      <div class="cr-van-marker-wrap ${isFocused ? 'focused' : ''}">
+        <svg width="78" height="42" viewBox="0 0 78 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Van Body -->
+          <path d="M6 12C6 8.686 8.686 6 12 6H49C53.2 6 56.5 8.2 59 12L67 20C70 21.2 72 23.8 72 27V31C72 32.657 70.657 34 69 34H9C7.343 34 6 32.657 6 31V12Z" fill="${bodyFill}" stroke="#0f172a" stroke-width="2.2"/>
+          <!-- Roof accent -->
+          <path d="M12 6H48C51.5 6 54.2 7.8 56 10.5H9.5C10.2 7.9 10.9 6 12 6Z" fill="${roofFill}"/>
+          <!-- Windshield & Windows -->
+          <path d="M51 11H57.5L64 19H51V11Z" fill="#e0f2fe" stroke="#0f172a" stroke-width="1.5" stroke-linejoin="round"/>
+          <rect x="11" y="11" width="11" height="7" rx="1.8" fill="#e0f2fe" stroke="#0f172a" stroke-width="1.4"/>
+          <rect x="24.5" y="11" width="11" height="7" rx="1.8" fill="#e0f2fe" stroke="#0f172a" stroke-width="1.4"/>
+          <rect x="38" y="11" width="10" height="7" rx="1.8" fill="#e0f2fe" stroke="#0f172a" stroke-width="1.4"/>
+          <!-- Side Label Banner ON the Van -->
+          <rect x="9" y="20.5" width="43" height="10.5" rx="3" fill="${stripeFill}"/>
+          <text x="30.5" y="28.1" text-anchor="middle" fill="#ffffff" font-family="Inter,system-ui,sans-serif" font-size="8.2" font-weight="900">${label}</text>
+          <!-- Headlight -->
+          <rect x="68" y="24" width="3.5" height="4" rx="1" fill="#fef08a"/>
+          <!-- Wheels -->
+          <circle cx="20" cy="34" r="6" fill="#1e293b" stroke="#ffffff" stroke-width="1.5"/>
+          <circle cx="20" cy="34" r="2.2" fill="#cbd5e1"/>
+          <circle cx="57" cy="34" r="6" fill="#1e293b" stroke="#ffffff" stroke-width="1.5"/>
+          <circle cx="57" cy="34" r="2.2" fill="#cbd5e1"/>
+        </svg>
+        ${isLive ? `
+          <div class="cr-van-live-badge">
+            <span class="cr-van-live-dot"></span>
+            <span>LIVE${speedKmh ? ` • ${speedKmh}` : ''}</span>
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -359,7 +388,7 @@ class CampusLiveMap {
       return;
     }
 
-    const duration = 500;
+    const duration = 800;
     const t0 = performance.now();
     const step = (now) => {
       if (this.destroyed || !this.map) return;
@@ -376,36 +405,13 @@ class CampusLiveMap {
   }
 
   _appendTrailPoint(vanId, lat, lng, isLive) {
-    if (!this.map || !this.L) return;
-    if (!isLive) {
-      const oldLine = this.vanTrailLines.get(vanId);
-      if (oldLine) {
-        try { oldLine.remove(); } catch {}
-        this.vanTrailLines.delete(vanId);
-      }
-      this.vanTrails.delete(vanId);
-      return;
+    // Keep map clean: remove any old trail polylines (no green zig-zag line on map)
+    const oldLine = this.vanTrailLines.get(vanId);
+    if (oldLine) {
+      try { oldLine.remove(); } catch {}
+      this.vanTrailLines.delete(vanId);
     }
-    const pts = this.vanTrails.get(vanId) || [];
-    const last = pts[pts.length - 1];
-    if (!last || Math.abs(last[0] - lat) > 0.00004 || Math.abs(last[1] - lng) > 0.00004) {
-      pts.push([lat, lng]);
-      if (pts.length > 60) pts.shift();
-      this.vanTrails.set(vanId, pts);
-    }
-    let line = this.vanTrailLines.get(vanId);
-    if (pts.length >= 2) {
-      if (line) {
-        line.setLatLngs(pts);
-      } else {
-        line = this.L.polyline(pts, {
-          color: '#10b981',
-          weight: 4,
-          opacity: 0.75
-        }).addTo(this.map);
-        this.vanTrailLines.set(vanId, line);
-      }
-    }
+    this.vanTrails.delete(vanId);
   }
 
   _upsertLeafletVanMarker(loc, animate = true) {

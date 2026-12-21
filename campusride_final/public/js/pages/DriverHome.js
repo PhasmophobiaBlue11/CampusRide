@@ -47,9 +47,10 @@ class DriverHomePage {
 
     const now = Date.now();
     const acc = Number(coords.accuracy);
-    // Do not downgrade recent precise (<60m) GPS fix with coarse (>150m) cell/IP fix
-    if (DriverHomePage.lastKnownCoords && (now - DriverHomePage.lastKnownAccAt < 10000) && Number.isFinite(acc) && acc > 150) {
+    // Keep precise GPS locked: never let coarse Wi-Fi/Cell/IP fixes (>80m) overwrite a recent (<60s) accurate GPS fix
+    if (DriverHomePage.lastKnownCoords && (now - DriverHomePage.lastKnownAccAt < 60000) && Number.isFinite(acc) && acc > 80) {
       if (!force) return;
+      // Even on 1s heartbeat, keep using the lastKnownCoords instead of teleporting to coarse cell location
     } else {
       DriverHomePage.lastKnownCoords = coords;
       if (Number.isFinite(acc) && acc <= 60) DriverHomePage.lastKnownAccAt = now;
@@ -251,7 +252,7 @@ class DriverHomePage {
         }
         if (!DriverHomePage.gpsFetchInFlight) {
           DriverHomePage.gpsFetchInFlight = true;
-          const useHighAcc = Boolean(DriverHomePage.lastKnownCoords);
+          const useHighAcc = true;
           try {
             navigator.geolocation.getCurrentPosition(
               (pos) => {
@@ -262,7 +263,7 @@ class DriverHomePage {
                 DriverHomePage.gpsFetchInFlight = false;
                 if (err && err.code === 1) onGeoErr(err);
               },
-              { enableHighAccuracy: useHighAcc, maximumAge: useHighAcc ? 2000 : 30000, timeout: 6000 }
+              { enableHighAccuracy: useHighAcc, maximumAge: 1000, timeout: 6000 }
             );
           } catch {
             DriverHomePage.gpsFetchInFlight = false;
