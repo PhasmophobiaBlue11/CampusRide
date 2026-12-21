@@ -183,21 +183,6 @@ class StaffHomePage {
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-fade-in-up">
-        <!-- Prominent Top Live Driver Fleet Map Banner (high contrast, Pass Scanner already below) -->
-        <a href="#/live-map" style="background:linear-gradient(135deg,#1d4ed8 0%,#0f766e 100%);color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;border-radius:18px;text-decoration:none;box-shadow:0 12px 28px rgba(29,78,216,0.22);" class="hover:opacity-95 transition">
-          <div class="flex items-center gap-3.5 min-w-0">
-            <div style="width:48px;height:48px;border-radius:14px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">🗺️</div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span style="font-weight:900;font-size:17px;line-height:1.2;color:#ffffff;">Open Live Driver Fleet Map</span>
-                <span style="padding:2px 9px;border-radius:999px;background:#34d399;color:#052e16;font-size:10px;font-weight:900;">LIVE 1s GPS</span>
-              </div>
-              <p style="font-size:12px;color:rgba(255,255,255,0.9);margin:3px 0 0;">Watch every driver moving live on the embedded campus map</p>
-            </div>
-          </div>
-          <span style="font-size:22px;font-weight:900;color:#ffffff;flex-shrink:0;">→</span>
-        </a>
-
         <!-- Gate Transit Status Summary -->
         <div class="cr-card p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl">
           <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">

@@ -34,11 +34,11 @@
     }
 
     static getStorageKey(appRole, userId) {
-      return `cr_tour_done_v1_${appRole || 'app'}_${userId || 'user'}`;
+      return `cr_tour_done_v2_${appRole || 'app'}_${userId || 'user'}`;
     }
 
     static getAuthStorageKey(appRole) {
-      return `cr_auth_tour_done_v1_${appRole || 'app'}`;
+      return `cr_auth_tour_done_v2_${appRole || 'app'}`;
     }
 
     static isCompleted(appRole, userId) {
@@ -134,19 +134,22 @@
             title: 'Step 5: Open Gate Pass QR',
             body: 'Tap Show Gate Pass QR to open your pass for the school gate scanner.',
             hint: 'Tap Show Gate Pass QR to preview it',
-            requireClick: true,
+            requireClick: true
+          },
+          {
+            selector: '#close-qr-pass-modal',
+            title: 'Step 6: Your Gate Pass QR',
+            body: 'Show this QR code to the gate staff scanner. Entry notifies parents "van reached campus"; Exit ends your journey and stops GPS automatically!',
+            hint: 'Tap Next to close preview',
             onAfterStep: () => {
-              document.querySelectorAll('.fixed button').forEach(b => {
-                if ((b.textContent || '').includes('Close') || (b.textContent || '').trim() === '✕') {
-                  try { b.click(); } catch {}
-                }
-              });
+              const c = document.getElementById('close-qr-pass-modal');
+              if (c) { try { c.click(); } catch {} }
             }
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Step 6: Gate Alerts & Bell',
-            body: 'At school, Gate Entry notifies parents "van reached campus" and Gate Exit ends your journey automatically. Use this bell to toggle alerts.',
+            title: 'Step 7: Notification Control',
+            body: 'Use this bell icon anytime to turn app alerts ON or OFF.',
             hint: 'Driver tour complete!'
           }
         ];
@@ -180,24 +183,28 @@
             selector: '#add-child-modal-btn',
             title: 'Step 4: Tap + Add Student',
             body: 'Tap + Add Student now to see how you assign your child to their school van.',
-            hint: 'Tap + Add Student to preview',
-            requireClick: true,
+            hint: 'Tap + Add Student to open the form',
+            requireClick: true
+          },
+          {
+            selector: '#add-child-form',
+            title: 'Step 5: Enter Name & Pick Van',
+            body: 'Type your child’s full name, search and select their school van from the list below, then tap Add Student to link your account.',
+            hint: 'Tap Next to close preview',
             onAfterStep: () => {
-              const closeBtn = document.querySelector('#add-child-modal button[id*="close"], #add-child-modal .close-modal-btn');
+              const closeBtn = document.getElementById('close-child-modal');
               if (closeBtn) { try { closeBtn.click(); } catch {} }
-              const modal = document.getElementById('add-child-modal');
-              if (modal) modal.classList.add('hidden');
             }
           },
           {
             selector: '#pickup-drop-logs-list, #gate-logs-list',
-            title: 'Step 5: Campus Arrival & Alerts',
+            title: 'Step 6: Campus Arrival & Alerts',
             body: 'Every time the van starts a journey, reaches campus, or leaves campus, the timestamped alert appears here.',
             hint: 'All alerts arrive automatically'
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Step 6: Notification Bell',
+            title: 'Step 7: Notification Bell',
             body: 'Tap this bell anytime to turn phone push notifications ON or OFF.',
             hint: 'Parent tour complete!'
           }
@@ -586,7 +593,8 @@
 
       const isLast = CampusTour.stepIndex === CampusTour.steps.length - 1;
       const spaceBelow = window.innerHeight - (r.bottom + pad);
-      const placeBelow = spaceBelow >= 210 || r.top < 190;
+      const spaceAbove = r.top - pad;
+      const placeBelow = spaceBelow >= spaceAbove;
 
       const arrowUpSvg = `
         <div class="cr-tour-arrow-wrap" style="margin-bottom:6px;">
@@ -602,6 +610,10 @@
           </svg>
         </div>
       `;
+
+      card.style.maxHeight = `${Math.max(180, window.innerHeight - 24)}px`;
+      card.style.overflowY = 'auto';
+      card.style.bottom = 'auto';
 
       card.innerHTML = `
         ${placeBelow ? arrowUpSvg : ''}
@@ -628,20 +640,25 @@
         ${!placeBelow ? arrowDownSvg : ''}
       `;
 
-      const cardWidth = Math.min(340, window.innerWidth - 24);
+      // Measure actual rendered card dimensions and clamp strictly inside the visible viewport
+      const cRect = card.getBoundingClientRect();
+      const cardW = cRect.width || Math.min(340, window.innerWidth - 24);
+      const cardH = cRect.height || 230;
       const targetCenterX = r.left + r.width / 2;
-      const clampedLeft = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, targetCenterX - cardWidth / 2));
+      const clampedLeft = Math.max(12, Math.min(window.innerWidth - cardW - 12, targetCenterX - cardW / 2));
       card.style.left = `${clampedLeft}px`;
 
-      if (placeBelow) {
-        const topPos = Math.min(window.innerHeight - 230, r.bottom + pad + 8);
-        card.style.top = `${Math.max(12, topPos)}px`;
-        card.style.bottom = 'auto';
+      let desiredTop;
+      if (placeBelow && (r.bottom + pad + 8 + cardH <= window.innerHeight - 12)) {
+        desiredTop = r.bottom + pad + 8;
+      } else if (!placeBelow && (r.top - pad - 8 - cardH >= 12)) {
+        desiredTop = r.top - pad - 8 - cardH;
       } else {
-        const bottomPos = Math.max(12, window.innerHeight - (r.top - pad - 8));
-        card.style.top = 'auto';
-        card.style.bottom = `${bottomPos}px`;
+        // Tall target (e.g. full scanner/list): anchor cleanly near bottom/center inside screen bounds
+        desiredTop = window.innerHeight - cardH - 16;
       }
+      const clampedTop = Math.max(12, Math.min(window.innerHeight - cardH - 12, desiredTop));
+      card.style.top = `${clampedTop}px`;
 
       const skipBtn = document.getElementById('cr-tour-skip-btn');
       const nextBtn = document.getElementById('cr-tour-next-btn');
@@ -676,6 +693,10 @@
         CampusTour.overlayEl = null;
       }
       if (wasAppTour) {
+        const closeChild = document.getElementById('close-child-modal');
+        if (closeChild) { try { closeChild.click(); } catch {} }
+        const closeQr = document.getElementById('close-qr-pass-modal');
+        if (closeQr) { try { closeQr.click(); } catch {} }
         if (app === 'driver' && window.DriverHomePage && window.DriverHomePage.refreshStudentsFromServer) {
           window.DriverHomePage.journeyActive = false;
           window.DriverHomePage.journeyPhase = null;
