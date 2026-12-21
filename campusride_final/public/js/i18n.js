@@ -308,7 +308,44 @@ const DICTIONARY = {
     "Download CampusRide App?": "कॅम्पसराईड अॅप डाउनलोड करायचे का?",
     "Want to download the CampusRide mobile app for faster access and instant alerts?": "जलद वापरासाठी आणि त्वरित सूचनांसाठी कॅम्पसराईड मोबाइल अॅप डाउनलोड करायचे का?",
     "Yes, Download": "होय, डाउनलोड करा",
-    "No, Stay Here": "नाही, ब्राउझरमध्ये रहा"
+    "No, Stay Here": "नाही, ब्राउझरमध्ये रहा",
+
+    // Campus Directory, Print QRs, Driver & Live Map UI
+    "Browse registered Parents, transport Drivers, and personally added Staff passes.": "नोंदणीकृत पालक, वाहतूक चालक आणि वैयक्तिकरित्या जोडलेले कर्मचारी पास पहा.",
+    "Parents": "पालक",
+    "👨‍👩‍👧 Parents": "👨‍👩‍👧 पालक",
+    "🚌 Drivers": "🚌 चालक",
+    "👔 Staff": "👔 कर्मचारी",
+    "Registered Transport Drivers": "नोंदणीकृत वाहतूक चालक",
+    "🚌 Registered Transport Drivers": "🚌 नोंदणीकृत वाहतूक चालक",
+    "Drivers are automatically added with sequential Van names upon account creation.": "खाते तयार केल्यावर चालक अनुक्रमिक व्हॅन नावांसह आपोआप जोडले जातात.",
+    "Print All Driver QRs": "सर्व चालक QR प्रिंट करा",
+    "Print All Staff QRs": "सर्व कर्मचारी QR प्रिंट करा",
+    "Print All Parent QRs": "सर्व पालक QR प्रिंट करा",
+    "Search driver by name, phone number, or van plate...": "नाव, फोन नंबर किंवा व्हॅन नंबरनुसार चालक शोधा...",
+    "Search parent by name, phone, child, or van...": "नाव, फोन, विद्यार्थी किंवा व्हॅननुसार पालक शोधा...",
+    "Search staff by name, pass ID, or phone...": "नाव, पास आयडी किंवा फोननुसार कर्मचारी शोधा...",
+    "4-WHEELER VAN": "४-चाकी व्हॅन",
+    "🚌 4-WHEELER VAN": "🚌 ४-चाकी व्हॅन",
+    "📞 Call": "📞 कॉल करा",
+    "Call": "कॉल करा",
+    "🎟️ Pass QR": "🎟️ पास QR",
+    "Pass QR": "पास QR",
+    "ℹ️ Info QR": "ℹ️ माहिती QR",
+    "Info QR": "माहिती QR",
+    "Joined Students in Van": "व्हॅनमध्ये सामील विद्यार्थी",
+    "👶 Joined Students in Van": "👶 व्हॅनमध्ये सामील विद्यार्थी",
+    "Search student name...": "विद्यार्थ्याचे नाव शोधा...",
+    "Start Morning Journey": "सकाळचा प्रवास सुरू करा",
+    "Start Afternoon Journey": "दुपारचा प्रवास सुरू करा",
+    "Morning Journey Live": "सकाळचा प्रवास थेट सुरू आहे",
+    "Afternoon Journey Live": "दुपारचा प्रवास थेट सुरू आहे",
+    "⏹ End Journey": "⏹ प्रवास थांबवा",
+    "Morning Trip": "सकाळची फेरी",
+    "Afternoon Trip": "दुपारची फेरी",
+    "Live Driver Fleet Map": "थेट चालक फ्लीट नकाशा",
+    "Live Van Location Tracker": "थेट व्हॅन स्थान ट्रॅकर",
+    "Show Gate Pass QR": "गेट पास QR दाखवा"
   },
 
   hi: {
@@ -617,7 +654,44 @@ const DICTIONARY = {
     "Download CampusRide App?": "क्या आप कैम्पसराइड ऐप डाउनलोड करना चाहते हैं?",
     "Want to download the CampusRide mobile app for faster access and instant alerts?": "तेज़ उपयोग और तुरंत अलर्ट के लिए क्या आप कैम्पसराइड मोबाइल ऐप डाउनलोड करना चाहते हैं?",
     "Yes, Download": "हाँ, डाउनलोड करें",
-    "No, Stay Here": "नहीं, यहीं रहें"
+    "No, Stay Here": "नहीं, यहीं रहें",
+
+    // Campus Directory, Print QRs, Driver & Live Map UI
+    "Browse registered Parents, transport Drivers, and personally added Staff passes.": "पंजीकृत अभिभावक, परिवहन ड्राइवर और व्यक्तिगत रूप से जोड़े गए स्टाफ पास देखें।",
+    "Parents": "अभिभावक",
+    "👨‍👩‍👧 Parents": "👨‍👩‍👧 अभिभावक",
+    "🚌 Drivers": "🚌 ड्राइवर",
+    "👔 Staff": "👔 स्टाफ",
+    "Registered Transport Drivers": "पंजीकृत परिवहन ड्राइवर",
+    "🚌 Registered Transport Drivers": "🚌 पंजीकृत परिवहन ड्राइवर",
+    "Drivers are automatically added with sequential Van names upon account creation.": "खाता बनने पर ड्राइवर क्रमिक वैन नामों के साथ अपने-आप जुड़ जाते हैं।",
+    "Print All Driver QRs": "सभी ड्राइवर QR प्रिंट करें",
+    "Print All Staff QRs": "सभी स्टाफ QR प्रिंट करें",
+    "Print All Parent QRs": "सभी अभिभावक QR प्रिंट करें",
+    "Search driver by name, phone number, or van plate...": "नाम, फ़ोन नंबर या वैन प्लेट से ड्राइवर खोजें...",
+    "Search parent by name, phone, child, or van...": "नाम, फ़ोन, बच्चे या वैन से अभिभावक खोजें...",
+    "Search staff by name, pass ID, or phone...": "नाम, पास आईडी या फ़ोन से स्टाफ खोजें...",
+    "4-WHEELER VAN": "4-व्हीलर वैन",
+    "🚌 4-WHEELER VAN": "🚌 4-व्हीलर वैन",
+    "📞 Call": "📞 कॉल करें",
+    "Call": "कॉल करें",
+    "🎟️ Pass QR": "🎟️ पास QR",
+    "Pass QR": "पास QR",
+    "ℹ️ Info QR": "ℹ️ जानकारी QR",
+    "Info QR": "जानकारी QR",
+    "Joined Students in Van": "वैन में जुड़े छात्र",
+    "👶 Joined Students in Van": "👶 वैन में जुड़े छात्र",
+    "Search student name...": "छात्र का नाम खोजें...",
+    "Start Morning Journey": "सुबह की यात्रा शुरू करें",
+    "Start Afternoon Journey": "दोपहर की यात्रा शुरू करें",
+    "Morning Journey Live": "सुबह की यात्रा लाइव है",
+    "Afternoon Journey Live": "दोपहर की यात्रा लाइव है",
+    "⏹ End Journey": "⏹ यात्रा समाप्त करें",
+    "Morning Trip": "सुबह की ट्रिप",
+    "Afternoon Trip": "दोपहर की ट्रिप",
+    "Live Driver Fleet Map": "लाइव ड्राइवर फ़्लीट मैप",
+    "Live Van Location Tracker": "लाइव वैन लोकेशन ट्रैकर",
+    "Show Gate Pass QR": "गेट पास QR दिखाएं"
   }
 };
 
@@ -643,7 +717,11 @@ const PATTERN_TRANSLATORS = {
     [/^(\d+) On Van • (\d+) At Home$/, (_, a, b) => `${a} व्हॅनमध्ये • ${b} घरी`],
     [/^ON VAN \((Home|School)\)(.*)$/, (_, loc, rest) => `व्हॅनमध्ये (${loc === 'School' ? 'शाळा' : 'घर'})${rest}`],
     [/^DROPPED \((HOME|SCHOOL)\)(.*)$/, (_, loc, rest) => `ड्रॉप (${loc === 'SCHOOL' ? 'शाळा' : 'घर'})${rest}`],
-    [/^Choose Driver \/ Van \((\d+) Available\)$/, (_, n) => `चालक / व्हॅन निवडा (${n} उपलब्ध)`]
+    [/^Choose Driver \/ Van \((\d+) Available\)$/, (_, n) => `चालक / व्हॅन निवडा (${n} उपलब्ध)`],
+    [/^Plate:\s*(.+)$/, (_, p) => `नंबर प्लेट: ${p}`],
+    [/^Van (\d+)$/, (_, n) => `व्हॅन ${n}`],
+    [/^Staff (\d+)$/, (_, n) => `कर्मचारी ${n}`],
+    [/^Call Parent \((.+)\)$/, (_, ph) => `पालकांना कॉल करा (${ph})`]
   ],
   hi: [
     [/^All \((\d+)\)$/, (_, n) => `सभी (${n})`],
@@ -661,7 +739,11 @@ const PATTERN_TRANSLATORS = {
     [/^(\d+) On Van • (\d+) At Home$/, (_, a, b) => `${a} वैन में • ${b} घर पर`],
     [/^ON VAN \((Home|School)\)(.*)$/, (_, loc, rest) => `वैन में (${loc === 'School' ? 'स्कूल' : 'घर'})${rest}`],
     [/^DROPPED \((HOME|SCHOOL)\)(.*)$/, (_, loc, rest) => `ड्रॉप (${loc === 'SCHOOL' ? 'स्कूल' : 'घर'})${rest}`],
-    [/^Choose Driver \/ Van \((\d+) Available\)$/, (_, n) => `ड्राइवर / वैन चुनें (${n} उपलब्ध)`]
+    [/^Choose Driver \/ Van \((\d+) Available\)$/, (_, n) => `ड्राइवर / वैन चुनें (${n} उपलब्ध)`],
+    [/^Plate:\s*(.+)$/, (_, p) => `नंबर प्लेट: ${p}`],
+    [/^Van (\d+)$/, (_, n) => `वैन ${n}`],
+    [/^Staff (\d+)$/, (_, n) => `स्टाफ ${n}`],
+    [/^Call Parent \((.+)\)$/, (_, ph) => `अभिभावक को कॉल करें (${ph})`]
   ]
 };
 
