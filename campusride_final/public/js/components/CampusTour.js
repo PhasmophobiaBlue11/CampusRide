@@ -1,33 +1,84 @@
-// CampusRide — Interactive First-Run Spotlight Tutorial (Arrow + Text only, zero human photos, 100% isolated Demo Sandbox)
+// CampusRide — Interactive First-Run Click-Through Tutorial (Auth + All 4 Apps, Arrow + Text only, zero human photos, 100% isolated Demo Sandbox)
 (function () {
   class CampusTour {
     static isActive = false;
+    static tourKind = 'app'; // 'auth' | 'app'
     static steps = [];
     static stepIndex = 0;
     static activeApp = null;
     static activeUser = null;
     static overlayEl = null;
     static origApiRequest = null;
-    static origShowToast = null;
     static resizeHandler = null;
     static prevTargetEl = null;
+    static targetClickCleanup = null;
+    static authWaitTimer = null;
 
     static getStorageKey(appRole, userId) {
       return `cr_tour_done_v1_${appRole || 'app'}_${userId || 'user'}`;
     }
 
+    static getAuthStorageKey(appRole) {
+      return `cr_auth_tour_done_v1_${appRole || 'app'}`;
+    }
+
     static isCompleted(appRole, userId) {
-      try {
-        return localStorage.getItem(CampusTour.getStorageKey(appRole, userId)) === '1';
-      } catch {
-        return false;
-      }
+      try { return localStorage.getItem(CampusTour.getStorageKey(appRole, userId)) === '1'; }
+      catch { return false; }
     }
 
     static markCompleted(appRole, userId) {
-      try {
-        localStorage.setItem(CampusTour.getStorageKey(appRole, userId), '1');
-      } catch {}
+      try { localStorage.setItem(CampusTour.getStorageKey(appRole, userId), '1'); } catch {}
+    }
+
+    static isAuthCompleted(appRole) {
+      try { return localStorage.getItem(CampusTour.getAuthStorageKey(appRole)) === '1'; }
+      catch { return false; }
+    }
+
+    static markAuthCompleted(appRole) {
+      try { localStorage.setItem(CampusTour.getAuthStorageKey(appRole), '1'); } catch {}
+    }
+
+    static getAuthSteps(appRole) {
+      const regSel = appRole === 'parent'
+        ? 'a[href="#/register-parent"]'
+        : appRole === 'driver'
+          ? 'a[href="#/register-driver"]'
+          : appRole === 'staff'
+            ? 'a[href="#/register-staff"]'
+            : null;
+
+      const steps = [
+        {
+          selector: '#login-username, #pin-login-form, #login-form',
+          title: '1. Sign In to Your Account',
+          body: 'Already registered? Enter your Username or Email here (or your 4-digit PIN if saved on this device).',
+          hint: 'Tap Next to continue'
+        },
+        {
+          selector: '#login-password, #login-form',
+          title: '2. Enter Password',
+          body: 'Type your account password here. You can tap the eye icon to check what you typed.',
+          hint: 'Forgot username/password links are right above the boxes'
+        },
+        {
+          selector: '#login-submit-btn, #pin-submit-btn',
+          title: '3. Tap Sign In',
+          body: 'Once your username and password are filled, tap Sign In to open your dashboard.',
+          hint: regSel ? 'Next: how to create a brand-new account' : 'Master Admin logs in directly here'
+        }
+      ];
+
+      if (regSel) {
+        steps.push({
+          selector: regSel,
+          title: '4. New User? Create Account Here',
+          body: 'First time using CampusRide? Tap this link to fill your registration form and create your account in 30 seconds.',
+          hint: 'After signing in, an interactive app tour will guide you!'
+        });
+      }
+      return steps;
     }
 
     static getStepsForRole(appRole) {
@@ -35,28 +86,49 @@
         return [
           {
             selector: '#driver-start-journey-btn',
-            title: 'Tap Start Journey',
-            body: 'Before picking up or starting your trip, tap this big button. In demo mode you can tap it safely — no real parents are notified!',
-            hint: 'Demo Sandbox Active: Tap the highlighted button or Next',
-            interactive: true
+            title: 'Step 1: Tap Start Journey',
+            body: 'Tap the highlighted Start Journey button now to begin your trip. (Demo mode: no real parents are notified!)',
+            hint: 'Tap Start Journey to continue',
+            requireClick: true
+          },
+          {
+            selector: '#driver-gps-lock-pill',
+            title: 'Step 2: Live GPS Active',
+            body: 'Great! Live GPS turns on automatically so Parents and Staff can watch your van on the map every second.',
+            hint: 'Tap Next to see how to stop a journey early'
+          },
+          {
+            selector: '#driver-end-journey-btn',
+            title: 'Step 3: End Journey Anytime',
+            body: 'Started by mistake or finished early? Tap End Journey right here to stop live GPS immediately.',
+            hint: 'Tap End Journey to continue',
+            requireClick: true
           },
           {
             selector: '#driver-students-list',
-            title: 'Joined Students List',
-            body: 'All students assigned to your van appear here with their address. You do not need to mark Pick Up or Drop manually.',
-            hint: 'Read-only roster for quick reference'
+            title: 'Step 4: Joined Students List',
+            body: 'All students assigned to your van appear here with their address. You never have to mark Pick Up or Drop manually.',
+            hint: 'Use the search bar above to find any student'
           },
           {
             selector: '#driver-show-gate-pass-btn',
-            title: 'Show Gate Pass QR',
-            body: 'Show this QR at the school gate. Entry notifies parents that the van reached campus; Exit ends your journey and turns off GPS automatically.',
-            hint: 'Gate Exit automatically stops live GPS'
+            title: 'Step 5: Open Gate Pass QR',
+            body: 'Tap Show Gate Pass QR to open your pass for the school gate scanner.',
+            hint: 'Tap Show Gate Pass QR to preview it',
+            requireClick: true,
+            onAfterStep: () => {
+              document.querySelectorAll('.fixed button').forEach(b => {
+                if ((b.textContent || '').includes('Close') || (b.textContent || '').trim() === '✕') {
+                  try { b.click(); } catch {}
+                }
+              });
+            }
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Notification Control',
-            body: 'Use this bell icon anytime to turn app alerts ON or OFF.',
-            hint: 'You are ready to drive!'
+            title: 'Step 6: Gate Alerts & Bell',
+            body: 'At school, Gate Entry notifies parents "van reached campus" and Gate Exit ends your journey automatically. Use this bell to toggle alerts.',
+            hint: 'Driver tour complete!'
           }
         ];
       }
@@ -64,28 +136,51 @@
       if (appRole === 'parent') {
         return [
           {
+            selector: '#parent-manual-refresh-btn',
+            title: 'Step 1: Live Status & Refresh',
+            body: 'Check your child’s current van status here anytime and tap Refresh for an instant update.',
+            hint: 'Tap Next to open the Live Map'
+          },
+          {
             selector: '#parent-open-live-map-card, #parent-jump-map-btn',
-            title: 'Open Live Bus Map',
-            body: 'Tap here anytime to watch your child’s van moving live on the street or satellite map with 1-second updates.',
-            hint: 'Supports multiple assigned vans'
+            title: 'Step 2: Open Live Bus Map',
+            body: 'Tap the highlighted Live Bus Map button now to see the interactive street & satellite tracker.',
+            hint: 'Tap Open Live Bus Map to continue',
+            requireClick: true
+          },
+          {
+            selector: '#staff-fleet-map-canvas',
+            title: 'Step 3: Street & Satellite Map',
+            body: 'Watch your van move live with 1-second updates! Use the top-right switcher for Streets or Satellite view.',
+            hint: 'Tap Next to return to Parent Home',
+            onAfterStep: () => {
+              if (window.location.hash !== '#/') window.location.hash = '#/';
+            }
           },
           {
             selector: '#add-child-modal-btn',
-            title: 'Add or Manage Child',
-            body: 'Tap + Add Student to link your child to their school van so you receive automatic trip & gate alerts.',
-            hint: 'Demo Sandbox Active: Safe to explore'
+            title: 'Step 4: Tap + Add Student',
+            body: 'Tap + Add Student now to see how you assign your child to their school van.',
+            hint: 'Tap + Add Student to preview',
+            requireClick: true,
+            onAfterStep: () => {
+              const closeBtn = document.querySelector('#add-child-modal button[id*="close"], #add-child-modal .close-modal-btn');
+              if (closeBtn) { try { closeBtn.click(); } catch {} }
+              const modal = document.getElementById('add-child-modal');
+              if (modal) modal.classList.add('hidden');
+            }
           },
           {
             selector: '#pickup-drop-logs-list, #gate-logs-list',
-            title: 'Live Campus & Trip Alerts',
-            body: 'See instant timestamps when the van starts its journey, reaches campus, and leaves campus.',
-            hint: 'Updates automatically in real time'
+            title: 'Step 5: Campus Arrival & Alerts',
+            body: 'Every time the van starts a journey, reaches campus, or leaves campus, the timestamped alert appears here.',
+            hint: 'All alerts arrive automatically'
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Notification Bell',
-            body: 'Tap the bell icon anytime to turn push notifications ON or OFF.',
-            hint: 'Tutorial complete!'
+            title: 'Step 6: Notification Bell',
+            body: 'Tap this bell anytime to turn phone push notifications ON or OFF.',
+            hint: 'Parent tour complete!'
           }
         ];
       }
@@ -94,27 +189,47 @@
         return [
           {
             selector: 'a[href="#/entry-exit-scanner"]',
-            title: 'Gate Pass Scanner',
-            body: 'Tap here at the campus gate to scan Driver & Staff QR passes for Entry and Exit.',
-            hint: 'Auto-notifies parents on Entry & Exit'
+            title: 'Step 1: Open Pass Scanner',
+            body: 'Tap Pass Scanner now to open the school gate QR scanner.',
+            hint: 'Tap Pass Scanner to continue',
+            requireClick: true
+          },
+          {
+            selector: '#scanner-mode-entry, main',
+            title: 'Step 2: Gate Entry & Exit Scan',
+            body: 'Scan Driver & Staff passes here. Scanning Entry notifies parents "van reached campus"; scanning Exit ends the journey and notifies "van left campus".',
+            hint: 'Tap Next to explore the Live Fleet Map',
+            onAfterStep: () => {
+              if (window.location.hash !== '#/') window.location.hash = '#/';
+            }
           },
           {
             selector: 'a[href="#/live-map"]',
-            title: 'Live Driver Fleet Map',
-            body: 'View every campus transit van moving live on the embedded street & satellite map.',
-            hint: '1-second live GPS refresh'
+            title: 'Step 3: Open Live Fleet Map',
+            body: 'Tap Live Driver Fleet Map now to see all campus vans in real time.',
+            hint: 'Tap Live Map to continue',
+            requireClick: true
           },
           {
-            selector: 'a[href="#/van-register"], #dash-filter-all',
-            title: 'Gate Registers & Logs',
-            body: 'Check active vans inside campus, working staff attendance, and daily entry/exit logs.',
-            hint: 'Everything organized in one desk'
+            selector: '#staff-fleet-map-canvas',
+            title: 'Step 4: Track Every Van Live',
+            body: 'Monitor all vans on street or satellite view with 1-second GPS updates.',
+            hint: 'Tap Next to return to Gate Desk',
+            onAfterStep: () => {
+              if (window.location.hash !== '#/') window.location.hash = '#/';
+            }
+          },
+          {
+            selector: 'a[href="#/van-register"], a[href="#/directories"]',
+            title: 'Step 5: Registers & Directories',
+            body: 'Browse registered Parents, Drivers, Vans Inside Campus, and Daily Logs anytime from these cards.',
+            hint: 'Everything organized in one place'
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Notification Bell',
-            body: 'Tap the bell icon to mute or unmute sound & notification alerts anytime.',
-            hint: 'Tutorial complete!'
+            title: 'Step 6: Bell & Sound Control',
+            body: 'Tap the bell icon anytime to turn gate desk alerts ON or OFF.',
+            hint: 'Staff tour complete!'
           }
         ];
       }
@@ -123,21 +238,37 @@
       return [
         {
           selector: '.cr-card',
-          title: 'Admin Approval Console',
-          body: 'Review new gate staff registration requests here and approve or reject them securely.',
-          hint: 'Master Administrator workspace'
+          title: 'Step 1: Admin Overview',
+          body: 'Monitor total Pending Staff, Approved Staff, and system security status right here.',
+          hint: 'Master Administrator dashboard'
+        },
+        {
+          selector: '#admin-pending-list, .cr-card',
+          title: 'Step 2: Staff Approval Queue',
+          body: 'Review new Gate Staff sign-up requests here and Approve or Reject them securely.',
+          hint: 'Only approved staff can operate the Gate Desk'
         },
         {
           selector: 'a[href="#/settings"]',
-          title: 'Settings & Security',
-          body: 'Customize theme colors, dark mode, language, or update your administrator password here.',
-          hint: 'Quick access from top bar or bottom nav'
+          title: 'Step 3: Open Settings',
+          body: 'Tap Settings now to see where you change language, theme, and your Admin password.',
+          hint: 'Tap Settings to continue',
+          requireClick: true
+        },
+        {
+          selector: 'main',
+          title: 'Step 4: Preferences & Security',
+          body: 'Adjust language (English / मराठी / हिन्दी), theme colors, or password here.',
+          hint: 'Tap Next to return to Admin Console',
+          onAfterStep: () => {
+            if (window.location.hash !== '#/admin') window.location.hash = '#/admin';
+          }
         },
         {
           selector: '#alerts-bell-btn',
-          title: 'Notification Bell',
-          body: 'Toggle app alerts ON or OFF anytime with one tap.',
-          hint: 'Tutorial complete!'
+          title: 'Step 5: Notification Control',
+          body: 'Use this bell icon anytime to mute or unmute alerts.',
+          hint: 'Admin tour complete!'
         }
       ];
     }
@@ -158,8 +289,13 @@
               journeyStartedAt: new Date().toISOString()
             };
           }
-          if (path.includes('/api/location/update')) {
-            return { success: true, demo: true };
+          if (path.includes('/api/driver/journey/end')) {
+            return {
+              success: true,
+              demo: true,
+              journeyActive: false,
+              journeyPhase: null
+            };
           }
           return { success: true, demo: true };
         }
@@ -231,6 +367,10 @@
     }
 
     static clearPreviousHighlight() {
+      if (CampusTour.targetClickCleanup) {
+        try { CampusTour.targetClickCleanup(); } catch {}
+        CampusTour.targetClickCleanup = null;
+      }
       if (CampusTour.prevTargetEl) {
         CampusTour.prevTargetEl.style.removeProperty('position');
         CampusTour.prevTargetEl.style.removeProperty('z-index');
@@ -238,14 +378,42 @@
       }
     }
 
+    static maybeStartAuthTour(appRole) {
+      if (!appRole || CampusTour.isActive) return;
+      if (CampusTour.isAuthCompleted(appRole)) return;
+
+      if (CampusTour.authWaitTimer) clearTimeout(CampusTour.authWaitTimer);
+      const tryStart = () => {
+        if (CampusTour.isActive || CampusTour.isAuthCompleted(appRole)) return;
+        if (document.getElementById('language-gate-modal')) {
+          CampusTour.authWaitTimer = setTimeout(tryStart, 500);
+          return;
+        }
+        const steps = CampusTour.getAuthSteps(appRole).filter(s => Boolean(CampusTour.findTargetElement(s.selector)));
+        if (steps.length === 0) return;
+        CampusTour.tourKind = 'auth';
+        CampusTour.isActive = true;
+        CampusTour.activeApp = appRole;
+        CampusTour.activeUser = null;
+        CampusTour.steps = steps;
+        CampusTour.stepIndex = 0;
+        CampusTour.ensureStyles();
+        CampusTour.renderStep();
+        CampusTour.resizeHandler = () => { if (CampusTour.isActive) CampusTour.positionCurrentStep(); };
+        window.addEventListener('resize', CampusTour.resizeHandler);
+      };
+      CampusTour.authWaitTimer = setTimeout(tryStart, 450);
+    }
+
     static maybeStart(user, appRole) {
       if (!user || !user.id || !appRole) return;
       if (CampusTour.isActive) return;
       if (CampusTour.isCompleted(appRole, user.id)) return;
 
-      const steps = CampusTour.getStepsForRole(appRole).filter(s => Boolean(CampusTour.findTargetElement(s.selector)));
+      const steps = CampusTour.getStepsForRole(appRole);
       if (steps.length === 0) return;
 
+      CampusTour.tourKind = 'app';
       CampusTour.isActive = true;
       CampusTour.activeUser = user;
       CampusTour.activeApp = appRole;
@@ -257,7 +425,7 @@
 
       setTimeout(() => {
         if (CampusTour.isActive) CampusTour.renderStep();
-      }, 320);
+      }, 420);
 
       CampusTour.resizeHandler = () => {
         if (CampusTour.isActive) CampusTour.positionCurrentStep();
@@ -265,7 +433,17 @@
       window.addEventListener('resize', CampusTour.resizeHandler);
     }
 
-    static renderStep() {
+    static advanceStep(currentStep) {
+      if (currentStep && typeof currentStep.onAfterStep === 'function') {
+        try { currentStep.onAfterStep(); } catch {}
+      }
+      CampusTour.stepIndex++;
+      setTimeout(() => {
+        if (CampusTour.isActive) CampusTour.renderStep();
+      }, 420);
+    }
+
+    static renderStep(retries = 0) {
       if (!CampusTour.isActive) return;
       if (CampusTour.stepIndex >= CampusTour.steps.length) {
         CampusTour.finish(true);
@@ -274,15 +452,17 @@
       const step = CampusTour.steps[CampusTour.stepIndex];
       const target = CampusTour.findTargetElement(step.selector);
       if (!target) {
+        if (retries < 6) {
+          setTimeout(() => CampusTour.renderStep(retries + 1), 260);
+          return;
+        }
         CampusTour.stepIndex++;
-        CampusTour.renderStep();
+        CampusTour.renderStep(0);
         return;
       }
 
       CampusTour.clearPreviousHighlight();
-      try {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } catch {}
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
 
       if (!CampusTour.overlayEl) {
         const root = document.createElement('div');
@@ -298,7 +478,7 @@
 
       setTimeout(() => {
         if (CampusTour.isActive) CampusTour.positionCurrentStep();
-      }, 220);
+      }, 240);
     }
 
     static positionCurrentStep() {
@@ -318,22 +498,30 @@
       spot.style.width = `${Math.max(32, r.width + pad * 2)}px`;
       spot.style.height = `${Math.max(32, r.height + pad * 2)}px`;
 
-      // Allow clicking ONLY the highlighted element when interactive
       CampusTour.clearPreviousHighlight();
-      if (step.interactive) {
+      if (step.requireClick) {
         const computed = window.getComputedStyle(target).position;
         if (computed === 'static') target.style.position = 'relative';
         target.style.zIndex = '9992';
         CampusTour.prevTargetEl = target;
+        const onClickAdvance = () => {
+          setTimeout(() => {
+            if (CampusTour.isActive) CampusTour.advanceStep(step);
+          }, 420);
+        };
+        target.addEventListener('click', onClickAdvance, { once: true });
+        CampusTour.targetClickCleanup = () => target.removeEventListener('click', onClickAdvance);
       }
 
-      const roleTitle = CampusTour.activeApp === 'driver'
-        ? 'Driver Guide (Demo)'
-        : CampusTour.activeApp === 'parent'
-          ? 'Parent Guide (Demo)'
-          : CampusTour.activeApp === 'staff'
-            ? 'Staff Guide (Demo)'
-            : 'Admin Guide (Demo)';
+      const roleTitle = CampusTour.tourKind === 'auth'
+        ? `${(CampusTour.activeApp || 'App').toUpperCase()} Sign-In Guide`
+        : CampusTour.activeApp === 'driver'
+          ? 'Driver Guide (Demo)'
+          : CampusTour.activeApp === 'parent'
+            ? 'Parent Guide (Demo)'
+            : CampusTour.activeApp === 'staff'
+              ? 'Staff Guide (Demo)'
+              : 'Admin Guide (Demo)';
 
       const isLast = CampusTour.stepIndex === CampusTour.steps.length - 1;
       const spaceBelow = window.innerHeight - (r.bottom + pad);
@@ -371,9 +559,10 @@
           <button type="button" id="cr-tour-skip-btn" style="padding:8px 12px;border-radius:11px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;">
             Skip
           </button>
-          <button type="button" id="cr-tour-next-btn" style="padding:9px 16px;border-radius:11px;border:none;background:#2563eb;color:#ffffff;font-size:12.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 16px rgba(37,99,235,0.4);">
-            ${isLast ? 'Finish ✓' : 'Next →'}
-          </button>
+          ${step.requireClick
+            ? `<span style="font-size:11px;font-weight:800;color:#93c5fd;">Tap highlighted button ↑</span>`
+            : `<button type="button" id="cr-tour-next-btn" style="padding:9px 16px;border-radius:11px;border:none;background:#2563eb;color:#ffffff;font-size:12.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 16px rgba(37,99,235,0.4);">${isLast ? 'Finish ✓' : 'Next →'}</button>`
+          }
         </div>
         ${!placeBelow ? arrowDownSvg : ''}
       `;
@@ -396,18 +585,19 @@
       const skipBtn = document.getElementById('cr-tour-skip-btn');
       const nextBtn = document.getElementById('cr-tour-next-btn');
       if (skipBtn) skipBtn.onclick = () => CampusTour.finish(true);
-      if (nextBtn) {
-        nextBtn.onclick = () => {
-          CampusTour.stepIndex++;
-          CampusTour.renderStep();
-        };
-      }
+      if (nextBtn) nextBtn.onclick = () => CampusTour.advanceStep(step);
     }
 
     static finish(completed = true) {
-      if (completed && CampusTour.activeApp && CampusTour.activeUser) {
-        CampusTour.markCompleted(CampusTour.activeApp, CampusTour.activeUser.id);
+      if (completed) {
+        if (CampusTour.tourKind === 'auth' && CampusTour.activeApp) {
+          CampusTour.markAuthCompleted(CampusTour.activeApp);
+        } else if (CampusTour.activeApp && CampusTour.activeUser) {
+          CampusTour.markCompleted(CampusTour.activeApp, CampusTour.activeUser.id);
+        }
       }
+      const wasAppTour = CampusTour.tourKind === 'app';
+      const app = CampusTour.activeApp;
       CampusTour.isActive = false;
       CampusTour.clearPreviousHighlight();
       CampusTour.disableDemoSandbox();
@@ -419,14 +609,17 @@
         try { CampusTour.overlayEl.remove(); } catch {}
         CampusTour.overlayEl = null;
       }
-      // Restore clean real account state without leaving demo changes
-      if (CampusTour.activeApp === 'driver' && window.DriverHomePage && window.DriverHomePage.refreshStudentsFromServer) {
-        window.DriverHomePage.journeyActive = false;
-        window.DriverHomePage.journeyPhase = null;
-        if (window.DriverHomePage.stopGpsWatch) window.DriverHomePage.stopGpsWatch();
-        window.DriverHomePage.refreshStudentsFromServer({ silentTransition: true }).then(() => {
-          if (window.DriverHomePage.rerenderWholeConsole) window.DriverHomePage.rerenderWholeConsole();
-        }).catch(() => {});
+      if (wasAppTour) {
+        if (app === 'driver' && window.DriverHomePage && window.DriverHomePage.refreshStudentsFromServer) {
+          window.DriverHomePage.journeyActive = false;
+          window.DriverHomePage.journeyPhase = null;
+          if (window.DriverHomePage.stopGpsWatch) window.DriverHomePage.stopGpsWatch();
+          window.DriverHomePage.refreshStudentsFromServer({ silentTransition: true }).then(() => {
+            if (window.DriverHomePage.rerenderWholeConsole) window.DriverHomePage.rerenderWholeConsole();
+          }).catch(() => {});
+        } else if (window.location.hash !== '#/' && window.location.hash !== '#/admin') {
+          window.location.hash = app === 'admin' ? '#/admin' : '#/';
+        }
       }
     }
   }

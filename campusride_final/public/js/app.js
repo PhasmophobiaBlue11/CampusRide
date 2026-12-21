@@ -355,6 +355,9 @@
         appEl.innerHTML = window.LoginPage.render(activeApp);
         window.LoginPage.attachEvents();
         if (window.i18n) window.i18n.translateDOM();
+        if (window.CampusTour && typeof window.CampusTour.maybeStartAuthTour === 'function') {
+          window.CampusTour.maybeStartAuthTour(activeApp);
+        }
         return;
       }
 
@@ -379,6 +382,9 @@
       appEl.innerHTML = window.LoginPage.render(activeApp);
       window.LoginPage.attachEvents();
       if (window.i18n) window.i18n.translateDOM();
+      if (window.CampusTour && typeof window.CampusTour.maybeStartAuthTour === 'function') {
+        window.CampusTour.maybeStartAuthTour(activeApp);
+      }
       return;
     }
 

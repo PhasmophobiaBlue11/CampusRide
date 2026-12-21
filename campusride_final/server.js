@@ -4248,6 +4248,70 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      // DRIVER: End Journey manually (e.g. if started by mistake) -> stops Live GPS & keeps last location
+      if (pathname === '/api/driver/journey/end' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const isDriverAccount = Boolean(user.driverProfile || user.role === 'driver');
+        const isStaffAccount = Boolean(user.role !== 'admin' && (user.role === 'staff' || user.staffProfile));
+        if (!isDriverAccount && !isStaffAccount) return sendError(res, 403, 'Driver access required.');
+        const body = await readJsonBody(req);
+        const vanId = (body.vanId || (user.driverProfile && user.driverProfile.selected_van_id) || '').trim();
+        if (!vanId) return sendError(res, 400, 'vanId is required');
+
+        const van = db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId);
+        if (!van) return sendError(res, 404, 'Assigned van not found');
+
+        const now = new Date().toISOString();
+        const vanTripState = getOrInitVanTripState(vanId, now);
+        const endedPhase = vanTripState.journey_phase || vanTripState.current_phase || 'morning';
+
+        db.prepare(`
+          UPDATE van_trip_state
+          SET journey_active = 0, journey_phase = NULL, journey_ended_at = ?, updated_at = ?
+          WHERE van_id = ?
+        `).run(now, now, vanId);
+
+        try {
+          db.prepare('UPDATE van_locations SET live = 0, journey_phase = NULL, updated_at = ? WHERE van_id = ?').run(now, vanId);
+          const lastLoc = db.prepare('SELECT van_label, lat, lng FROM van_locations WHERE van_id = ?').get(vanId);
+          if (lastLoc && lastLoc.lat != null && lastLoc.lng != null) {
+            broadcastEvent('location_update', {
+              van_id: vanId,
+              van_label: lastLoc.van_label || van.label || 'Van',
+              lat: lastLoc.lat,
+              lng: lastLoc.lng,
+              live: 0,
+              journey_active: 0,
+              journey_phase: null,
+              updated_at: now
+            });
+          }
+        } catch {}
+
+        saveBackupJson();
+
+        notifyParentsOfVanJourney({
+          vanId,
+          vanLabel: van.label,
+          driverName: van.driver_name || user.display_name || user.username || 'Driver',
+          phase: endedPhase,
+          eventType: 'journey_ended',
+          now,
+          skipPushAwait: true
+        }).catch(() => {});
+
+        return sendJson(res, 200, {
+          success: true,
+          vanId,
+          vanLabel: van.label,
+          tripPhase: vanTripState.current_phase,
+          journeyActive: false,
+          journeyPhase: null,
+          endedPhase,
+          timestamp: now
+        });
+      }
+
       // DRIVER: Toggle student absent status for the current trip cycle
       if (pathname === '/api/van-trip/absent' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');

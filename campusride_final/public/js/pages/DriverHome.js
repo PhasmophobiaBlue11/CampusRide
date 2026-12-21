@@ -304,12 +304,10 @@ class DriverHomePage {
       const gradCls = isAfternoon
         ? 'from-indigo-600 via-violet-600 to-purple-600 shadow-indigo-600/25'
         : 'from-emerald-600 via-teal-600 to-green-600 shadow-emerald-600/25';
-      const endHint = isAfternoon
-        ? 'Live GPS active • Ends automatically when Gate Exit is scanned'
-        : 'Live GPS active • Ends automatically when Gate Exit is scanned';
+      const endHint = 'Live GPS active • Ends on Gate Exit or tap End Journey';
       return `
-        <div class="p-4 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
+        <div class="p-4 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
             <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
               <span class="animate-pulse">${isAfternoon ? '🌇' : '🌅'}</span>
             </div>
@@ -321,9 +319,14 @@ class DriverHomePage {
               <p class="text-[11px] text-white/90 mt-0.5 leading-snug">${endHint}</p>
             </div>
           </div>
-          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
-            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : '📡 GPS Active'}
-          </span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
+              ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : '📡 GPS Active'}
+            </span>
+            <button type="button" id="driver-end-journey-btn" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-black border border-white/30 shadow-sm cursor-pointer transition shrink-0">
+              ⏹ End Journey
+            </button>
+          </div>
         </div>
       `;
     }
@@ -1048,6 +1051,7 @@ class DriverHomePage {
 
   static bindTripBulkControls() {
     const startJourneyBtn = document.getElementById('driver-start-journey-btn');
+    const endJourneyBtn = document.getElementById('driver-end-journey-btn');
     const morningBtn = document.getElementById('driver-mode-morning-btn');
     const afternoonBtn = document.getElementById('driver-mode-afternoon-btn');
     const dropSchoolBtn = document.getElementById('driver-bulk-drop-school-btn');
@@ -1091,6 +1095,29 @@ class DriverHomePage {
           DriverHomePage.updateStudentsDOM();
         } catch (err) {
           window.showToast(err.message || 'Could not start journey', 'error');
+          DriverHomePage.updateStudentsDOM();
+        }
+      };
+    }
+
+    if (endJourneyBtn) {
+      endJourneyBtn.onclick = async () => {
+        const vanId = DriverHomePage.currentVanId;
+        if (!vanId) return;
+        endJourneyBtn.disabled = true;
+        endJourneyBtn.textContent = '⏳ Ending...';
+        try {
+          await window.api.request('/api/driver/journey/end', {
+            method: 'POST',
+            body: JSON.stringify({ vanId })
+          });
+          DriverHomePage.journeyActive = false;
+          DriverHomePage.journeyPhase = null;
+          DriverHomePage.stopGpsWatch();
+          window.showToast('⏹ Journey ended & Live GPS turned off.', 'info');
+          DriverHomePage.updateStudentsDOM();
+        } catch (err) {
+          window.showToast(err.message || 'Could not end journey', 'error');
           DriverHomePage.updateStudentsDOM();
         }
       };
