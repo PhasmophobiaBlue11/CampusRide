@@ -88,6 +88,28 @@ class DriverHomePage {
   }
 
   static primeGpsFromUserGesture() {
+    if (window.CampusRideAndroid) {
+      try {
+        if (typeof window.CampusRideAndroid.requestLocationPermission === 'function') {
+          window.CampusRideAndroid.requestLocationPermission();
+        }
+        if (typeof window.CampusRideAndroid.startNativeLocationUpdates === 'function') {
+          window.CampusRideAndroid.startNativeLocationUpdates();
+        }
+        if (typeof window.CampusRideAndroid.getNativeLocationJson === 'function') {
+          const nativeLoc = JSON.parse(window.CampusRideAndroid.getNativeLocationJson() || '{}');
+          if (Number.isFinite(Number(nativeLoc.lat)) && Number.isFinite(Number(nativeLoc.lng)) && !(Number(nativeLoc.lat) === 0 && Number(nativeLoc.lng) === 0)) {
+            DriverHomePage.lastKnownCoords = {
+              latitude: Number(nativeLoc.lat),
+              longitude: Number(nativeLoc.lng),
+              speed: Number(nativeLoc.speed) || 0,
+              heading: Number(nativeLoc.heading) || 0,
+              accuracy: Number(nativeLoc.accuracy) || 20
+            };
+          }
+        }
+      } catch {}
+    }
     if (!navigator.geolocation) {
       DriverHomePage.gpsStatus = 'denied';
       DriverHomePage.gpsErrorMsg = 'Geolocation is not supported on this device.';
@@ -125,7 +147,18 @@ class DriverHomePage {
   }
 
   static startGpsWatch() {
-    if (!DriverHomePage.currentVanId || !navigator.geolocation) {
+    if (window.CampusRideAndroid && typeof window.CampusRideAndroid.startNativeLocationUpdates === 'function') {
+      try { window.CampusRideAndroid.startNativeLocationUpdates(); } catch {}
+    }
+    window.__crNativeLocationGranted = () => {
+      if (DriverHomePage.journeyActive) {
+        DriverHomePage.gpsStatus = 'acquiring';
+        DriverHomePage.gpsErrorMsg = '';
+        DriverHomePage.updateGpsBadgeUI();
+        DriverHomePage.startGpsWatch();
+      }
+    };
+    if (!DriverHomePage.currentVanId || (!navigator.geolocation && !window.CampusRideAndroid)) {
       if (!navigator.geolocation) {
         DriverHomePage.gpsStatus = 'denied';
         DriverHomePage.gpsErrorMsg = 'Geolocation unavailable on this device.';
@@ -203,6 +236,28 @@ class DriverHomePage {
           DriverHomePage.stopGpsWatch();
           return;
         }
+        if (window.CampusRideAndroid && typeof window.CampusRideAndroid.getNativeLocationJson === 'function') {
+          try {
+            const nl = JSON.parse(window.CampusRideAndroid.getNativeLocationJson() || '{}');
+            if (nl.permission === 'denied') {
+              DriverHomePage.gpsStatus = 'denied';
+              DriverHomePage.gpsErrorMsg = 'Allow Location permission in CampusRide Driver, then tap Retry GPS.';
+              DriverHomePage.updateGpsBadgeUI();
+            } else if (nl.enabled === false) {
+              DriverHomePage.gpsStatus = 'error';
+              DriverHomePage.gpsErrorMsg = 'Turn ON Phone GPS / Location in Quick Settings, then tap Retry GPS.';
+              DriverHomePage.updateGpsBadgeUI();
+            } else if (Number.isFinite(Number(nl.lat)) && Number.isFinite(Number(nl.lng)) && !(Number(nl.lat) === 0 && Number(nl.lng) === 0)) {
+              DriverHomePage.transmitGpsCoords({
+                latitude: Number(nl.lat),
+                longitude: Number(nl.lng),
+                speed: Number(nl.speed) || 0,
+                heading: Number(nl.heading) || 0,
+                accuracy: Number(nl.accuracy) || 20
+              }, true);
+            }
+          } catch {}
+        }
         if (DriverHomePage.lastKnownCoords && (Date.now() - DriverHomePage.lastGpsSentAt >= 900)) {
           DriverHomePage.transmitGpsCoords(DriverHomePage.lastKnownCoords, true);
         }
@@ -230,6 +285,9 @@ class DriverHomePage {
   }
 
   static stopGpsWatch() {
+    if (window.CampusRideAndroid && typeof window.CampusRideAndroid.stopNativeLocationUpdates === 'function') {
+      try { window.CampusRideAndroid.stopNativeLocationUpdates(); } catch {}
+    }
     if (DriverHomePage.gpsWatchId !== null && navigator.geolocation) {
       try { navigator.geolocation.clearWatch(DriverHomePage.gpsWatchId); } catch {}
     }
