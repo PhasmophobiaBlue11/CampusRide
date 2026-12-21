@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v10.66';
+const CACHE_NAME = 'campusride-app-v10.67';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -32,10 +32,10 @@ const PRECACHE_ASSETS = [
   '/js/api.js?v=2026-12-21-3',
   '/js/firebase-client.js?v=6.1',
   '/js/qr.js?v=2026-12-18-1',
-  '/js/components/Header.js?v=6.1',
+  '/js/components/Header.js?v=2026-12-21-5',
   '/js/components/LanguageGate.js?v=6.1',
-  '/js/components/LiveMap.js?v=2026-12-21-4',
-  '/js/pages/LiveMapPage.js?v=2026-12-21-4',
+  '/js/components/LiveMap.js?v=2026-12-21-5',
+  '/js/pages/LiveMapPage.js?v=2026-12-21-5',
   '/js/pages/Login.js?v=6.1',
   '/js/pages/StaffRegister.js?v=6.1',
   '/js/pages/DriverRegister.js?v=2026-12-15-4',
@@ -43,13 +43,13 @@ const PRECACHE_ASSETS = [
   '/js/pages/ForgotPassword.js?v=6.1',
   '/js/pages/ForgotUsername.js?v=6.1',
   '/js/pages/AdminDashboard.js?v=2026-12-16-5',
-  '/js/pages/StaffHome.js?v=2026-12-21-1',
+  '/js/pages/StaffHome.js?v=2026-12-21-5',
   '/js/pages/EntryExitScanner.js?v=2026-12-18-1',
   '/js/pages/RegistrationScanner.js?v=6.1',
   '/js/pages/VanRegister.js?v=2026-12-16-5',
   '/js/pages/DriversRegistry.js?v=2026-12-16-4',
   '/js/pages/DriverHome.js?v=2026-12-21-4',
-  '/js/pages/ParentHome.js?v=2026-12-21-4',
+  '/js/pages/ParentHome.js?v=2026-12-21-5',
   '/js/pages/Directories.js?v=2026-12-15-5',
   '/js/pages/WorkingStaff.js?v=6.1',
   '/js/pages/Settings.js?v=2026-12-15-4',
@@ -80,6 +80,11 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
+
+  // Never intercept cross-origin requests (OpenStreetMap tiles, Leaflet CDN, Firebase, fonts)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
 
   // 1. Never cache API routes, APK/EXE downloads, Range video requests, or non-GET calls
   if (

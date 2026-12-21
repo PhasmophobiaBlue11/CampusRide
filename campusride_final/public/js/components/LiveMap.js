@@ -46,33 +46,60 @@ function ensureLeafletLoaded() {
             font: 800 10px/1 'Inter', system-ui, sans-serif; white-space: nowrap;
             transform: translate(-50%, -50%);
           }
-          .leaflet-container { font-family: 'Inter', system-ui, sans-serif !important; z-index: 1 !important; }
+          .leaflet-container { width: 100% !important; height: 100% !important; font-family: 'Inter', system-ui, sans-serif !important; z-index: 1 !important; }
           @keyframes crPulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         `;
         document.head.appendChild(style);
       }
 
+      const tryLoadLeafletFromCdn = (cssUrl, jsUrl, onFail) => {
+        if (!document.getElementById('cr-leaflet-css-fallback') && cssUrl.includes('jsdelivr')) {
+          const fl = document.createElement('link');
+          fl.id = 'cr-leaflet-css-fallback';
+          fl.rel = 'stylesheet';
+          fl.href = cssUrl;
+          document.head.appendChild(fl);
+        }
+        const s = document.createElement('script');
+        s.src = jsUrl;
+        s.crossOrigin = 'anonymous';
+        s.async = true;
+        s.onload = () => {
+          if (window.L && typeof window.L.map === 'function') resolve(window.L);
+          else onFail();
+        };
+        s.onerror = onFail;
+        document.head.appendChild(s);
+      };
+
       const existingScript = document.getElementById('cr-leaflet-js');
       if (existingScript) {
+        const startAt = Date.now();
         const poll = setInterval(() => {
           if (window.L && typeof window.L.map === 'function') {
             clearInterval(poll);
             resolve(window.L);
+          } else if (Date.now() - startAt > 2500) {
+            clearInterval(poll);
+            tryLoadLeafletFromCdn(
+              'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+              'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+              () => resolve(null)
+            );
           }
         }, 70);
-        setTimeout(() => { clearInterval(poll); resolve(window.L || null); }, 4500);
         return;
       }
 
-      const script = document.createElement('script');
-      script.id = 'cr-leaflet-js';
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-      script.crossOrigin = 'anonymous';
-      script.async = true;
-      script.onload = () => resolve(window.L || null);
-      script.onerror = () => resolve(null);
-      document.head.appendChild(script);
-      setTimeout(() => resolve(window.L || null), 5000);
+      tryLoadLeafletFromCdn(
+        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+        () => tryLoadLeafletFromCdn(
+          'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css',
+          'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
+          () => resolve(null)
+        )
+      );
     } catch {
       resolve(null);
     }
@@ -80,29 +107,6 @@ function ensureLeafletLoaded() {
 
   return _crLeafletLoadPromise;
 }
-
-function openMapsUrl(url) {
-  const win = window.open(url, '_blank', 'noopener,noreferrer');
-  if (!win) window.location.href = url;
-}
-
-window.openGoogleMaps = function(lat, lng) {
-  if (lat === null || lat === undefined || lng === null || lng === undefined) {
-    if (window.showToast) window.showToast('GPS coordinates not available yet', 'warning');
-    return;
-  }
-  const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
-  openMapsUrl(url);
-};
-
-window.openDirectionsTo = function(lat, lng) {
-  if (!lat || !lng) {
-    if (window.showToast) window.showToast('GPS coordinates not saved yet', 'warning');
-    return;
-  }
-  const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
-  openMapsUrl(url);
-};
 
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;

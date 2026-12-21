@@ -108,6 +108,23 @@ class StaffHomePage {
             </div>
           </a>
 
+          <!-- Primary Live Map CTA (Prominent on Mobile Top) -->
+          <a href="#/live-map" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-teal-600 text-white p-4 shadow-lg shadow-blue-600/25 active:scale-[0.98] transition">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🗺️</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-black text-base leading-tight">Live Fleet Map</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black uppercase">LIVE GPS</span>
+                  </div>
+                  <div class="text-[11px] text-blue-100 mt-0.5 truncate">Watch every driver moving live on map</div>
+                </div>
+              </div>
+              <span class="text-xl font-black shrink-0">→</span>
+            </div>
+          </a>
+
           <!-- Compact 2x2 Quick Tool Grid -->
           <div class="grid grid-cols-2 gap-2.5">
             <a href="#/info-scanner" class="cr-card p-3.5 no-underline text-inherit flex items-center gap-2.5 active:scale-[0.98] transition">
@@ -143,17 +160,6 @@ class StaffHomePage {
             </a>
           </div>
 
-          <a href="#/live-map" class="cr-card p-3.5 no-underline text-inherit flex items-center justify-between gap-2.5 border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 active:scale-[0.98] transition">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 flex items-center justify-center text-lg shrink-0">🗺️</div>
-              <div class="min-w-0">
-                <div class="font-black text-xs text-slate-900 dark:text-white truncate">Live Fleet Map</div>
-                <div class="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold truncate">Watch all drivers GPS live</div>
-              </div>
-            </div>
-            <span class="text-sm font-black text-emerald-600">→</span>
-          </a>
-
           <!-- Recent Activity Feed (Zero-Scroll Mobile Cards) -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -179,6 +185,34 @@ class StaffHomePage {
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-6 animate-fade-in-up">
+        <!-- Prominent Top Hero Action Bar: Live Fleet Map + Pass Scanner -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <a href="#/live-map" class="block no-underline rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-teal-600 text-white p-5 shadow-xl shadow-blue-600/20 hover:opacity-95 transition flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🗺️</div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-base sm:text-lg leading-tight">Open Live Driver Fleet Map</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black uppercase">LIVE GPS</span>
+                </div>
+                <p class="text-xs text-blue-100 mt-0.5">Watch every driver moving live on the embedded campus map</p>
+              </div>
+            </div>
+            <span class="text-2xl font-black shrink-0">→</span>
+          </a>
+
+          <a href="#/entry-exit-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-emerald-600 to-green-700 text-white p-5 shadow-xl shadow-emerald-600/20 hover:opacity-95 transition flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">📷</div>
+              <div>
+                <div class="font-black text-base sm:text-lg leading-tight">Open Gate QR Scanner</div>
+                <p class="text-xs text-emerald-100 mt-0.5">Scan Driver & Staff passes with auto-alternation check</p>
+              </div>
+            </div>
+            <span class="text-2xl font-black shrink-0">→</span>
+          </a>
+        </div>
+
         <!-- Gate Transit Status Summary -->
         <div class="cr-card p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl">
           <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">

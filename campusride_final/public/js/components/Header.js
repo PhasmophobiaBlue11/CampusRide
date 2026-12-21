@@ -62,6 +62,11 @@ class HeaderComponent {
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
+              ${isStaff ? `
+                <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1 no-underline shrink-0 shadow-sm" title="Live Driver Fleet Map">
+                  <span>🗺️</span><span>Live Map</span>
+                </a>
+              ` : ''}
               ${(isDriver || isParent) ? `
                 <button id="header-emergency-btn" class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
                   <span>🚨</span><span>SOS</span>
@@ -143,6 +148,13 @@ class HeaderComponent {
             <button id="alerts-bell-btn" class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Click to turn off' : 'Notifications OFF — Click to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
               ${notifOn ? '🔔' : '🔕'}
             </button>
+
+            <!-- Quick Live Map CTA for Gate Staff in Desktop Header -->
+            ${isStaff ? `
+              <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 text-white h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 no-underline shrink-0 shadow-sm" title="Open Live Driver Fleet Map">
+                <span>🗺️</span><span>Live Map</span>
+              </a>
+            ` : ''}
 
             <!-- Emergency Phone Directory CTA (Drivers & Parents Only) -->
             ${(isDriver || isParent) ? `

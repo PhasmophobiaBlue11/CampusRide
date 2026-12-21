@@ -39,13 +39,12 @@ class ParentHomePage {
           ${statusBadge}
         </div>
 
-        <div id="parent-live-map-canvas" class="w-full ${isMobile ? 'h-56' : 'h-72'} rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"></div>
+        <div id="parent-live-map-canvas" style="width:100%;height:${isMobile ? '260px' : '320px'};min-height:${isMobile ? '260px' : '320px'};position:relative;border-radius:16px;overflow:hidden;" class="border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"></div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
           <span id="parent-live-map-meta" class="font-medium">Checking latest GPS signal...</span>
           <div class="flex items-center gap-1.5">
-            <button type="button" id="parent-map-center-btn" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-[11px] cursor-pointer">🎯 Center Van</button>
-            <button type="button" id="parent-open-gmaps-btn" class="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-bold text-[11px] cursor-pointer">Google Maps ↗</button>
+            <button type="button" id="parent-map-center-btn" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] cursor-pointer shadow-sm">🎯 Center Live Van</button>
           </div>
         </div>
       </div>
@@ -200,9 +199,16 @@ class ParentHomePage {
                 <span class="w-2 h-2 rounded-full ${!van ? 'bg-amber-300' : anyPickedUp ? 'bg-emerald-400 animate-ping' : isInside ? 'bg-blue-400' : 'bg-slate-300'}"></span>
                 <span id="parent-hero-badge">${!van ? 'No Van Assigned' : anyPickedUp ? 'Child Picked Up' : isInside ? 'Van Inside Campus' : 'Waiting / Safe'}</span>
               </span>
-              <button type="button" id="parent-manual-refresh-btn" class="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer shrink-0">
-                <span>🔄</span><span>Refresh</span>
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${assignedVans.length > 0 ? `
+                  <button type="button" id="parent-jump-map-btn" class="px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 text-[10px] font-black flex items-center gap-1 cursor-pointer shadow-sm">
+                    <span>🗺️</span><span>Live Map</span>
+                  </button>
+                ` : ''}
+                <button type="button" id="parent-manual-refresh-btn" class="px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer shrink-0">
+                  <span>🔄</span><span>Refresh</span>
+                </button>
+              </div>
             </div>
             <div>
               <h1 class="text-lg font-black leading-tight">${ParentHomePage.escapeHtml(vanName)}</h1>
@@ -387,6 +393,11 @@ class ParentHomePage {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              ${assignedVans.length > 0 ? `
+                <button type="button" id="parent-jump-map-btn" class="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:scale-95 text-slate-950 text-xs font-black cursor-pointer flex items-center gap-1.5 shadow-md">
+                  <span>🗺️</span><span>View Live Bus Map</span>
+                </button>
+              ` : ''}
               <button type="button" id="parent-manual-refresh-btn" class="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 active:scale-95 text-white text-xs font-bold border border-white/25 cursor-pointer flex items-center gap-1.5">
                 <span>🔄</span><span>Refresh</span>
               </button>
@@ -1301,16 +1312,13 @@ class ParentHomePage {
         if (targetId && ParentHomePage.liveMap) ParentHomePage.liveMap.focusVan(targetId);
       };
     }
-    const gmapsBtn = document.getElementById('parent-open-gmaps-btn');
-    if (gmapsBtn) {
-      gmapsBtn.onclick = () => {
+    const jumpMapBtn = document.getElementById('parent-jump-map-btn');
+    if (jumpMapBtn) {
+      jumpMapBtn.onclick = () => {
+        const card = document.getElementById('parent-live-map-card');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const targetId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
-        const loc = targetId ? ParentHomePage.latestLocations.get(targetId) : null;
-        if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng))) {
-          window.openGoogleMaps(loc.lat, loc.lng, loc.van_label || 'Van');
-        } else if (window.showToast) {
-          window.showToast('Waiting for live GPS coordinates from driver', 'info');
-        }
+        if (targetId && ParentHomePage.liveMap) ParentHomePage.liveMap.focusVan(targetId);
       };
     }
   }
