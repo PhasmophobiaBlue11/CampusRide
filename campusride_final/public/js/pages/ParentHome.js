@@ -1225,7 +1225,7 @@ class ParentHomePage {
     if (!metaEl) return;
     const primaryVanId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
     const loc = primaryVanId ? ParentHomePage.latestLocations.get(primaryVanId) : null;
-    if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || (Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
+    if (!loc || loc.lat == null || loc.lng == null || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || (Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
       metaEl.textContent = '📡 Map ready — waiting for driver to start journey & share GPS.';
       return;
     }

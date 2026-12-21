@@ -18,84 +18,213 @@ class DriverHomePage {
   static journeyPhase = null;
   static journeyStartedAt = null;
   static gpsWatchId = null;
+  static gpsCoarseWatchId = null;
   static gpsPulseTimer = null;
+  static gpsFetchInFlight = false;
   static lastKnownCoords = null;
+  static lastKnownAccAt = 0;
   static lastGpsSentAt = 0;
-  static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied'
+  static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied' | 'error'
+  static gpsErrorMsg = '';
   static hasAttachedSSE = false;
 
-  static startGpsWatch() {
-    if (!DriverHomePage.currentVanId || !navigator.geolocation) {
-      if (!navigator.geolocation) DriverHomePage.gpsStatus = 'denied';
+  static updateGpsBadgeUI() {
+    const badgeEl = document.getElementById('driver-gps-lock-pill');
+    const warnEl = document.getElementById('driver-gps-error-banner');
+    if (badgeEl) {
+      if (DriverHomePage.gpsStatus === 'live') {
+        badgeEl.textContent = '📡 GPS Live';
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/25 text-white text-[10px] font-black border border-emerald-200/50 shrink-0';
+      } else if (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') {
+        badgeEl.textContent = '⚠️ Enable GPS';
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/40 shrink-0 cursor-pointer';
+      } else {
+        badgeEl.textContent = '⏳ Getting GPS';
+        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[10px] font-black border border-white/30 shrink-0';
+      }
+    }
+    if (warnEl) {
+      const showWarn = DriverHomePage.journeyActive && (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error');
+      warnEl.classList.toggle('hidden', !showWarn);
+      const msgEl = warnEl.querySelector('[data-gps-warn-text]');
+      if (msgEl && DriverHomePage.gpsErrorMsg) {
+        msgEl.textContent = DriverHomePage.gpsErrorMsg;
+      }
+    }
+  }
+
+  static transmitGpsCoords(coords, force = false) {
+    if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+    if (coords.latitude === 0 && coords.longitude === 0) return;
+
+    const now = Date.now();
+    const acc = Number(coords.accuracy);
+    // Do not downgrade recent precise (<60m) GPS fix with coarse (>150m) cell/IP fix
+    if (DriverHomePage.lastKnownCoords && (now - DriverHomePage.lastKnownAccAt < 10000) && Number.isFinite(acc) && acc > 150) {
+      if (!force) return;
+    } else {
+      DriverHomePage.lastKnownCoords = coords;
+      if (Number.isFinite(acc) && acc <= 60) DriverHomePage.lastKnownAccAt = now;
+    }
+
+    if (!DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
+    if (!force && (now - DriverHomePage.lastGpsSentAt < 850)) return;
+    DriverHomePage.lastGpsSentAt = now;
+    DriverHomePage.gpsStatus = 'live';
+    DriverHomePage.gpsErrorMsg = '';
+    DriverHomePage.updateGpsBadgeUI();
+
+    const activeCoords = DriverHomePage.lastKnownCoords || coords;
+    window.api.request('/api/location/update', {
+      method: 'POST',
+      body: JSON.stringify({
+        vanId: DriverHomePage.currentVanId,
+        lat: activeCoords.latitude,
+        lng: activeCoords.longitude,
+        speed: activeCoords.speed || 0,
+        heading: activeCoords.heading || 0
+      })
+    }).catch(() => {});
+  }
+
+  static primeGpsFromUserGesture() {
+    if (!navigator.geolocation) {
+      DriverHomePage.gpsStatus = 'denied';
+      DriverHomePage.gpsErrorMsg = 'Geolocation is not supported on this device.';
       return;
     }
     DriverHomePage.gpsStatus = DriverHomePage.lastKnownCoords ? 'live' : 'acquiring';
-
-    const transmitCoords = (coords, force = false) => {
-      if (!coords || !DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
-      DriverHomePage.lastKnownCoords = coords;
-      const now = Date.now();
-      if (!force && (now - DriverHomePage.lastGpsSentAt < 900)) return;
-      DriverHomePage.lastGpsSentAt = now;
-      DriverHomePage.gpsStatus = 'live';
-      const badgeEl = document.getElementById('driver-gps-lock-pill');
-      if (badgeEl) {
-        badgeEl.textContent = '📡 GPS Live';
-        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-100 text-[10px] font-black border border-emerald-300/40';
+    DriverHomePage.gpsErrorMsg = '';
+    const acceptFix = (pos) => {
+      if (pos && pos.coords) {
+        DriverHomePage.lastKnownCoords = pos.coords;
+        if (DriverHomePage.journeyActive) DriverHomePage.transmitGpsCoords(pos.coords, true);
       }
-      window.api.request('/api/location/update', {
-        method: 'POST',
-        body: JSON.stringify({
-          vanId: DriverHomePage.currentVanId,
-          lat: coords.latitude,
-          lng: coords.longitude,
-          speed: coords.speed || 0,
-          heading: coords.heading || 0
-        })
-      }).catch(() => {});
     };
+    const onErr = (err) => {
+      if (err && err.code === 1) {
+        DriverHomePage.gpsStatus = 'denied';
+        DriverHomePage.gpsErrorMsg = 'Location permission denied. Allow Location access in your phone/browser settings, then tap Retry GPS.';
+        DriverHomePage.updateGpsBadgeUI();
+      }
+    };
+    try {
+      // Fast coarse/cached lock right inside user click gesture
+      navigator.geolocation.getCurrentPosition(acceptFix, onErr, {
+        enableHighAccuracy: false,
+        maximumAge: 60000,
+        timeout: 4000
+      });
+      // Precise GPS lock in parallel
+      navigator.geolocation.getCurrentPosition(acceptFix, onErr, {
+        enableHighAccuracy: true,
+        maximumAge: 2000,
+        timeout: 12000
+      });
+    } catch {}
+  }
+
+  static startGpsWatch() {
+    if (!DriverHomePage.currentVanId || !navigator.geolocation) {
+      if (!navigator.geolocation) {
+        DriverHomePage.gpsStatus = 'denied';
+        DriverHomePage.gpsErrorMsg = 'Geolocation unavailable on this device.';
+        DriverHomePage.updateGpsBadgeUI();
+      }
+      return;
+    }
+    DriverHomePage.gpsStatus = DriverHomePage.lastKnownCoords ? 'live' : 'acquiring';
+    DriverHomePage.updateGpsBadgeUI();
+
+    if (DriverHomePage.lastKnownCoords) {
+      DriverHomePage.transmitGpsCoords(DriverHomePage.lastKnownCoords, true);
+    }
 
     const onPos = (pos) => {
-      if (pos && pos.coords) transmitCoords(pos.coords, false);
+      if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, false);
+    };
+
+    const startCoarseWatcher = () => {
+      if (DriverHomePage.gpsCoarseWatchId !== null) return;
+      try {
+        DriverHomePage.gpsCoarseWatchId = navigator.geolocation.watchPosition(
+          onPos,
+          () => {},
+          { enableHighAccuracy: false, maximumAge: 10000, timeout: 10000 }
+        );
+      } catch {}
+    };
+
+    const onGeoErr = (err) => {
+      if (!err) return;
+      if (err.code === 1) {
+        DriverHomePage.gpsStatus = 'denied';
+        DriverHomePage.gpsErrorMsg = 'Location permission denied. Enable Location for CampusRide & tap Retry GPS.';
+        DriverHomePage.updateGpsBadgeUI();
+      } else {
+        startCoarseWatcher();
+        if (!DriverHomePage.lastKnownCoords) {
+          DriverHomePage.gpsStatus = 'error';
+          DriverHomePage.gpsErrorMsg = 'GPS signal blocked or Phone Location is OFF. Turn on GPS / Location Services & tap Retry.';
+          DriverHomePage.updateGpsBadgeUI();
+        }
+      }
     };
 
     if (DriverHomePage.gpsWatchId === null) {
       try {
-        navigator.geolocation.getCurrentPosition(onPos, () => {}, {
-          enableHighAccuracy: true,
-          maximumAge: 1000,
-          timeout: 8000
-        });
+        // Immediate Tier-1 fast lock (works indoors & on laptops/Android WebViews)
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true); },
+          onGeoErr,
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 4500 }
+        );
+        // Immediate Tier-2 precise road-level GPS
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true); },
+          onGeoErr,
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
+        );
         DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
           onPos,
-          (err) => {
-            if (err && err.code === 1) {
-              DriverHomePage.gpsStatus = 'denied';
-              const badgeEl = document.getElementById('driver-gps-lock-pill');
-              if (badgeEl) badgeEl.textContent = '⚠️ Allow Location';
-            }
-          },
-          { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+          onGeoErr,
+          { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
         );
       } catch {
         DriverHomePage.gpsStatus = 'denied';
+        DriverHomePage.updateGpsBadgeUI();
       }
     }
 
-    // Active 1s live heartbeat ensures real-time 1-second GPS map updates
+    // Active 1s live heartbeat ensures smooth 1-second GPS map updates without stalling
     if (DriverHomePage.gpsPulseTimer === null) {
       DriverHomePage.gpsPulseTimer = setInterval(() => {
         if (!DriverHomePage.journeyActive || !DriverHomePage.currentVanId) {
           DriverHomePage.stopGpsWatch();
           return;
         }
-        try {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => { if (pos && pos.coords) transmitCoords(pos.coords, true); },
-            () => { if (DriverHomePage.lastKnownCoords) transmitCoords(DriverHomePage.lastKnownCoords, true); },
-            { enableHighAccuracy: true, maximumAge: 1000, timeout: 5000 }
-          );
-        } catch {}
+        if (DriverHomePage.lastKnownCoords && (Date.now() - DriverHomePage.lastGpsSentAt >= 900)) {
+          DriverHomePage.transmitGpsCoords(DriverHomePage.lastKnownCoords, true);
+        }
+        if (!DriverHomePage.gpsFetchInFlight) {
+          DriverHomePage.gpsFetchInFlight = true;
+          const useHighAcc = Boolean(DriverHomePage.lastKnownCoords);
+          try {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                DriverHomePage.gpsFetchInFlight = false;
+                if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true);
+              },
+              (err) => {
+                DriverHomePage.gpsFetchInFlight = false;
+                if (err && err.code === 1) onGeoErr(err);
+              },
+              { enableHighAccuracy: useHighAcc, maximumAge: useHighAcc ? 2000 : 30000, timeout: 6000 }
+            );
+          } catch {
+            DriverHomePage.gpsFetchInFlight = false;
+          }
+        }
       }, 1000);
     }
   }
@@ -104,14 +233,21 @@ class DriverHomePage {
     if (DriverHomePage.gpsWatchId !== null && navigator.geolocation) {
       try { navigator.geolocation.clearWatch(DriverHomePage.gpsWatchId); } catch {}
     }
+    if (DriverHomePage.gpsCoarseWatchId !== null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(DriverHomePage.gpsCoarseWatchId); } catch {}
+    }
     DriverHomePage.gpsWatchId = null;
+    DriverHomePage.gpsCoarseWatchId = null;
+    DriverHomePage.gpsFetchInFlight = false;
     if (DriverHomePage.gpsPulseTimer !== null) {
       clearInterval(DriverHomePage.gpsPulseTimer);
       DriverHomePage.gpsPulseTimer = null;
     }
     DriverHomePage.lastKnownCoords = null;
+    DriverHomePage.lastKnownAccAt = 0;
     DriverHomePage.lastGpsSentAt = 0;
     DriverHomePage.gpsStatus = 'idle';
+    DriverHomePage.gpsErrorMsg = '';
   }
 
   static renderJourneyControlHtml(mode) {
@@ -139,9 +275,15 @@ class DriverHomePage {
               <p class="text-[11px] text-white/90 mt-0.5 leading-snug">${endHint}</p>
             </div>
           </div>
-          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[10px] font-black border border-white/30 shrink-0">
-            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : DriverHomePage.gpsStatus === 'denied' ? '⚠️ Allow GPS' : '📡 Starting GPS'}
+          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? 'bg-rose-500 border-white/40 cursor-pointer' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
+            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? '⚠️ Enable GPS' : '⏳ Getting GPS'}
           </span>
+        </div>
+        <div id="driver-gps-error-banner" class="${(DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? '' : 'hidden'} mt-2 rounded-xl p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center justify-between gap-2.5">
+          <p class="text-xs font-bold text-rose-700 dark:text-rose-300 leading-snug" data-gps-warn-text>${DriverHomePage.escapeHtml(DriverHomePage.gpsErrorMsg || 'Turn on phone Location & allow access so Parents & Staff can track live on map.')}</p>
+          <button type="button" id="driver-retry-gps-btn" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shrink-0 cursor-pointer shadow-sm">
+            📍 Retry GPS
+          </button>
         </div>
       `;
     }
@@ -334,14 +476,18 @@ class DriverHomePage {
     const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
     const mode = DriverHomePage.tripMode || 'morning';
     const labels = DriverHomePage.getPickupDropLabels(mode);
+    const journeyStarted = Boolean(
+      DriverHomePage.journeyActive &&
+      (!DriverHomePage.journeyPhase || DriverHomePage.journeyPhase === mode)
+    );
 
     return filtered.map((s, idx) => {
       const tripState = DriverHomePage.getStudentTripState(s, mode);
       const isPickedUp = tripState.event === 'picked_up';
       const isDropped = tripState.event === 'dropped';
       const isAbsent = !isPickedUp && !isDropped && (Boolean(s.isAbsent) || absentSet.has(s.id));
-      const canPickUp = !isPickedUp && !isDropped;
-      const canDrop = isPickedUp;
+      const canPickUp = journeyStarted && !isPickedUp && !isDropped;
+      const canDrop = journeyStarted && isPickedUp;
 
       const pickedTime = DriverHomePage.formatTimeShort(tripState.pickedAt);
       const droppedTime = DriverHomePage.formatTimeShort(tripState.droppedAt);
@@ -384,7 +530,9 @@ class DriverHomePage {
         ? 'On Van'
         : isDropped
           ? (mode === 'morning' ? 'At School ✓' : 'At Home ✓')
-          : labels.pickupBtn;
+          : !journeyStarted
+            ? 'Start Journey First'
+            : labels.pickupBtn;
 
       return `
         <div class="${cardPadding} rounded-2xl border-2 ${isPickedUp ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10' : isDropped ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/10 opacity-90' : isAbsent ? 'border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/10 opacity-80' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'} transition space-y-3" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
@@ -405,15 +553,10 @@ class DriverHomePage {
             </div>
             <div class="shrink-0 flex flex-col items-end gap-1.5">
               ${statusBadge}
-              ${!isPickedUp && !isDropped ? `
-                <button type="button" data-toggle-absent="${DriverHomePage.escapeHtml(s.id)}" class="text-xs font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer ${isAbsent ? 'bg-rose-600 text-white border-rose-600' : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-300 dark:border-slate-700 hover:border-rose-300 hover:text-rose-600'}">
-                  ${isAbsent ? '✓ Absent (Undo)' : '🚫 Absent Today'}
-                </button>
-              ` : ''}
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid ${!isPickedUp && !isDropped ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'} gap-3">
             <button
               type="button"
               data-student-action="picked_up"
@@ -426,7 +569,7 @@ class DriverHomePage {
                   : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 opacity-75 cursor-not-allowed border border-slate-300/70 dark:border-slate-700'
               }"
             >
-              <span class="text-lg">${isPickedUp || isDropped ? '✓' : labels.pickupIcon}</span>
+              <span class="text-lg">${isPickedUp || isDropped ? '✓' : (!journeyStarted ? '🔒' : labels.pickupIcon)}</span>
               <span>${pickupBtnLabel}</span>
             </button>
 
@@ -445,6 +588,21 @@ class DriverHomePage {
               <span class="text-lg">${labels.dropIcon}</span>
               <span>${isDropped ? 'Dropped ✓' : labels.dropBtn}</span>
             </button>
+
+            ${!isPickedUp && !isDropped ? `
+              <button
+                type="button"
+                data-toggle-absent="${DriverHomePage.escapeHtml(s.id)}"
+                class="col-span-2 sm:col-span-1 py-3.5 px-3 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer ${
+                  isAbsent
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white border-2 border-rose-600 shadow-md shadow-rose-600/20'
+                    : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/45 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border-2 border-rose-300 dark:border-rose-700 shadow-sm'
+                }"
+              >
+                <span class="text-lg">${isAbsent ? '✓' : '🚫'}</span>
+                <span>${isAbsent ? 'Absent (Undo)' : 'Mark Absent'}</span>
+              </button>
+            ` : ''}
           </div>
         </div>
       `;
@@ -453,6 +611,10 @@ class DriverHomePage {
 
   static renderTripBulkPanelHtml(isMobile = false) {
     const mode = DriverHomePage.tripMode || 'morning';
+    const journeyStarted = Boolean(
+      DriverHomePage.journeyActive &&
+      (!DriverHomePage.journeyPhase || DriverHomePage.journeyPhase === mode)
+    );
     const students = DriverHomePage.cachedStudents || [];
     const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
     const activeStudents = students.filter(s => {
@@ -477,44 +639,62 @@ class DriverHomePage {
       return `${pad} rounded-xl font-bold text-slate-400 dark:text-slate-500 bg-slate-200/60 dark:bg-slate-800/70 flex items-center justify-center gap-1.5 cursor-not-allowed opacity-75`;
     };
 
+    const journeyLockNotice = !journeyStarted ? `
+      <div class="rounded-xl px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-2">
+        <span>🔒</span>
+        <span>Tap <strong>Start ${mode === 'afternoon' ? 'Afternoon' : 'Morning'} Journey</strong> above first to unlock Pick Up & Drop buttons.</span>
+      </div>
+    ` : '';
+
+    const canBulkDropSchool = journeyStarted && pickedCount > 0;
+    const canBulkPickAfternoon = journeyStarted && eligibleAfternoonPickupCount > 0;
+    const canBulkDropHome = journeyStarted && pickedCount > 0;
+
     const actionCard = mode === 'morning'
       ? `
+        ${journeyLockNotice}
         <button
           type="button"
           id="driver-bulk-drop-school-btn"
-          ${pickedCount > 0 ? '' : 'disabled'}
+          ${canBulkDropSchool ? '' : 'disabled'}
           class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-            pickedCount > 0
+            canBulkDropSchool
               ? 'bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white shadow-md shadow-indigo-600/20 cursor-pointer'
               : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
           }"
         >
-          <span class="text-lg">🏫</span>
+          <span class="text-lg">${journeyStarted ? '🏫' : '🔒'}</span>
           <span>${pickedCount > 0 ? `Drop All at School (${pickedCount})` : 'Drop All at School'}</span>
         </button>
       `
       : `
+        ${journeyLockNotice}
         <div class="grid grid-cols-1 ${pickedCount > 0 ? 'sm:grid-cols-2' : ''} gap-2.5">
           <button
             type="button"
             id="driver-bulk-pickup-school-btn"
-            ${eligibleAfternoonPickupCount > 0 ? '' : 'disabled'}
+            ${canBulkPickAfternoon ? '' : 'disabled'}
             class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-              eligibleAfternoonPickupCount > 0
+              canBulkPickAfternoon
                 ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-md shadow-emerald-600/20 cursor-pointer'
                 : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
             }"
           >
-            <span class="text-lg">🏫</span>
+            <span class="text-lg">${journeyStarted ? '🏫' : '🔒'}</span>
             <span>${eligibleAfternoonPickupCount > 0 ? `Pick Up All (${eligibleAfternoonPickupCount})` : 'All Picked Up'}</span>
           </button>
           ${pickedCount > 0 ? `
             <button
               type="button"
               id="driver-bulk-drop-home-btn"
-              class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 cursor-pointer transition"
+              ${canBulkDropHome ? '' : 'disabled'}
+              class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
+                canBulkDropHome
+                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 cursor-pointer'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+              }"
             >
-              <span class="text-lg">🏠</span>
+              <span class="text-lg">${journeyStarted ? '🏠' : '🔒'}</span>
               <span>Drop All at Home (${pickedCount})</span>
             </button>
           ` : ''}
@@ -966,6 +1146,10 @@ class DriverHomePage {
     const vanId = DriverHomePage.currentVanId;
     const mode = DriverHomePage.tripMode || 'morning';
     if (!vanId) return;
+    if (!DriverHomePage.journeyActive || (DriverHomePage.journeyPhase && DriverHomePage.journeyPhase !== mode)) {
+      window.showToast(`Please tap "Start ${mode === 'afternoon' ? 'Afternoon' : 'Morning'} Journey" first before picking up or dropping students.`, 'warning');
+      return;
+    }
     const absentSet = DriverHomePage.getAbsentSet(vanId);
     const excludeChildIds = [...absentSet];
 
@@ -1045,12 +1229,26 @@ class DriverHomePage {
         const vanId = DriverHomePage.currentVanId;
         const phase = startJourneyBtn.getAttribute('data-journey-phase') || DriverHomePage.tripMode || 'morning';
         if (!vanId) return;
+        // Request GPS inside the direct click gesture so Android WebView / Safari / Chrome grants it smoothly
+        DriverHomePage.primeGpsFromUserGesture();
         startJourneyBtn.disabled = true;
         startJourneyBtn.innerHTML = `<div class="flex items-center gap-2 font-black text-sm"><span class="animate-spin">⏳</span><span>Starting ${phase === 'afternoon' ? 'Afternoon' : 'Morning'} Journey...</span></div>`;
         try {
+          if (!DriverHomePage.lastKnownCoords) {
+            await new Promise(r => setTimeout(r, 380));
+          }
+          const payload = { vanId, phase };
+          if (DriverHomePage.lastKnownCoords &&
+              Number.isFinite(DriverHomePage.lastKnownCoords.latitude) &&
+              Number.isFinite(DriverHomePage.lastKnownCoords.longitude)) {
+            payload.lat = DriverHomePage.lastKnownCoords.latitude;
+            payload.lng = DriverHomePage.lastKnownCoords.longitude;
+            payload.speed = DriverHomePage.lastKnownCoords.speed || 0;
+            payload.heading = DriverHomePage.lastKnownCoords.heading || 0;
+          }
           const res = await window.api.request('/api/driver/journey/start', {
             method: 'POST',
-            body: JSON.stringify({ vanId, phase })
+            body: JSON.stringify(payload)
           });
           DriverHomePage.journeyActive = true;
           DriverHomePage.journeyPhase = res.journeyPhase || phase;
@@ -1065,6 +1263,22 @@ class DriverHomePage {
           window.showToast(err.message || 'Could not start journey', 'error');
           DriverHomePage.updateStudentsDOM();
         }
+      };
+    }
+
+    const retryGpsBtn = document.getElementById('driver-retry-gps-btn');
+    const gpsPillBtn = document.getElementById('driver-gps-lock-pill');
+    const handleRetryGps = () => {
+      DriverHomePage.gpsStatus = 'acquiring';
+      DriverHomePage.gpsErrorMsg = '';
+      DriverHomePage.updateGpsBadgeUI();
+      DriverHomePage.primeGpsFromUserGesture();
+      DriverHomePage.startGpsWatch();
+    };
+    if (retryGpsBtn) retryGpsBtn.onclick = handleRetryGps;
+    if (gpsPillBtn) {
+      gpsPillBtn.onclick = () => {
+        if (DriverHomePage.gpsStatus !== 'live') handleRetryGps();
       };
     }
 
@@ -1136,6 +1350,10 @@ class DriverHomePage {
         const locationType = btn.getAttribute('data-location-type') || '';
         const mode = DriverHomePage.tripMode || 'morning';
         if (!childId || !action) return;
+        if (!DriverHomePage.journeyActive || (DriverHomePage.journeyPhase && DriverHomePage.journeyPhase !== mode)) {
+          window.showToast(`Please tap "Start ${mode === 'afternoon' ? 'Afternoon' : 'Morning'} Journey" first before picking up or dropping students.`, 'warning');
+          return;
+        }
 
         const student = (DriverHomePage.cachedStudents || []).find(s => s.id === childId);
         if (!student) return;

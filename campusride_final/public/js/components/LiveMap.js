@@ -1,4 +1,4 @@
-// CampusRide — Free Embedded Live Map Component (OpenStreetMap + Leaflet CDN, smooth motion & live route trail)
+// CampusRide — Free Embedded Live Map Component (High-zoom OSM France Road Map + Esri Satellite Hybrid, smooth motion & live route trail)
 
 let _crLeafletLoadPromise = null;
 
@@ -47,6 +47,22 @@ function ensureLeafletLoaded() {
             transform: translate(-50%, -50%);
           }
           .leaflet-container { width: 100% !important; height: 100% !important; font-family: 'Inter', system-ui, sans-serif !important; z-index: 1 !important; }
+          .cr-map-style-switch {
+            position: absolute; top: 10px; right: 10px; z-index: 450;
+            display: inline-flex; gap: 4px; padding: 3px;
+            background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);
+            border-radius: 12px; border: 1px solid rgba(255,255,255,0.16);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.28);
+          }
+          .cr-map-style-btn {
+            border: none; border-radius: 9px; padding: 5px 9px;
+            font: 800 11px/1.1 'Inter', system-ui, sans-serif;
+            color: #cbd5e1; background: transparent; cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+          }
+          .cr-map-style-btn.active {
+            background: #2563eb; color: #ffffff;
+          }
           @keyframes crPulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         `;
         document.head.appendChild(style);
@@ -156,6 +172,60 @@ class CampusLiveMap {
     this.followMode = Boolean(options.followMode);
     this.hasFittedOnce = false;
     this.destroyed = false;
+    this.mapMode = 'street';
+    this.activeBaseLayers = [];
+    this.styleSwitchEl = null;
+  }
+
+  _setTileMode(mode) {
+    if (!this.map || !this.L || this.destroyed) return;
+    this.mapMode = mode === 'satellite' ? 'satellite' : 'street';
+    for (const lyr of this.activeBaseLayers) {
+      try { this.map.removeLayer(lyr); } catch {}
+    }
+    this.activeBaseLayers = [];
+
+    if (this.mapMode === 'satellite') {
+      const satLayer = this.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 19,
+        maxZoom: 21,
+        attribution: '&copy; Esri World Imagery'
+      }).addTo(this.map);
+      const roadOverlay = this.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 18,
+        maxZoom: 21
+      }).addTo(this.map);
+      const labelsOverlay = this.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 18,
+        maxZoom: 21
+      }).addTo(this.map);
+      this.activeBaseLayers.push(satLayer, roadOverlay, labelsOverlay);
+    } else {
+      const streetLayer = this.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', {
+        subdomains: 'abc',
+        maxNativeZoom: 20,
+        maxZoom: 21,
+        attribution: '&copy; OpenStreetMap France • Road View'
+      }).on('tileerror', () => {
+        if (this._usingStreetFallback || !this.map || this.destroyed || this.mapMode !== 'street') return;
+        this._usingStreetFallback = true;
+        try {
+          const deLayer = this.L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
+            maxNativeZoom: 18,
+            maxZoom: 21,
+            attribution: '&copy; OpenStreetMap DE'
+          }).addTo(this.map);
+          this.activeBaseLayers.push(deLayer);
+        } catch {}
+      }).addTo(this.map);
+      this.activeBaseLayers.push(streetLayer);
+    }
+
+    if (this.styleSwitchEl) {
+      this.styleSwitchEl.querySelectorAll('.cr-map-style-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-map-style') === this.mapMode);
+      });
+    }
   }
 
   async init(initialCenter = [21.1458, 79.0882], zoom = 14) {
@@ -181,24 +251,28 @@ class CampusLiveMap {
 
     this.map = L.map(this.containerEl, {
       zoomControl: true,
-      attributionControl: true
+      attributionControl: true,
+      maxZoom: 21
     }).setView(initialCenter, zoom);
 
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      maxNativeZoom: 18,
-      maxZoom: 20,
-      attribution: '&copy; Esri & CampusRide Live'
-    }).on('tileerror', () => {
-      if (this._usingTopoFallback || !this.map || this.destroyed) return;
-      this._usingTopoFallback = true;
-      try {
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-          maxNativeZoom: 18,
-          maxZoom: 20,
-          attribution: '&copy; Esri'
-        }).addTo(this.map);
-      } catch {}
-    }).addTo(this.map);
+    this._setTileMode('street');
+
+    try {
+      const sw = document.createElement('div');
+      sw.className = 'cr-map-style-switch';
+      sw.innerHTML = `
+        <button type="button" class="cr-map-style-btn active" data-map-style="street">🗺️ Streets</button>
+        <button type="button" class="cr-map-style-btn" data-map-style="satellite">🛰️ Satellite</button>
+      `;
+      sw.querySelectorAll('.cr-map-style-btn').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          this._setTileMode(btn.getAttribute('data-map-style'));
+        };
+      });
+      this.containerEl.appendChild(sw);
+      this.styleSwitchEl = sw;
+    } catch {}
 
     // Pause follow mode temporarily if user manually pans the map
     this.map.on('dragstart', () => {
@@ -336,6 +410,7 @@ class CampusLiveMap {
 
   _upsertLeafletVanMarker(loc, animate = true) {
     if (!this.map || !this.L || !loc || !loc.van_id) return;
+    if (loc.lat == null || loc.lng == null) return;
     const lat = Number(loc.lat);
     const lng = Number(loc.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
@@ -429,6 +504,7 @@ class CampusLiveMap {
       if (!this.hasFittedOnce) {
         this.fitBoundsIfNeeded();
       } else if ((this.followMode || this.focusedVanId === merged.van_id) &&
+                 merged.lat != null && merged.lng != null &&
                  Number.isFinite(Number(merged.lat)) && Number.isFinite(Number(merged.lng)) &&
                  !(Number(merged.lat) === 0 && Number(merged.lng) === 0)) {
         this.map.panTo([Number(merged.lat), Number(merged.lng)], { animate: true, duration: 0.5 });
@@ -477,8 +553,8 @@ class CampusLiveMap {
       for (const v of this.vanData.values()) {
         this._upsertLeafletVanMarker(v, false);
       }
-      if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng)) && !(Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
-        this.map.flyTo([Number(loc.lat), Number(loc.lng)], 16, { duration: 0.7 });
+      if (loc && loc.lat != null && loc.lng != null && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng)) && !(Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
+        this.map.flyTo([Number(loc.lat), Number(loc.lng)], 17, { duration: 0.7 });
         const marker = this.vanMarkers.get(vanId);
         if (marker) marker.openPopup();
       }
@@ -491,6 +567,7 @@ class CampusLiveMap {
     if (!this.map || !this.L) return;
     const pts = [];
     for (const loc of this.vanData.values()) {
+      if (loc.lat == null || loc.lng == null) continue;
       const lat = Number(loc.lat);
       const lng = Number(loc.lng);
       if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
@@ -511,7 +588,7 @@ class CampusLiveMap {
 
   renderSvgFallback() {
     if (!this.containerEl || this.map) return;
-    const vans = [...this.vanData.values()].filter(v => Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) && !(Number(v.lat) === 0 && Number(v.lng) === 0));
+    const vans = [...this.vanData.values()].filter(v => v.lat != null && v.lng != null && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng)) && !(Number(v.lat) === 0 && Number(v.lng) === 0));
     if (vans.length === 0) {
       this.containerEl.innerHTML = `
         <div class="w-full h-full flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 p-4 text-center">

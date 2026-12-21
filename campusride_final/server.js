@@ -4000,6 +4000,13 @@ const server = http.createServer(async (req, res) => {
             tripPhase: activePhase
           });
         }
+        if (!vanTripState.journey_active || vanTripState.journey_phase !== activePhase) {
+          return sendJson(res, 409, {
+            error: `Please click "Start ${activePhase === 'afternoon' ? 'Afternoon' : 'Morning'} Journey" first before picking up or dropping students.`,
+            journeyRequired: true,
+            tripPhase: activePhase
+          });
+        }
 
         const tripPeriod = activePhase;
         const resolvedLoc = action === 'picked_up'
@@ -4107,6 +4114,13 @@ const server = http.createServer(async (req, res) => {
             tripPhase: activePhase
           });
         }
+        if (!vanTripState.journey_active || vanTripState.journey_phase !== activePhase) {
+          return sendJson(res, 409, {
+            error: `Please click "Start ${activePhase === 'afternoon' ? 'Afternoon' : 'Morning'} Journey" first before picking up or dropping students.`,
+            journeyRequired: true,
+            tripPhase: activePhase
+          });
+        }
 
         const tripPeriod = activePhase;
         const resolvedLoc = action === 'picked_up'
@@ -4205,9 +4219,49 @@ const server = http.createServer(async (req, res) => {
           WHERE van_id = ?
         `).run(journeyPhase, now, now, vanId);
 
-        try {
-          db.prepare('UPDATE van_locations SET live = 1, journey_phase = ?, updated_at = ? WHERE van_id = ?').run(journeyPhase, now, vanId);
-        } catch {}
+        const initLat = Number(body.lat);
+        const initLng = Number(body.lng);
+        const hasInitCoords = body.lat !== undefined && body.lng !== undefined &&
+          body.lat !== null && body.lng !== null &&
+          Number.isFinite(initLat) && Number.isFinite(initLng) && !(initLat === 0 && initLng === 0);
+
+        if (hasInitCoords) {
+          const initSpeed = Number.isFinite(Number(body.speed)) ? Number(body.speed) : 0;
+          const initHeading = Number.isFinite(Number(body.heading)) ? Number(body.heading) : 0;
+          db.prepare(`
+            INSERT INTO van_locations (van_id, van_label, lat, lng, live, updated_at, speed, heading, journey_phase)
+            VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+            ON CONFLICT(van_id) DO UPDATE SET
+              van_label = COALESCE(excluded.van_label, van_locations.van_label),
+              lat = excluded.lat,
+              lng = excluded.lng,
+              live = 1,
+              updated_at = excluded.updated_at,
+              speed = excluded.speed,
+              heading = excluded.heading,
+              journey_phase = excluded.journey_phase
+          `).run(vanId, van.label || null, initLat, initLng, now, initSpeed, initHeading, journeyPhase);
+          try {
+            broadcastSSE('location_update', {
+              van_id: vanId,
+              van_label: van.label || 'Van',
+              driver_name: van.driver_name || '',
+              lat: initLat,
+              lng: initLng,
+              live: 1,
+              updated_at: now,
+              speed: initSpeed,
+              heading: initHeading,
+              journey_active: 1,
+              journey_phase: journeyPhase,
+              active_journey_phase: journeyPhase
+            });
+          } catch {}
+        } else {
+          try {
+            db.prepare('UPDATE van_locations SET live = 1, journey_phase = ?, updated_at = ? WHERE van_id = ?').run(journeyPhase, now, vanId);
+          } catch {}
+        }
 
         saveBackupJson();
 
@@ -4654,15 +4708,24 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, location: payload });
       }
 
-      // LIVE GPS: Get all van locations (§7.10)
+      // LIVE GPS: Get all van locations (§7.10) — includes journey state even while initial GPS fix locks
       if (pathname === '/api/locations' && req.method === 'GET') {
         const locations = db.prepare(`
-          SELECT vl.*, d.label as driver_label, d.driver_name, d.van_no, d.phone,
+          SELECT d.id as van_id,
+                 COALESCE(vl.van_label, d.label) as van_label,
+                 d.label as driver_label, d.driver_name, d.van_no, d.phone,
+                 vl.lat, vl.lng,
+                 COALESCE(vl.live, CASE WHEN vts.journey_active = 1 THEN 1 ELSE 0 END, 0) as live,
+                 vl.updated_at,
+                 COALESCE(vl.speed, 0) as speed,
+                 COALESCE(vl.heading, 0) as heading,
                  vts.current_phase, vts.journey_active, vts.journey_phase as active_journey_phase,
                  vts.journey_started_at, vts.journey_ended_at
-          FROM van_locations vl
-          LEFT JOIN drivers d ON vl.van_id = d.id
-          LEFT JOIN van_trip_state vts ON vl.van_id = vts.van_id
+          FROM drivers d
+          LEFT JOIN van_locations vl ON d.id = vl.van_id
+          LEFT JOIN van_trip_state vts ON d.id = vts.van_id
+          WHERE d.type = 'van'
+          ORDER BY d.label ASC
         `).all();
         return sendJson(res, 200, { locations });
       }

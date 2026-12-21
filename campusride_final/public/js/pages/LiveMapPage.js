@@ -199,10 +199,16 @@ class LiveMapPage {
     return vans.map(v => {
       const loc = LiveMapPage.locsMap.get(v.id);
       const isLive = Boolean(loc && (loc.live || loc.journey_active));
-      const hasCoords = Boolean(loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng)) && !(Number(loc.lat) === 0 && Number(loc.lng) === 0));
+      const hasCoords = Boolean(
+        loc && loc.lat != null && loc.lng != null &&
+        Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng)) &&
+        !(Number(loc.lat) === 0 && Number(loc.lng) === 0)
+      );
       const phase = (loc && (loc.journey_phase || loc.active_journey_phase || loc.current_phase)) || '';
       const phaseText = phase === 'afternoon' ? 'Afternoon Journey' : phase === 'morning' ? 'Morning Journey' : 'Active';
-      const ago = loc && window.CampusMapUtils ? window.CampusMapUtils.formatUpdatedAgo(loc.updated_at) : 'Waiting for GPS';
+      const ago = hasCoords && window.CampusMapUtils
+        ? window.CampusMapUtils.formatUpdatedAgo(loc.updated_at)
+        : (isLive ? 'Acquiring GPS...' : 'Waiting for journey');
 
       return `
         <div class="cr-card p-4 space-y-3 border ${isLive ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/20 dark:bg-emerald-950/15' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
@@ -222,7 +228,7 @@ class LiveMapPage {
           </div>
 
           <div class="text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 rounded-xl px-3 py-2">
-            <span class="font-mono">${hasCoords ? `${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}` : 'GPS not sent yet'}</span>
+            <span class="font-mono">${hasCoords ? `${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}` : (isLive ? '📡 Journey started — Locking GPS...' : 'No journey active')}</span>
             <span class="font-semibold text-slate-500">${LiveMapPage.escapeHtml(ago)}</span>
           </div>
 
@@ -245,8 +251,11 @@ class LiveMapPage {
     const metaEl = document.getElementById('parent-selected-van-meta');
     if (!metaEl || !LiveMapPage.isParentView) return;
     const loc = LiveMapPage.selectedVanId ? LiveMapPage.locsMap.get(LiveMapPage.selectedVanId) : null;
-    if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || (Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
-      metaEl.textContent = '📡 Waiting for GPS from driver... (1s sync active)';
+    if (!loc || loc.lat == null || loc.lng == null || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || (Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
+      const isLive = Boolean(loc && (loc.live || loc.journey_active));
+      metaEl.textContent = isLive
+        ? '📡 Journey live — acquiring driver GPS coordinates... (1s sync active)'
+        : '📡 Waiting for driver to start journey (1s sync active)';
       return;
     }
     const ago = window.CampusMapUtils ? window.CampusMapUtils.formatUpdatedAgo(loc.updated_at) : 'Live now';
