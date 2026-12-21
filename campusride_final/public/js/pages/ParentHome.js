@@ -1202,6 +1202,10 @@ class ParentHomePage {
       clearInterval(ParentHomePage.locationPollTimer);
       ParentHomePage.locationPollTimer = null;
     }
+    if (ParentHomePage.ageTickTimer) {
+      clearInterval(ParentHomePage.ageTickTimer);
+      ParentHomePage.ageTickTimer = null;
+    }
     if (ParentHomePage.liveMap) {
       ParentHomePage.liveMap.destroy();
       ParentHomePage.liveMap = null;
@@ -1213,18 +1217,23 @@ class ParentHomePage {
     if (!metaEl) return;
     const primaryVanId = ParentHomePage.currentVanId || [...ParentHomePage.myVanIds][0];
     const loc = primaryVanId ? ParentHomePage.latestLocations.get(primaryVanId) : null;
-    if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng))) {
+    if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng)) || (Number(loc.lat) === 0 && Number(loc.lng) === 0)) {
       metaEl.textContent = '📡 Map ready — waiting for driver to start journey & share GPS.';
       return;
     }
     const ago = window.CampusMapUtils ? window.CampusMapUtils.formatUpdatedAgo(loc.updated_at) : 'Recently';
+    const isLive = Boolean(loc.live || loc.journey_active);
+    const speedPart = (isLive && Number.isFinite(Number(loc.speed)) && Number(loc.speed) > 0.4)
+      ? ` • ${Math.round(Number(loc.speed) * 3.6)} km/h`
+      : '';
     let distPart = '';
     const pAddr = ParentHomePage.parentAddress;
-    if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)) && window.CampusMapUtils) {
+    if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)) &&
+        !(Number(pAddr.address_lat) === 0 && Number(pAddr.address_lng) === 0) && window.CampusMapUtils) {
       const km = window.CampusMapUtils.haversineKm(Number(loc.lat), Number(loc.lng), Number(pAddr.address_lat), Number(pAddr.address_lng));
       distPart = ` • ~${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from home`;
     }
-    metaEl.textContent = `📍 Updated ${ago}${distPart}`;
+    metaEl.textContent = `${isLive ? '🟢' : '📍'} ${ago}${speedPart}${distPart}`;
   }
 
   static syncJourneyStatusBadge(isActive, phase) {
@@ -1244,14 +1253,14 @@ class ParentHomePage {
     const container = document.getElementById('parent-live-map-canvas');
     if (!container || !window.CampusLiveMap) return;
 
-    const map = new window.CampusLiveMap('parent-live-map-canvas');
+    const map = new window.CampusLiveMap('parent-live-map-canvas', { followMode: true });
     ParentHomePage.liveMap = map;
     const pAddr = ParentHomePage.parentAddress;
-    const initCenter = (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)))
+    const initCenter = (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng)) && !(Number(pAddr.address_lat) === 0 && Number(pAddr.address_lng) === 0))
       ? [Number(pAddr.address_lat), Number(pAddr.address_lng)]
       : [21.1458, 79.0882];
 
-    await map.init(initCenter, 13);
+    await map.init(initCenter, 14);
     if (pAddr && Number.isFinite(Number(pAddr.address_lat)) && Number.isFinite(Number(pAddr.address_lng))) {
       map.plotStudentStops({ lat: pAddr.address_lat, lng: pAddr.address_lng, label: 'Home Stop' });
     }
@@ -1279,7 +1288,11 @@ class ParentHomePage {
         return;
       }
       fetchLocations();
-    }, 12000);
+    }, 4000);
+    ParentHomePage.ageTickTimer = setInterval(() => {
+      if (!document.getElementById('parent-live-map-canvas')) return;
+      ParentHomePage.updateLiveMapTelemetryBar();
+    }, 1000);
 
     const centerBtn = document.getElementById('parent-map-center-btn');
     if (centerBtn) {

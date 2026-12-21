@@ -223,7 +223,7 @@ class LiveMapPage {
         return;
       }
       syncNow();
-    }, 10000);
+    }, 4000);
 
     // Silent SSE updates for Staff map markers ONLY (never triggers toast/push notifications for Staff)
     if (!LiveMapPage.hasAttachedSSE && window.api && typeof window.api.on === 'function') {

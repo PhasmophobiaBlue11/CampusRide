@@ -18,6 +18,8 @@ class DriverHomePage {
   static journeyPhase = null;
   static journeyStartedAt = null;
   static gpsWatchId = null;
+  static gpsPulseTimer = null;
+  static lastKnownCoords = null;
   static lastGpsSentAt = 0;
   static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied'
   static hasAttachedSSE = false;
@@ -27,13 +29,13 @@ class DriverHomePage {
       if (!navigator.geolocation) DriverHomePage.gpsStatus = 'denied';
       return;
     }
-    if (DriverHomePage.gpsWatchId !== null) return;
-    DriverHomePage.gpsStatus = 'acquiring';
+    DriverHomePage.gpsStatus = DriverHomePage.lastKnownCoords ? 'live' : 'acquiring';
 
-    const pushCoords = (pos) => {
-      if (!pos || !pos.coords || !DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
+    const transmitCoords = (coords, force = false) => {
+      if (!coords || !DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
+      DriverHomePage.lastKnownCoords = coords;
       const now = Date.now();
-      if (now - DriverHomePage.lastGpsSentAt < 3000) return;
+      if (!force && (now - DriverHomePage.lastGpsSentAt < 3000)) return;
       DriverHomePage.lastGpsSentAt = now;
       DriverHomePage.gpsStatus = 'live';
       const badgeEl = document.getElementById('driver-gps-lock-pill');
@@ -45,33 +47,56 @@ class DriverHomePage {
         method: 'POST',
         body: JSON.stringify({
           vanId: DriverHomePage.currentVanId,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          speed: pos.coords.speed || 0,
-          heading: pos.coords.heading || 0
+          lat: coords.latitude,
+          lng: coords.longitude,
+          speed: coords.speed || 0,
+          heading: coords.heading || 0
         })
       }).catch(() => {});
     };
 
-    try {
-      navigator.geolocation.getCurrentPosition(pushCoords, () => {}, {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 10000
-      });
-      DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
-        pushCoords,
-        (err) => {
-          if (err && err.code === 1) {
-            DriverHomePage.gpsStatus = 'denied';
-            const badgeEl = document.getElementById('driver-gps-lock-pill');
-            if (badgeEl) badgeEl.textContent = '⚠️ Allow Location';
-          }
-        },
-        { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
-      );
-    } catch {
-      DriverHomePage.gpsStatus = 'denied';
+    const onPos = (pos) => {
+      if (pos && pos.coords) transmitCoords(pos.coords, false);
+    };
+
+    if (DriverHomePage.gpsWatchId === null) {
+      try {
+        navigator.geolocation.getCurrentPosition(onPos, () => {}, {
+          enableHighAccuracy: true,
+          maximumAge: 3000,
+          timeout: 10000
+        });
+        DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
+          onPos,
+          (err) => {
+            if (err && err.code === 1) {
+              DriverHomePage.gpsStatus = 'denied';
+              const badgeEl = document.getElementById('driver-gps-lock-pill');
+              if (badgeEl) badgeEl.textContent = '⚠️ Allow Location';
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
+        );
+      } catch {
+        DriverHomePage.gpsStatus = 'denied';
+      }
+    }
+
+    // Active 4s live heartbeat ensures continuous live map updates even when stationary or throttled
+    if (DriverHomePage.gpsPulseTimer === null) {
+      DriverHomePage.gpsPulseTimer = setInterval(() => {
+        if (!DriverHomePage.journeyActive || !DriverHomePage.currentVanId) {
+          DriverHomePage.stopGpsWatch();
+          return;
+        }
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => { if (pos && pos.coords) transmitCoords(pos.coords, true); },
+            () => { if (DriverHomePage.lastKnownCoords) transmitCoords(DriverHomePage.lastKnownCoords, true); },
+            { enableHighAccuracy: true, maximumAge: 4000, timeout: 8000 }
+          );
+        } catch {}
+      }, 4000);
     }
   }
 
@@ -80,6 +105,12 @@ class DriverHomePage {
       try { navigator.geolocation.clearWatch(DriverHomePage.gpsWatchId); } catch {}
     }
     DriverHomePage.gpsWatchId = null;
+    if (DriverHomePage.gpsPulseTimer !== null) {
+      clearInterval(DriverHomePage.gpsPulseTimer);
+      DriverHomePage.gpsPulseTimer = null;
+    }
+    DriverHomePage.lastKnownCoords = null;
+    DriverHomePage.lastGpsSentAt = 0;
     DriverHomePage.gpsStatus = 'idle';
   }
 
@@ -810,6 +841,11 @@ class DriverHomePage {
     const toPhase = transition.to === 'afternoon' ? 'afternoon' : 'morning';
     DriverHomePage.tripMode = toPhase;
     DriverHomePage.savePhase(DriverHomePage.currentVanId, toPhase);
+    if (transition.endedJourneyPhase || toPhase === 'afternoon' || toPhase === 'morning') {
+      DriverHomePage.journeyActive = false;
+      DriverHomePage.journeyPhase = null;
+      DriverHomePage.stopGpsWatch();
+    }
 
     const existing = document.getElementById('driver-trip-transition-overlay');
     if (existing) existing.remove();

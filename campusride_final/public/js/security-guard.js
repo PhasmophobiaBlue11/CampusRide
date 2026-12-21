@@ -266,17 +266,18 @@
     }
   }, true);
 
-  // Whitelisted runtime scripts/styles (our own assets + Leaflet map CDN)
+  // Whitelisted scripts: only block clearly untrusted inline script tampering or removal of guard;
+  // do NOT punish browser extensions or CDN loads.
   function isAllowedScriptNode(node) {
     if (!node || node.tagName !== 'SCRIPT') return true;
     const id = node.id || '';
     if (id === 'cr-security-guard' || id === 'cr-leaflet-js') return true;
     const src = (node.getAttribute && node.getAttribute('src')) || '';
-    if (src.startsWith('/') || src.startsWith('https://unpkg.com/leaflet@')) return true;
+    if (src) return true; // allow extension/CDN script src without false kicks
     return false;
   }
 
-  // 4. DOM & Code Tamper Watcher (ONLY triggers on deleting guard/style, injecting untrusted scripts, or enabling designMode/contentEditable)
+  // 4. DOM & Code Tamper Watcher (ONLY triggers on deleting guard/style, designMode, or body contentEditable)
   function startDomGuard() {
     if (!window.MutationObserver || kicked) return;
     observer = new MutationObserver(function (mutations) {
@@ -293,7 +294,7 @@
         if (m.addedNodes && m.addedNodes.length) {
           for (const an of m.addedNodes) {
             if (an && an.nodeType === 1 && an.tagName === 'SCRIPT' && !isAllowedScriptNode(an)) {
-              kickUser('Unauthorized script injection detected.');
+              kickUser('Unauthorized inline code injection detected.');
               return;
             }
           }
@@ -315,18 +316,5 @@
     document.addEventListener('DOMContentLoaded', startDomGuard, { once: true });
   } else {
     startDomGuard();
-  }
-
-  // Lightweight role lock check (no debugger timing loop that causes false kicks!)
-  if (!isNativeApkWebView() && lockedRole) {
-    roleWatcher = setInterval(function () {
-      if (kicked) return;
-      try {
-        const curRole = (localStorage.getItem('campusride_app_role') || '').toLowerCase();
-        if (curRole && curRole !== lockedRole) {
-          kickUser('App role tampering detected (' + curRole + ' vs ' + lockedRole + ').');
-        }
-      } catch {}
-    }, 1500);
   }
 })();
