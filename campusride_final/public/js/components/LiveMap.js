@@ -184,16 +184,17 @@ class CampusLiveMap {
       attributionControl: true
     }).setView(initialCenter, zoom);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 18,
       maxZoom: 20,
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+      attribution: '&copy; Esri & CampusRide Live'
     }).on('tileerror', () => {
-      if (this._usingArcGisFallback || !this.map || this.destroyed) return;
-      this._usingArcGisFallback = true;
+      if (this._usingTopoFallback || !this.map || this.destroyed) return;
+      this._usingTopoFallback = true;
       try {
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-          maxZoom: 19,
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxNativeZoom: 18,
+          maxZoom: 20,
           attribution: '&copy; Esri'
         }).addTo(this.map);
       } catch {}

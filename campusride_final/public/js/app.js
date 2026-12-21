@@ -409,9 +409,9 @@
       }
     }
 
-    // 2. Parent App Isolation: Only child tracking & settings allowed
+    // 2. Parent App Isolation: Child tracking, Live Map, & settings allowed
     if (isParent) {
-      if (path !== '/' && path !== '' && path !== '/settings') {
+      if (path !== '/' && path !== '' && path !== '/settings' && path !== '/live-map') {
         window.location.hash = '#/';
         return;
       }
@@ -623,12 +623,16 @@
         </nav>
       `;
     } else if (isParent) {
-      // 👨‍👩‍👧 Parent App Navigation: Transit Status, Settings
+      // 👨‍👩‍👧 Parent App Navigation: Transit Status, Live Map, Settings
       bottomNavHtml = `
-        <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 px-10 py-2.5 flex items-center justify-around text-[11px] font-bold text-slate-500 shadow-lg">
+        <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 px-8 py-2.5 flex items-center justify-around text-[11px] font-bold text-slate-500 shadow-lg">
           <a href="#/" class="flex flex-col items-center gap-1 ${path === '/' || path === '' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-xl">👨‍👩‍👧</span>
             <span>Transit Status</span>
+          </a>
+          <a href="#/live-map" class="flex flex-col items-center gap-1 ${path === '/live-map' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
+            <span class="text-xl">🗺️</span>
+            <span>Live Map</span>
           </a>
           <a href="#/settings" class="flex flex-col items-center gap-1 ${path === '/settings' ? 'text-blue-600 dark:text-blue-400' : 'hover:text-slate-900 dark:hover:text-white'}">
             <span class="text-xl">⚙️</span>
