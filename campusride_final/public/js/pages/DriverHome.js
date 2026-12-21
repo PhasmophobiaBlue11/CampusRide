@@ -30,25 +30,13 @@ class DriverHomePage {
 
   static updateGpsBadgeUI() {
     const badgeEl = document.getElementById('driver-gps-lock-pill');
-    const warnEl = document.getElementById('driver-gps-error-banner');
     if (badgeEl) {
       if (DriverHomePage.gpsStatus === 'live') {
         badgeEl.textContent = '📡 GPS Live';
         badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/25 text-white text-[10px] font-black border border-emerald-200/50 shrink-0';
-      } else if (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') {
-        badgeEl.textContent = '⚠️ Enable GPS';
-        badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/40 shrink-0 cursor-pointer';
       } else {
-        badgeEl.textContent = '⏳ Getting GPS';
+        badgeEl.textContent = '📡 GPS Active';
         badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[10px] font-black border border-white/30 shrink-0';
-      }
-    }
-    if (warnEl) {
-      const showWarn = DriverHomePage.journeyActive && (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error');
-      warnEl.classList.toggle('hidden', !showWarn);
-      const msgEl = warnEl.querySelector('[data-gps-warn-text]');
-      if (msgEl && DriverHomePage.gpsErrorMsg) {
-        msgEl.textContent = DriverHomePage.gpsErrorMsg;
       }
     }
   }
@@ -317,10 +305,10 @@ class DriverHomePage {
         ? 'from-indigo-600 via-violet-600 to-purple-600 shadow-indigo-600/25'
         : 'from-emerald-600 via-teal-600 to-green-600 shadow-emerald-600/25';
       const endHint = isAfternoon
-        ? 'Auto-picks up on Campus Exit • Ends when all dropped at Home'
-        : 'Live on Parent & Staff maps • Ends automatically on Campus Exit';
+        ? 'Live GPS active • Ends automatically when Gate Exit is scanned'
+        : 'Live GPS active • Ends automatically when Gate Exit is scanned';
       return `
-        <div class="p-3.5 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex items-center justify-between gap-3">
+        <div class="p-4 rounded-2xl bg-gradient-to-r ${gradCls} text-white shadow-lg flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
               <span class="animate-pulse">${isAfternoon ? '🌇' : '🌅'}</span>
@@ -333,29 +321,23 @@ class DriverHomePage {
               <p class="text-[11px] text-white/90 mt-0.5 leading-snug">${endHint}</p>
             </div>
           </div>
-          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? 'bg-rose-500 border-white/40 cursor-pointer' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
-            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : (DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? '⚠️ Enable GPS' : '⏳ Getting GPS'}
+          <span id="driver-gps-lock-pill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${DriverHomePage.gpsStatus === 'live' ? 'bg-emerald-400/25 border-emerald-200/50' : 'bg-white/20 border-white/30'} text-white text-[10px] font-black border shrink-0">
+            ${DriverHomePage.gpsStatus === 'live' ? '📡 GPS Live' : '📡 GPS Active'}
           </span>
-        </div>
-        <div id="driver-gps-error-banner" class="${(DriverHomePage.gpsStatus === 'denied' || DriverHomePage.gpsStatus === 'error') ? '' : 'hidden'} mt-2 rounded-xl p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 flex items-center justify-between gap-2.5">
-          <p class="text-xs font-bold text-rose-700 dark:text-rose-300 leading-snug" data-gps-warn-text>${DriverHomePage.escapeHtml(DriverHomePage.gpsErrorMsg || 'Turn on phone Location & allow access so Parents & Staff can track live on map.')}</p>
-          <button type="button" id="driver-retry-gps-btn" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shrink-0 cursor-pointer shadow-sm">
-            📍 Retry GPS
-          </button>
         </div>
       `;
     }
 
     const isAfternoon = mode === 'afternoon';
     const btnGrad = isAfternoon
-      ? 'from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 shadow-indigo-600/25'
-      : 'from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 shadow-amber-500/25';
+      ? 'from-indigo-800 via-violet-800 to-purple-900 hover:from-indigo-700 hover:to-purple-800 shadow-indigo-950/40 border border-indigo-500/30'
+      : 'from-amber-700 via-orange-700 to-amber-800 hover:from-amber-600 hover:to-orange-700 shadow-amber-950/35 border border-amber-500/30';
     return `
       <button
         type="button"
         id="driver-start-journey-btn"
         data-journey-phase="${isAfternoon ? 'afternoon' : 'morning'}"
-        class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r ${btnGrad} text-white font-black shadow-lg active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
+        class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r ${btnGrad} text-white font-black shadow-xl active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
       >
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
@@ -531,136 +513,23 @@ class DriverHomePage {
       `;
     }
 
-    const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
-    const mode = DriverHomePage.tripMode || 'morning';
-    const labels = DriverHomePage.getPickupDropLabels(mode);
-    const journeyStarted = Boolean(
-      DriverHomePage.journeyActive &&
-      (!DriverHomePage.journeyPhase || DriverHomePage.journeyPhase === mode)
-    );
-
     return filtered.map((s, idx) => {
-      const tripState = DriverHomePage.getStudentTripState(s, mode);
-      const isPickedUp = tripState.event === 'picked_up';
-      const isDropped = tripState.event === 'dropped';
-      const isAbsent = !isPickedUp && !isDropped && (Boolean(s.isAbsent) || absentSet.has(s.id));
-      const canPickUp = journeyStarted && !isPickedUp && !isDropped;
-      const canDrop = journeyStarted && isPickedUp;
-
-      const pickedTime = DriverHomePage.formatTimeShort(tripState.pickedAt);
-      const droppedTime = DriverHomePage.formatTimeShort(tripState.droppedAt);
-
-      let statusBadge = '';
-      if (isPickedUp) {
-        statusBadge = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-            <span>✓</span>
-            <span>On Van${pickedTime ? ` • ${pickedTime}` : ''}</span>
-          </span>
-        `;
-      } else if (isDropped) {
-        const dropEmoji = mode === 'morning' ? '🏫' : '🏠';
-        const dropDoneLabel = mode === 'morning' ? 'At School' : 'At Home';
-        statusBadge = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-            <span>${dropEmoji}</span>
-            <span>${dropDoneLabel}${droppedTime ? ` • ${droppedTime}` : ''}</span>
-          </span>
-        `;
-      } else if (isAbsent) {
-        statusBadge = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-            <span>🚫</span>
-            <span>Absent Today</span>
-          </span>
-        `;
-      } else {
-        statusBadge = `
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-            <span>⏳</span>
-            <span>Waiting</span>
-          </span>
-        `;
-      }
-
-      const cardPadding = isMobile ? 'p-4' : 'p-5';
-      const pickupBtnLabel = isPickedUp
-        ? 'On Van'
-        : isDropped
-          ? (mode === 'morning' ? 'At School ✓' : 'At Home ✓')
-          : !journeyStarted
-            ? 'Start Journey First'
-            : labels.pickupBtn;
-
+      const cardPadding = isMobile ? 'p-4' : 'p-4 sm:p-5';
       return `
-        <div class="${cardPadding} rounded-2xl border-2 ${isPickedUp ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10' : isDropped ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/30 dark:bg-indigo-950/10 opacity-90' : isAbsent ? 'border-rose-200/80 dark:border-rose-900/50 bg-rose-50/30 dark:bg-rose-950/10 opacity-80' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40'} transition space-y-3" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
-          <div class="flex items-start justify-between gap-2.5">
-            <div class="flex items-start gap-3 flex-1 min-w-0">
-              <div class="w-10 h-10 rounded-xl ${isPickedUp ? 'bg-emerald-600 text-white' : isDropped ? 'bg-indigo-600 text-white' : isAbsent ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300' : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'} font-black flex items-center justify-center shrink-0 text-base">
-                ${idx + 1}
+        <div class="${cardPadding} rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 transition" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 font-black flex items-center justify-center shrink-0 text-base">
+              ${idx + 1}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
+                ${DriverHomePage.escapeHtml(s.name)}
               </div>
-              <div class="flex-1 min-w-0">
-                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
-                  ${DriverHomePage.escapeHtml(s.name)}
-                </div>
-                <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
-                  <span class="shrink-0">📍</span>
-                  <span class="break-words">${DriverHomePage.escapeHtml(s.address || 'Address not provided')}</span>
-                </div>
+              <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
+                <span class="shrink-0">📍</span>
+                <span class="break-words">${DriverHomePage.escapeHtml(s.address || 'Address not provided')}</span>
               </div>
             </div>
-            <div class="shrink-0 flex flex-col items-end gap-1.5">
-              ${statusBadge}
-            </div>
-          </div>
-
-          <div class="grid ${!isPickedUp && !isDropped ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'} gap-3">
-            <button
-              type="button"
-              data-student-action="picked_up"
-              data-location-type="${labels.pickupLoc}"
-              data-child-id="${DriverHomePage.escapeHtml(s.id)}"
-              ${canPickUp ? '' : 'disabled'}
-              class="py-3.5 px-3 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-                canPickUp
-                  ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white shadow-md shadow-emerald-600/20 cursor-pointer'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 opacity-75 cursor-not-allowed border border-slate-300/70 dark:border-slate-700'
-              }"
-            >
-              <span class="text-lg">${isPickedUp || isDropped ? '✓' : (!journeyStarted ? '🔒' : labels.pickupIcon)}</span>
-              <span>${pickupBtnLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              data-student-action="dropped"
-              data-location-type="${labels.dropLoc}"
-              data-child-id="${DriverHomePage.escapeHtml(s.id)}"
-              ${canDrop ? '' : 'disabled'}
-              class="py-3.5 px-3 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-                canDrop
-                  ? 'bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-md shadow-indigo-600/20 cursor-pointer'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300/70 dark:border-slate-700'
-              }"
-            >
-              <span class="text-lg">${labels.dropIcon}</span>
-              <span>${isDropped ? 'Dropped ✓' : labels.dropBtn}</span>
-            </button>
-
-            ${!isPickedUp && !isDropped ? `
-              <button
-                type="button"
-                data-toggle-absent="${DriverHomePage.escapeHtml(s.id)}"
-                class="col-span-2 sm:col-span-1 py-3.5 px-3 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer ${
-                  isAbsent
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white border-2 border-rose-600 shadow-md shadow-rose-600/20'
-                    : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/45 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border-2 border-rose-300 dark:border-rose-700 shadow-sm'
-                }"
-              >
-                <span class="text-lg">${isAbsent ? '✓' : '🚫'}</span>
-                <span>${isAbsent ? 'Absent (Undo)' : 'Mark Absent'}</span>
-              </button>
-            ` : ''}
           </div>
         </div>
       `;
@@ -669,99 +538,15 @@ class DriverHomePage {
 
   static renderTripBulkPanelHtml(isMobile = false) {
     const mode = DriverHomePage.tripMode || 'morning';
-    const journeyStarted = Boolean(
-      DriverHomePage.journeyActive &&
-      (!DriverHomePage.journeyPhase || DriverHomePage.journeyPhase === mode)
-    );
     const students = DriverHomePage.cachedStudents || [];
-    const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
-    const activeStudents = students.filter(s => {
-      const ev = DriverHomePage.getStudentTripState(s, mode).event;
-      return ev === 'picked_up' || ev === 'dropped' || (!s.isAbsent && !absentSet.has(s.id));
-    });
-    const pickedCount = students.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'picked_up').length;
-    const droppedCount = activeStudents.filter(s => DriverHomePage.getStudentTripState(s, mode).event === 'dropped').length;
-    const totalActive = activeStudents.length;
-    const progressPct = totalActive > 0 ? Math.min(100, Math.round((droppedCount / totalActive) * 100)) : 0;
-
-    const eligibleAfternoonPickupCount = students.filter(s => {
-      const ev = DriverHomePage.getStudentTripState(s, 'afternoon').event;
-      return ev !== 'picked_up' && ev !== 'dropped' && !s.isAbsent && !absentSet.has(s.id);
-    }).length;
 
     const tabBtnCls = (active, color) => {
       const pad = isMobile ? 'py-3 px-2.5 text-sm' : 'py-3 px-4 text-sm';
       if (active) {
-        return `${pad} rounded-xl font-black transition-all duration-300 shadow-sm flex items-center justify-center gap-1.5 ${color === 'amber' ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}`;
+        return `${pad} rounded-xl font-black transition-all duration-300 shadow-sm flex items-center justify-center gap-1.5 ${color === 'amber' ? 'bg-amber-600 text-white' : 'bg-indigo-700 text-white'}`;
       }
       return `${pad} rounded-xl font-bold text-slate-400 dark:text-slate-500 bg-slate-200/60 dark:bg-slate-800/70 flex items-center justify-center gap-1.5 cursor-not-allowed opacity-75`;
     };
-
-    const journeyLockNotice = !journeyStarted ? `
-      <div class="rounded-xl px-3.5 py-2.5 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-2">
-        <span>🔒</span>
-        <span>Tap <strong>Start ${mode === 'afternoon' ? 'Afternoon' : 'Morning'} Journey</strong> above first to unlock Pick Up & Drop buttons.</span>
-      </div>
-    ` : '';
-
-    const canBulkDropSchool = journeyStarted && pickedCount > 0;
-    const canBulkPickAfternoon = journeyStarted && eligibleAfternoonPickupCount > 0;
-    const canBulkDropHome = journeyStarted && pickedCount > 0;
-
-    const actionCard = mode === 'morning'
-      ? `
-        ${journeyLockNotice}
-        <button
-          type="button"
-          id="driver-bulk-drop-school-btn"
-          ${canBulkDropSchool ? '' : 'disabled'}
-          class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-            canBulkDropSchool
-              ? 'bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white shadow-md shadow-indigo-600/20 cursor-pointer'
-              : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-          }"
-        >
-          <span class="text-lg">${journeyStarted ? '🏫' : '🔒'}</span>
-          <span>${pickedCount > 0 ? `Drop All at School (${pickedCount})` : 'Drop All at School'}</span>
-        </button>
-      `
-      : `
-        ${journeyLockNotice}
-        <div class="grid grid-cols-1 ${pickedCount > 0 ? 'sm:grid-cols-2' : ''} gap-2.5">
-          <button
-            type="button"
-            id="driver-bulk-pickup-school-btn"
-            ${canBulkPickAfternoon ? '' : 'disabled'}
-            class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-              canBulkPickAfternoon
-                ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-md shadow-emerald-600/20 cursor-pointer'
-                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-            }"
-          >
-            <span class="text-lg">${journeyStarted ? '🏫' : '🔒'}</span>
-            <span>${eligibleAfternoonPickupCount > 0 ? `Pick Up All (${eligibleAfternoonPickupCount})` : 'All Picked Up'}</span>
-          </button>
-          ${pickedCount > 0 ? `
-            <button
-              type="button"
-              id="driver-bulk-drop-home-btn"
-              ${canBulkDropHome ? '' : 'disabled'}
-              class="w-full py-3.5 px-4 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition ${
-                canBulkDropHome
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 cursor-pointer'
-                  : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-              }"
-            >
-              <span class="text-lg">${journeyStarted ? '🏠' : '🔒'}</span>
-              <span>Drop All at Home (${pickedCount})</span>
-            </button>
-          ` : ''}
-        </div>
-      `;
-
-    const progressMsg = mode === 'morning'
-      ? `🏫 Dropped at School: ${droppedCount} / ${totalActive}`
-      : `🏠 Dropped at Home: ${droppedCount} / ${totalActive}`;
 
     return `
       <div class="space-y-3">
@@ -774,23 +559,10 @@ class DriverHomePage {
             <span>${mode === 'afternoon' ? '🌇' : '🔒'}</span><span>Afternoon Trip</span>
           </button>
         </div>
-        ${totalActive > 0 ? `
-          <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1.5">
-            <div class="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              <span>${progressMsg}</span>
-              <span class="${mode === 'morning' ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}">${progressPct}%</span>
-            </div>
-            <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-500 ease-out ${mode === 'morning' ? 'bg-amber-500' : 'bg-indigo-600'}" style="width: ${progressPct}%"></div>
-            </div>
-            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              ${mode === 'morning'
-                ? 'Drop all students at school to switch to Afternoon Trip automatically.'
-                : 'Drop all students at home to complete the trip and return to Morning.'}
-            </div>
-          </div>
-        ` : ''}
-        ${actionCard}
+        <div class="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+          <span>👶 Joined Students in Van</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-black">${students.length}</span>
+        </div>
       </div>
     `;
   }
@@ -1321,22 +1093,6 @@ class DriverHomePage {
           window.showToast(err.message || 'Could not start journey', 'error');
           DriverHomePage.updateStudentsDOM();
         }
-      };
-    }
-
-    const retryGpsBtn = document.getElementById('driver-retry-gps-btn');
-    const gpsPillBtn = document.getElementById('driver-gps-lock-pill');
-    const handleRetryGps = () => {
-      DriverHomePage.gpsStatus = 'acquiring';
-      DriverHomePage.gpsErrorMsg = '';
-      DriverHomePage.updateGpsBadgeUI();
-      DriverHomePage.primeGpsFromUserGesture();
-      DriverHomePage.startGpsWatch();
-    };
-    if (retryGpsBtn) retryGpsBtn.onclick = handleRetryGps;
-    if (gpsPillBtn) {
-      gpsPillBtn.onclick = () => {
-        if (DriverHomePage.gpsStatus !== 'live') handleRetryGps();
       };
     }
 

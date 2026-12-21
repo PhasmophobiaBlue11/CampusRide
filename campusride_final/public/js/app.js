@@ -711,6 +711,9 @@
     window.HeaderComponent.attachEvents(user);
     if (attachCallback) attachCallback();
     if (window.i18n) window.i18n.translateDOM();
+    if (window.CampusTour && typeof window.CampusTour.maybeStart === 'function' && (path === '/' || path === '' || path === '/admin')) {
+      window.CampusTour.maybeStart(user, activeApp);
+    }
   } catch (err) {
     console.error('[CampusRide Routing Error]:', err);
     const activeApp = detectAppRole();
