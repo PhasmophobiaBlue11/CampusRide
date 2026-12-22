@@ -1,4 +1,9 @@
 // CampusRide — Free Embedded Live Map Component (High-zoom OSM France Road Map + Esri Satellite Hybrid, smooth motion & live route trail)
+const PERMANENT_SCHOOL_STOP = {
+  label: 'Bhavans School',
+  lat: 21.114166,
+  lng: 79.036801
+};
 
 let _crLeafletLoadPromise = null;
 
@@ -50,6 +55,13 @@ function ensureLeafletLoaded() {
             box-shadow: 0 4px 12px rgba(29,78,216,0.38);
             font: 800 10px/1 'Inter', system-ui, sans-serif; white-space: nowrap;
             transform: translate(-50%, -50%);
+          }
+          .cr-school-pin {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 5px 10px; border-radius: 999px;
+            background: #7c3aed; color: #fff; font: 800 11px/1 'Inter', system-ui, sans-serif;
+            border: 2px solid #fff; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.45);
+            transform: translate(-50%, -100%); white-space: nowrap;
           }
           .leaflet-container { width: 100% !important; height: 100% !important; font-family: 'Inter', system-ui, sans-serif !important; z-index: 1 !important; }
           .cr-map-style-switch {
@@ -175,6 +187,7 @@ class CampusLiveMap {
     this.vanAnimFrames = new Map(); // vanId -> raf id
     this.homeStop = null;
     this.homeMarker = null;
+    this.schoolMarker = null;
     this.routeLine = null;
     this.focusedVanId = null;
     this.followMode = Boolean(options.followMode);
@@ -238,7 +251,7 @@ class CampusLiveMap {
     }
   }
 
-  async init(initialCenter = [21.1458, 79.0882], zoom = 14) {
+  async init(initialCenter = [PERMANENT_SCHOOL_STOP.lat, PERMANENT_SCHOOL_STOP.lng], zoom = 14) {
     if (!this.containerEl || this.destroyed) return false;
     this.containerEl.innerHTML = `
       <div class="w-full h-full flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-800/70 text-slate-500 dark:text-slate-300 text-xs font-semibold gap-2">
@@ -296,6 +309,7 @@ class CampusLiveMap {
       try { if (this.map && !this.destroyed) this.map.invalidateSize(); } catch {}
     }, 180);
 
+    this._upsertLeafletSchoolMarker();
     for (const loc of this.vanData.values()) {
       this._upsertLeafletVanMarker(loc, false);
     }
@@ -461,6 +475,25 @@ class CampusLiveMap {
     }
   }
 
+  _upsertLeafletSchoolMarker() {
+    if (!this.map || !this.L) return;
+    const { lat, lng, label } = PERMANENT_SCHOOL_STOP;
+    const icon = this.L.divIcon({
+      className: 'cr-van-div-icon',
+      html: `<div class="cr-school-pin">🏫 ${escapeMapHtml(label)}</div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0]
+    });
+    if (this.schoolMarker) {
+      this.schoolMarker.setLatLng([lat, lng]);
+      this.schoolMarker.setIcon(icon);
+    } else {
+      this.schoolMarker = this.L.marker([lat, lng], { icon, zIndexOffset: 500 })
+        .addTo(this.map)
+        .bindPopup(`<b>🏫 ${escapeMapHtml(label)}</b><br><span style="font-size:11px;color:#475569;">Permanent School Campus</span>`);
+    }
+  }
+
   _upsertLeafletHomeMarker(stop) {
     if (!this.map || !this.L || !stop) return;
     const lat = Number(stop.lat);
@@ -588,7 +621,10 @@ class CampusLiveMap {
     if (this.homeStop && !(this.homeStop.lat === 0 && this.homeStop.lng === 0)) {
       pts.push([this.homeStop.lat, this.homeStop.lng]);
     }
-    if (pts.length === 0) return;
+    if (pts.length === 0) {
+      this.map.setView([PERMANENT_SCHOOL_STOP.lat, PERMANENT_SCHOOL_STOP.lng], 15);
+      return;
+    }
     this.hasFittedOnce = true;
     if (pts.length === 1) {
       this.map.setView(pts[0], 15);
@@ -653,8 +689,8 @@ class CampusHomePinPicker {
       detectBtnId,
       satBtnId,
       strBtnId,
-      initialLat = 21.1458,
-      initialLng = 79.0882,
+      initialLat = PERMANENT_SCHOOL_STOP.lat,
+      initialLng = PERMANENT_SCHOOL_STOP.lng,
       hasSaved = false,
       onChange = () => {}
     } = opts || {};
@@ -663,8 +699,8 @@ class CampusHomePinPicker {
     let markerInstance = null;
     let baseLayers = [];
     let layerMode = 'street';
-    let curLat = Number.isFinite(Number(initialLat)) && Number(initialLat) !== 0 ? Number(initialLat) : 21.1458;
-    let curLng = Number.isFinite(Number(initialLng)) && Number(initialLng) !== 0 ? Number(initialLng) : 79.0882;
+    let curLat = Number.isFinite(Number(initialLat)) && Number(initialLat) !== 0 ? Number(initialLat) : PERMANENT_SCHOOL_STOP.lat;
+    let curLng = Number.isFinite(Number(initialLng)) && Number(initialLng) !== 0 ? Number(initialLng) : PERMANENT_SCHOOL_STOP.lng;
 
     const coordsDisplay = coordsDisplayId ? document.getElementById(coordsDisplayId) : null;
     const setPin = (lat, lng, label = '✓') => {
@@ -721,6 +757,15 @@ class CampusHomePinPicker {
         const m = L.map(mapElId, { maxZoom: 21 }).setView([curLat, curLng], hasSaved ? 18 : 14);
         mapInstance = m;
         applyLayer('street');
+        const schoolPinIcon = L.divIcon({
+          className: 'cr-van-div-icon',
+          html: `<div class="cr-school-pin">🏫 ${escapeMapHtml(PERMANENT_SCHOOL_STOP.label)}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+        L.marker([PERMANENT_SCHOOL_STOP.lat, PERMANENT_SCHOOL_STOP.lng], { icon: schoolPinIcon, zIndexOffset: 150 })
+          .addTo(m)
+          .bindPopup(`<b>🏫 ${escapeMapHtml(PERMANENT_SCHOOL_STOP.label)}</b>`);
         const pinIcon = L.divIcon({
           className: 'cr-van-div-icon',
           html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',

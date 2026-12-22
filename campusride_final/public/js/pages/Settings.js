@@ -349,6 +349,15 @@ class SettingsPage {
         const m = L.map('settings-home-pin-map', { maxZoom: 21 }).setView([SettingsPage.currentLat, SettingsPage.currentLng], SettingsPage.hasConfirmedPin ? 18 : 14);
         SettingsPage.pinMap = m;
         applyPinBaseLayer('street');
+        const schoolPinIcon = L.divIcon({
+          className: 'cr-van-div-icon',
+          html: '<div class="cr-school-pin">🏫 Bhavans School</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+        L.marker([21.114166, 79.036801], { icon: schoolPinIcon, zIndexOffset: 150 })
+          .addTo(m)
+          .bindPopup('<b>🏫 Bhavans School</b>');
         const pinIcon = L.divIcon({
           className: 'cr-van-div-icon',
           html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',
