@@ -80,6 +80,17 @@ function ensureLeafletLoaded() {
           .cr-map-style-btn.active {
             background: #2563eb; color: #ffffff;
           }
+          .cr-map-recenter-btn {
+            position: absolute; bottom: 26px; right: 10px; z-index: 450;
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 7px 12px; border-radius: 12px;
+            background: rgba(15, 23, 42, 0.9); color: #ffffff;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.28);
+            font: 800 11px/1.1 'Inter', system-ui, sans-serif;
+            cursor: pointer; backdrop-filter: blur(8px);
+          }
+          .cr-map-recenter-btn:active { transform: scale(0.96); }
           .cr-map-google-clean .leaflet-tile-pane {
             filter: grayscale(72%) contrast(1.06) brightness(1.04);
           }
@@ -297,13 +308,32 @@ class CampusLiveMap {
       this.styleSwitchEl = sw;
     } catch {}
 
-    // Pause follow mode temporarily if user manually pans the map
-    this.map.on('dragstart', () => {
-      if (this.followMode && typeof this.options.onFollowChange === 'function') {
+    try {
+      const rc = document.createElement('button');
+      rc.type = 'button';
+      rc.className = 'cr-map-recenter-btn';
+      rc.innerHTML = '🎯 Recenter';
+      rc.onclick = (e) => {
+        e.stopPropagation();
+        this.recenter();
+      };
+      this.containerEl.appendChild(rc);
+      this.recenterBtnEl = rc;
+    } catch {}
+
+    // Pause follow mode immediately whenever user manually pans or zooms the map
+    const stopFollowingOnUserInput = () => {
+      this.hasFittedOnce = true;
+      if (this.followMode || this.focusedVanId) {
         this.followMode = false;
-        this.options.onFollowChange(false);
+        this.focusedVanId = null;
+        if (typeof this.options.onFollowChange === 'function') {
+          this.options.onFollowChange(false);
+        }
       }
-    });
+    };
+    this.map.on('dragstart', stopFollowingOnUserInput);
+    this.map.on('zoomstart', stopFollowingOnUserInput);
 
     setTimeout(() => {
       try { if (this.map && !this.destroyed) this.map.invalidateSize(); } catch {}
@@ -547,7 +577,8 @@ class CampusLiveMap {
       this._upsertLeafletVanMarker(merged, true);
       if (!this.hasFittedOnce) {
         this.fitBoundsIfNeeded();
-      } else if ((this.followMode || this.focusedVanId === merged.van_id) &&
+      } else if (this.followMode &&
+                 (!this.focusedVanId || this.focusedVanId === merged.van_id) &&
                  merged.lat != null && merged.lng != null &&
                  Number.isFinite(Number(merged.lat)) && Number.isFinite(Number(merged.lng)) &&
                  !(Number(merged.lat) === 0 && Number(merged.lng) === 0)) {
@@ -605,6 +636,51 @@ class CampusLiveMap {
     } else {
       this.renderSvgFallback();
     }
+  }
+
+  recenter(preferredVanId = null) {
+    if (!this.map || !this.L) return;
+    const hasCoords = (l) => l && l.lat != null && l.lng != null &&
+      Number.isFinite(Number(l.lat)) && Number.isFinite(Number(l.lng)) &&
+      !(Number(l.lat) === 0 && Number(l.lng) === 0);
+
+    const allVans = [...this.vanData.values()];
+    const liveVans = allVans.filter(l => (l.live || l.journey_active) && hasCoords(l));
+
+    let target = null;
+    if (preferredVanId) {
+      const pref = this.vanData.get(preferredVanId);
+      if (pref && (pref.live || pref.journey_active) && hasCoords(pref)) target = pref;
+    }
+    if (!target && this.focusedVanId) {
+      const foc = this.vanData.get(this.focusedVanId);
+      if (foc && (foc.live || foc.journey_active) && hasCoords(foc)) target = foc;
+    }
+    if (!target && liveVans.length === 1) {
+      target = liveVans[0];
+    }
+
+    if (target) {
+      this.focusedVanId = target.van_id;
+      this.followMode = true;
+      this.map.flyTo([Number(target.lat), Number(target.lng)], Math.max(this.map.getZoom(), 16), { duration: 0.6 });
+      const marker = this.vanMarkers.get(target.van_id);
+      if (marker) marker.openPopup();
+      return;
+    }
+
+    if (liveVans.length > 1) {
+      this.focusedVanId = null;
+      this.followMode = false;
+      this.map.fitBounds(liveVans.map(l => [Number(l.lat), Number(l.lng)]), { padding: [40, 40], maxZoom: 16 });
+      return;
+    }
+
+    // No van tracking is going on -> recenter to permanent Bhavans School location
+    this.focusedVanId = null;
+    this.followMode = false;
+    this.map.flyTo([PERMANENT_SCHOOL_STOP.lat, PERMANENT_SCHOOL_STOP.lng], 16, { duration: 0.6 });
+    if (this.schoolMarker) this.schoolMarker.openPopup();
   }
 
   fitBoundsIfNeeded() {

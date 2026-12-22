@@ -109,12 +109,15 @@ class LiveMapPage {
           </div>
           <div class="flex items-center gap-2">
             ${!isParent ? `
+              <button type="button" id="staff-map-recenter-btn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm cursor-pointer">
+                🎯 Recenter
+              </button>
               <button type="button" id="staff-map-fit-btn" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-sm cursor-pointer">
                 🌐 Fit All Vans
               </button>
             ` : `
               <button type="button" id="parent-map-center-btn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm cursor-pointer">
-                🎯 Center Selected Van
+                🎯 Recenter
               </button>
             `}
             <button type="button" id="staff-map-refresh-btn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 cursor-pointer">
@@ -356,7 +359,7 @@ class LiveMapPage {
     LiveMapPage.destroy();
     const container = document.getElementById('staff-fleet-map-canvas');
     if (container && window.CampusLiveMap) {
-      LiveMapPage.liveMap = new window.CampusLiveMap('staff-fleet-map-canvas', { followMode: LiveMapPage.isParentView });
+      LiveMapPage.liveMap = new window.CampusLiveMap('staff-fleet-map-canvas', { followMode: false });
       const initCenter = LiveMapPage.parentStop
         ? [LiveMapPage.parentStop.lat, LiveMapPage.parentStop.lng]
         : [21.1458, 79.0882];
@@ -389,8 +392,18 @@ class LiveMapPage {
       fitBtn.onclick = () => {
         if (LiveMapPage.liveMap) {
           LiveMapPage.liveMap.focusedVanId = null;
+          LiveMapPage.liveMap.followMode = false;
           LiveMapPage.liveMap.hasFittedOnce = false;
           LiveMapPage.liveMap.fitBoundsIfNeeded();
+        }
+      };
+    }
+
+    const staffRecenterBtn = document.getElementById('staff-map-recenter-btn');
+    if (staffRecenterBtn) {
+      staffRecenterBtn.onclick = () => {
+        if (LiveMapPage.liveMap) {
+          LiveMapPage.liveMap.recenter();
         }
       };
     }
@@ -398,8 +411,8 @@ class LiveMapPage {
     const parentCenterBtn = document.getElementById('parent-map-center-btn');
     if (parentCenterBtn) {
       parentCenterBtn.onclick = () => {
-        if (LiveMapPage.liveMap && LiveMapPage.selectedVanId) {
-          LiveMapPage.liveMap.focusVan(LiveMapPage.selectedVanId);
+        if (LiveMapPage.liveMap) {
+          LiveMapPage.liveMap.recenter(LiveMapPage.selectedVanId);
         }
       };
     }
