@@ -334,32 +334,27 @@ class DriverHomePage {
 
     const isAfternoon = mode === 'afternoon';
     const btnStyle = isAfternoon
-      ? 'background:linear-gradient(135deg,#3730a3 0%,#5b21b6 55%,#4c1d95 100%);color:#ffffff;border:1px solid rgba(129,140,248,0.4);box-shadow:0 12px 26px rgba(55,48,163,0.36);'
-      : 'background:linear-gradient(135deg,#b45309 0%,#c2410c 55%,#92400e 100%);color:#ffffff;border:1px solid rgba(245,158,11,0.45);box-shadow:0 12px 26px rgba(146,64,14,0.34);';
+      ? 'width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:20px 18px;border-radius:18px;background:linear-gradient(180deg,#4338ca 0%,#312e81 100%);color:#ffffff;border:1px solid rgba(165,180,252,0.45);border-bottom:5px solid #1e1b4b;box-shadow:0 12px 26px rgba(49,46,129,0.38);cursor:pointer;'
+      : 'width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:20px 18px;border-radius:18px;background:linear-gradient(180deg,#d97706 0%,#92400e 100%);color:#ffffff;border:1px solid rgba(253,224,71,0.45);border-bottom:5px solid #78350f;box-shadow:0 12px 26px rgba(146,64,14,0.38);cursor:pointer;';
     return `
       <button
         type="button"
         id="driver-start-journey-btn"
         data-journey-phase="${isAfternoon ? 'afternoon' : 'morning'}"
         style="${btnStyle}"
-        class="w-full py-4 px-5 rounded-2xl text-white font-black shadow-xl active:scale-[0.99] transition flex items-center justify-between gap-3 cursor-pointer text-left"
+        class="active:scale-[0.98] transition"
       >
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">
-            ${isAfternoon ? '🌇' : '🚀'}
-          </div>
-          <div class="min-w-0">
-            <div class="text-sm sm:text-base font-black leading-tight">
-              ${isAfternoon ? 'Start Afternoon Journey' : 'Start Morning Journey'}
-            </div>
-            <div class="text-[11px] font-semibold text-white/90 mt-0.5 truncate">
-              ${isAfternoon
-                ? 'Notify parents & share live GPS from School'
-                : 'Tap before picking first child • Auto-ends on Exit'}
-            </div>
-          </div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;">
+          <span style="font-size:24px;line-height:1;">${isAfternoon ? '🌇' : '▶'}</span>
+          <span style="font-size:18px;font-weight:900;letter-spacing:0.01em;line-height:1.2;color:#ffffff;">
+            ${isAfternoon ? 'Start Afternoon Journey' : 'Start Morning Journey'}
+          </span>
         </div>
-        <span class="px-2.5 py-1 rounded-xl bg-white/20 text-xs font-black shrink-0">Start →</span>
+        <span style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.92);">
+          ${isAfternoon
+            ? 'Tap here to begin Afternoon trip & Live GPS'
+            : 'Tap here to begin Morning trip & Live GPS'}
+        </span>
       </button>
     `;
   }

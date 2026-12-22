@@ -3363,7 +3363,7 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate pass scanner is restricted.');
-        const { qrPayload, scanType } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
+        const { qrPayload, scanType, isManual, manualTimestamp } = await readJsonBody(req); // scanType: 'entry' | 'exit' | 'auto'
         if (!qrPayload || !scanType) return sendError(res, 400, 'QR payload and scanType are required');
 
         const reqType = String(scanType).trim().toLowerCase();
@@ -3415,7 +3415,8 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        const now = new Date().toISOString();
+        const parsedManualTs = (isManual && manualTimestamp) ? Date.parse(manualTimestamp) : NaN;
+        const now = Number.isFinite(parsedManualTs) ? new Date(parsedManualTs).toISOString() : new Date().toISOString();
         const logId = generateId('log');
         const scannedBy = user.display_name || user.email;
 

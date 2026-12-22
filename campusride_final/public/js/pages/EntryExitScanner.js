@@ -122,11 +122,19 @@ class EntryExitScannerPage {
             <div class="text-xs font-bold text-slate-700 dark:text-slate-300">⌨️ Manual Entry / Exit (No Camera Needed)</div>
             <span class="text-[10px] font-semibold text-slate-400">Van 1, Staff 2, Name, Plate</span>
           </div>
-          <form id="scanner-manual-form" class="flex flex-col sm:flex-row gap-2" autocomplete="off">
-            <input type="text" id="scanner-manual-input" required class="cr-input flex-1 text-xs" placeholder="Enter Van 1, Staff 2, vehicle plate, or name..." />
-            <button type="submit" id="scanner-manual-submit-btn" class="cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isAuto ? 'bg-blue-600 hover:bg-blue-500' : isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}">
-              ${isAuto ? '⚡ Auto In/Out' : isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit'}
-            </button>
+          <form id="scanner-manual-form" class="space-y-2.5" autocomplete="off">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="text" id="scanner-manual-input" required class="cr-input flex-1 text-xs" placeholder="Enter Van 1, Staff 2, vehicle plate, or name..." />
+              <button type="submit" id="scanner-manual-submit-btn" class="cr-btn text-xs px-4 py-2 font-black text-white cursor-pointer shrink-0 ${isAuto ? 'bg-blue-600 hover:bg-blue-500' : isEntry ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}">
+                ${isAuto ? '⚡ Auto In/Out' : isEntry ? '🟢 Mark Entry' : '🔴 Mark Exit'}
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">🕒 Date &amp; Time (Manual Only):</span>
+              <input type="date" id="scanner-manual-date" class="cr-input text-xs py-1 px-2 w-auto" />
+              <input type="time" id="scanner-manual-time" class="cr-input text-xs py-1 px-2 w-auto" />
+              <button type="button" id="scanner-manual-now-btn" class="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer px-1.5 py-0.5">↺ Now</button>
+            </div>
           </form>
           <div id="scanner-manual-suggestions" class="hidden max-h-48 overflow-y-auto space-y-1.5 pt-1"></div>
         </div>
@@ -342,10 +350,31 @@ class EntryExitScannerPage {
           if (!id) return;
           sugBox.classList.add('hidden');
           if (input) input.value = btn.getAttribute('data-label') || '';
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`);
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${id}`, null, EntryExitScannerPage.getManualScanOptions());
         };
       });
     };
+
+    // Initialize default live date & time for manual entry/exit (auto-ticks until user edits)
+    const dateEl = document.getElementById('scanner-manual-date');
+    const timeEl = document.getElementById('scanner-manual-time');
+    const nowBtn = document.getElementById('scanner-manual-now-btn');
+    EntryExitScannerPage.manualTimeEdited = false;
+    const syncManualNow = () => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      if (dateEl) dateEl.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      if (timeEl) timeEl.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    syncManualNow();
+    if (dateEl) dateEl.onchange = () => { EntryExitScannerPage.manualTimeEdited = true; };
+    if (timeEl) timeEl.onchange = () => { EntryExitScannerPage.manualTimeEdited = true; };
+    if (nowBtn) {
+      nowBtn.onclick = () => {
+        EntryExitScannerPage.manualTimeEdited = false;
+        syncManualNow();
+      };
+    }
 
     if (input) {
       input.oninput = () => {
@@ -374,7 +403,7 @@ class EntryExitScannerPage {
         const matches = findMatches(q);
         if (matches.length === 1) {
           if (sugBox) sugBox.classList.add('hidden');
-          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`);
+          await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${matches[0].id}`, null, EntryExitScannerPage.getManualScanOptions());
           return;
         }
         if (matches.length > 1) {
@@ -384,7 +413,7 @@ class EntryExitScannerPage {
         }
 
         // Direct fallback to backend lookup (e.g., if list wasn't loaded)
-        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`);
+        await EntryExitScannerPage.processScan(`CAMPUSRIDE:DRIVER:${q}`, null, EntryExitScannerPage.getManualScanOptions());
       };
     }
   }
@@ -499,7 +528,19 @@ class EntryExitScannerPage {
     return EntryExitScannerPage.processScan(payload, mode);
   }
 
-  static async processScan(qrPayload, explicitMode = null) {
+  static getManualScanOptions() {
+    const dateVal = document.getElementById('scanner-manual-date')?.value || '';
+    const timeVal = document.getElementById('scanner-manual-time')?.value || '';
+    if (EntryExitScannerPage.manualTimeEdited && dateVal && timeVal) {
+      const parsed = new Date(`${dateVal}T${timeVal}`);
+      if (!Number.isNaN(parsed.getTime())) {
+        return { isManual: true, manualTimestamp: parsed.toISOString() };
+      }
+    }
+    return { isManual: true };
+  }
+
+  static async processScan(qrPayload, explicitMode = null, opts = {}) {
     const mode = explicitMode || EntryExitScannerPage.currentMode;
     const scanKey = `${mode}:${qrPayload}`;
     const feedbackBox = document.getElementById('gate-scan-feedback');
@@ -507,9 +548,14 @@ class EntryExitScannerPage {
     EntryExitScannerPage.activeScanKey = scanKey;
 
     try {
+      const reqBody = { qrPayload, scanType: mode };
+      if (opts && opts.isManual) {
+        reqBody.isManual = true;
+        if (opts.manualTimestamp) reqBody.manualTimestamp = opts.manualTimestamp;
+      }
       const res = await window.api.request('/api/scanner/scan', {
         method: 'POST',
-        body: JSON.stringify({ qrPayload, scanType: mode })
+        body: JSON.stringify(reqBody)
       });
       const recordedType = res.event_type || (mode === 'exit' ? 'exit' : 'entry');
       EntryExitScannerPage.lockedKey = scanKey;
