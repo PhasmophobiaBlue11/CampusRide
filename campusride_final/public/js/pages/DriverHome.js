@@ -515,21 +515,45 @@ class DriverHomePage {
 
     return filtered.map((s, idx) => {
       const cardPadding = isMobile ? 'p-4' : 'p-4 sm:p-5';
+      const lat = Number(s.address_lat);
+      const lng = Number(s.address_lng);
+      const hasPin = s.address_lat != null && s.address_lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+      const addrText = (s.address || '').trim();
+      const navUrl = hasPin
+        ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`
+        : (addrText ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addrText)}&travelmode=driving` : '');
+
       return `
-        <div class="${cardPadding} rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 transition" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 font-black flex items-center justify-center shrink-0 text-base">
-              ${idx + 1}
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
-                ${DriverHomePage.escapeHtml(s.name)}
+        <div class="${cardPadding} rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 transition space-y-2.5" data-student-card="${DriverHomePage.escapeHtml(s.id)}">
+          <div class="flex items-center justify-between gap-2.5 min-w-0">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 font-black flex items-center justify-center shrink-0 text-base">
+                ${idx + 1}
               </div>
-              <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
-                <span class="shrink-0">📍</span>
-                <span class="break-words">${DriverHomePage.escapeHtml(s.address || 'Address not provided')}</span>
+              <div class="flex-1 min-w-0">
+                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
+                  ${DriverHomePage.escapeHtml(s.name)}
+                </div>
+                <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
+                  <span class="shrink-0">📍</span>
+                  <span class="break-words">${DriverHomePage.escapeHtml(addrText || (hasPin ? 'Exact GPS Pin Saved' : 'Address not provided'))}</span>
+                </div>
               </div>
             </div>
+            ${navUrl ? `
+              <a
+                href="${navUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-driver-nav="${DriverHomePage.escapeHtml(s.id)}"
+                style="background:${hasPin ? '#059669' : '#2563eb'};color:#ffffff;padding:8px 12px;border-radius:12px;text-decoration:none;font-weight:900;font-size:12px;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;box-shadow:0 4px 12px rgba(5,150,105,0.25);"
+                class="active:scale-95 transition"
+              >
+                <span>🧭</span><span>${hasPin ? 'Navigate' : 'Map'}</span>
+              </a>
+            ` : `
+              <span class="px-2.5 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-[10px] font-bold text-slate-500 shrink-0">No Pin</span>
+            `}
           </div>
         </div>
       `;

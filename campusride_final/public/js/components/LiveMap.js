@@ -640,5 +640,133 @@ class CampusLiveMap {
   }
 }
 
+class CampusHomePinPicker {
+  static mount(opts) {
+    const {
+      mapElId,
+      coordsDisplayId,
+      detectBtnId,
+      satBtnId,
+      strBtnId,
+      initialLat = 21.1458,
+      initialLng = 79.0882,
+      hasSaved = false,
+      onChange = () => {}
+    } = opts || {};
+
+    let mapInstance = null;
+    let markerInstance = null;
+    let baseLayers = [];
+    let layerMode = 'satellite';
+    let curLat = Number.isFinite(Number(initialLat)) && Number(initialLat) !== 0 ? Number(initialLat) : 21.1458;
+    let curLng = Number.isFinite(Number(initialLng)) && Number(initialLng) !== 0 ? Number(initialLng) : 79.0882;
+
+    const coordsDisplay = coordsDisplayId ? document.getElementById(coordsDisplayId) : null;
+    const setPin = (lat, lng, label = '✓') => {
+      curLat = Number(Number(lat).toFixed(6));
+      curLng = Number(Number(lng).toFixed(6));
+      if (coordsDisplay) {
+        coordsDisplay.className = 'font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400';
+        coordsDisplay.textContent = `${label} ${curLat}, ${curLng}`;
+      }
+      if (markerInstance) markerInstance.setLatLng([curLat, curLng]);
+      if (mapInstance) mapInstance.panTo([curLat, curLng]);
+      onChange(curLat, curLng);
+    };
+
+    const applyLayer = (mode) => {
+      if (!mapInstance || !window.L) return;
+      layerMode = mode === 'street' ? 'street' : 'satellite';
+      for (const l of baseLayers) {
+        try { mapInstance.removeLayer(l); } catch {}
+      }
+      baseLayers = [];
+      if (layerMode === 'satellite') {
+        baseLayers.push(
+          window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 21 }).addTo(mapInstance),
+          window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(mapInstance),
+          window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(mapInstance)
+        );
+      } else {
+        baseLayers.push(
+          window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 }).addTo(mapInstance)
+        );
+      }
+      const satBtn = satBtnId ? document.getElementById(satBtnId) : null;
+      const strBtn = strBtnId ? document.getElementById(strBtnId) : null;
+      if (satBtn && strBtn) {
+        satBtn.className = `px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${layerMode === 'satellite' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`;
+        strBtn.className = `px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${layerMode === 'street' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`;
+      }
+    };
+
+    const mapEl = mapElId ? document.getElementById(mapElId) : null;
+    if (mapEl) {
+      ensureLeafletLoaded().then((L) => {
+        if (!L || !document.getElementById(mapElId)) return;
+        const m = L.map(mapElId, { maxZoom: 21 }).setView([curLat, curLng], hasSaved ? 18 : 14);
+        mapInstance = m;
+        applyLayer('satellite');
+        const pinIcon = L.divIcon({
+          className: 'cr-van-div-icon',
+          html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+        const marker = L.marker([curLat, curLng], { icon: pinIcon, draggable: true }).addTo(m);
+        markerInstance = marker;
+        marker.on('dragend', () => {
+          const p = marker.getLatLng();
+          setPin(p.lat, p.lng, '✓ Pin Moved:');
+        });
+        m.on('click', (ev) => setPin(ev.latlng.lat, ev.latlng.lng, '✓ Pin Set:'));
+        const satBtn = satBtnId ? document.getElementById(satBtnId) : null;
+        const strBtn = strBtnId ? document.getElementById(strBtnId) : null;
+        if (satBtn) satBtn.onclick = () => applyLayer('satellite');
+        if (strBtn) strBtn.onclick = () => applyLayer('street');
+        setTimeout(() => { try { m.invalidateSize(); } catch {} }, 200);
+      });
+    }
+
+    const detectBtn = detectBtnId ? document.getElementById(detectBtnId) : null;
+    if (detectBtn) {
+      detectBtn.onclick = () => {
+        if (!navigator.geolocation) {
+          return window.showToast && window.showToast('Geolocation is not supported by your browser', 'error');
+        }
+        detectBtn.disabled = true;
+        detectBtn.textContent = 'Detecting GPS...';
+        const applyFix = (pos) => {
+          setPin(pos.coords.latitude, pos.coords.longitude, '✓ GPS Locked:');
+          if (mapInstance) mapInstance.setView([curLat, curLng], 18);
+          if (window.showToast) window.showToast('GPS found! Drag the 🏠 pin onto your exact house gate if needed.', 'success');
+          detectBtn.disabled = false;
+          detectBtn.textContent = '✓ GPS Acquired';
+        };
+        navigator.geolocation.getCurrentPosition(
+          applyFix,
+          () => {
+            navigator.geolocation.getCurrentPosition(
+              applyFix,
+              (err) => {
+                if (window.showToast) window.showToast('Could not detect GPS: ' + err.message + '. Tap your house on the map!', 'warning');
+                detectBtn.disabled = false;
+                detectBtn.textContent = '📍 Detect My GPS';
+              },
+              { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
+            );
+          },
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 8000 }
+        );
+      };
+    }
+
+    return {
+      destroy: () => { try { if (mapInstance) mapInstance.remove(); } catch {} mapInstance = null; }
+    };
+  }
+}
+
 window.CampusLiveMap = CampusLiveMap;
-window.CampusMapUtils = { haversineKm, formatUpdatedAgo };
+window.CampusHomePinPicker = CampusHomePinPicker;
+window.CampusMapUtils = { haversineKm, formatUpdatedAgo, ensureLeafletLoaded };

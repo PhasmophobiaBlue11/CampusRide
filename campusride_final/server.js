@@ -4966,10 +4966,16 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/parents/address' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         const { address, lat, lng } = await readJsonBody(req);
+        const numLat = Number(lat);
+        const numLng = Number(lng);
+        if (!Number.isFinite(numLat) || !Number.isFinite(numLng) || (numLat === 0 && numLng === 0)) {
+          return sendError(res, 400, 'Please select a valid home location pin on the map.');
+        }
         db.prepare(`
           UPDATE parents SET address = ?, address_lat = ?, address_lng = ? WHERE user_id = ?
-        `).run(address, lat, lng, user.id);
-        return sendJson(res, 200, { success: true });
+        `).run(String(address || '').trim(), numLat, numLng, user.id);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, address: String(address || '').trim(), lat: numLat, lng: numLng });
       }
 
       return sendError(res, 404, 'API endpoint not found');

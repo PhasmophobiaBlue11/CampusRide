@@ -1,6 +1,10 @@
-// CampusRide — Dedicated Parent Registration
-// Username & Password credentials, zero location/GPS inputs (§No Maps Requirement)
+// CampusRide — Dedicated Parent Registration (includes exact Home Address & Satellite Map Pin)
 class ParentRegisterPage {
+  static regLat = null;
+  static regLng = null;
+  static hasConfirmedPin = false;
+  static pinPicker = null;
+
   static render() {
     const existingDeviceUser = localStorage.getItem('campusride_account_created_parent');
 
@@ -96,6 +100,31 @@ class ParentRegisterPage {
               <p class="text-[10px] text-slate-400 mt-0.5">Set a 4-digit PIN (e.g. 1234) to quickly unlock the Parent App on this phone next time.</p>
             </div>
 
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Home Pickup Address</label>
+              <input type="text" id="parent-address" required class="cr-input" placeholder="e.g. Flat 84, Sai Residency, Civil Lines" autocomplete="off" autocorrect="off" spellcheck="false" data-lpignore="true" />
+            </div>
+
+            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <span>Exact Home Pin on Map:</span>
+                <span id="reg-coords-display" class="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                  ⚠️ Tap Detect GPS or tap your house
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="reg-detect-gps-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer">
+                  <span>📍</span> Detect My GPS
+                </button>
+                <div class="inline-flex gap-1 bg-slate-200 dark:bg-slate-900 p-0.5 rounded-lg">
+                  <button type="button" id="reg-pin-sat-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-600 text-white cursor-pointer">🛰️ Satellite</button>
+                  <button type="button" id="reg-pin-str-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">🗺️ Streets</button>
+                </div>
+              </div>
+              <div id="reg-home-pin-map" style="width:100%;height:220px;border-radius:14px;overflow:hidden;position:relative;" class="border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800"></div>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400">Drag the 🏠 pin (or tap directly on your house) so the driver can navigate to your gate.</p>
+            </div>
+
             <button type="submit" id="parent-submit-btn" class="cr-btn bg-indigo-600 hover:bg-indigo-500 text-white w-full py-2.5 mt-2 font-bold shadow-md cursor-pointer">
               Create Parent Account
             </button>
@@ -181,6 +210,30 @@ class ParentRegisterPage {
       };
     }
 
+    // Mount Satellite/Street Home Pin Picker during registration
+    ParentRegisterPage.regLat = null;
+    ParentRegisterPage.regLng = null;
+    ParentRegisterPage.hasConfirmedPin = false;
+    if (ParentRegisterPage.pinPicker) {
+      try { ParentRegisterPage.pinPicker.destroy(); } catch {}
+      ParentRegisterPage.pinPicker = null;
+    }
+    if (window.CampusHomePinPicker && document.getElementById('reg-home-pin-map')) {
+      ParentRegisterPage.pinPicker = window.CampusHomePinPicker.mount({
+        mapElId: 'reg-home-pin-map',
+        coordsDisplayId: 'reg-coords-display',
+        detectBtnId: 'reg-detect-gps-btn',
+        satBtnId: 'reg-pin-sat-btn',
+        strBtnId: 'reg-pin-str-btn',
+        hasSaved: false,
+        onChange: (lat, lng) => {
+          ParentRegisterPage.regLat = lat;
+          ParentRegisterPage.regLng = lng;
+          ParentRegisterPage.hasConfirmedPin = true;
+        }
+      });
+    }
+
     // Form submit
     const form = document.getElementById('parent-reg-form');
     if (form) {
@@ -191,7 +244,15 @@ class ParentRegisterPage {
         const phone = document.getElementById('parent-phone').value.trim();
         const password = document.getElementById('parent-password').value;
         const pin = document.getElementById('parent-pin').value.trim();
+        const address = (document.getElementById('parent-address')?.value || '').trim();
         const submitBtn = document.getElementById('parent-submit-btn');
+
+        if (!address || address.length < 4) {
+          return window.showToast('Please enter your Home Pickup Address', 'error');
+        }
+        if (!ParentRegisterPage.hasConfirmedPin || !ParentRegisterPage.regLat || !ParentRegisterPage.regLng) {
+          return window.showToast('Please tap "Detect My GPS" or tap your house on the map to pin your exact location!', 'warning');
+        }
 
         // Full Name Validation (Must contain at least first name and last name)
         const nameParts = fullName.split(/\s+/).filter(Boolean);
@@ -219,9 +280,9 @@ class ParentRegisterPage {
               phone,
               password,
               pin,
-              address: '',
-              lat: 0,
-              lng: 0
+              address,
+              lat: ParentRegisterPage.regLat,
+              lng: ParentRegisterPage.regLng
             })
           });
 

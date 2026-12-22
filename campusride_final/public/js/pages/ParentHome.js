@@ -176,6 +176,28 @@ class ParentHomePage {
     const gateLogs = boards.gateLogs || [];
     ParentHomePage.tripStates = Array.isArray(boards.tripStates) ? boards.tripStates : [];
     ParentHomePage.parentAddress = boards.parentAddress || null;
+    const pLat = Number(ParentHomePage.parentAddress && ParentHomePage.parentAddress.address_lat);
+    const pLng = Number(ParentHomePage.parentAddress && ParentHomePage.parentAddress.address_lng);
+    const hasHomePin = Boolean(
+      ParentHomePage.parentAddress &&
+      ParentHomePage.parentAddress.address_lat != null &&
+      ParentHomePage.parentAddress.address_lng != null &&
+      Number.isFinite(pLat) && Number.isFinite(pLng) && !(pLat === 0 && pLng === 0)
+    );
+    const homePinReminderHtml = !hasHomePin ? `
+      <a href="#/settings" id="parent-set-pin-card" class="block no-underline rounded-2xl p-3.5 sm:p-4 bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-300 dark:border-amber-700 shadow-sm hover:shadow-md transition">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-xl shrink-0">📍</span>
+            <div class="min-w-0">
+              <div class="font-black text-xs sm:text-sm text-amber-900 dark:text-amber-200">Confirm Your Exact Home Location on Map</div>
+              <div class="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">Pin your house on the Satellite map in Settings so your driver gets exact Google Maps directions.</div>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-amber-600 text-white text-[11px] font-black shrink-0">Set Pin →</span>
+        </div>
+      </a>
+    ` : '';
     const pickedUpChildren = children.filter(c => c.last_event === 'picked_up');
     const anyPickedUp = pickedUpChildren.length > 0;
 
@@ -217,6 +239,8 @@ class ParentHomePage {
 
           <!-- Background Phone Push Notifications Banner -->
           <div id="parent-push-banner"></div>
+
+          ${homePinReminderHtml}
 
           <!-- Embedded Live Van Location Map -->
           ${ParentHomePage.renderLiveMapCardHtml(true, assignedVans, ParentHomePage.tripStates)}
@@ -407,6 +431,8 @@ class ParentHomePage {
 
         <!-- Background Phone Push Notifications Banner -->
         <div id="parent-push-banner"></div>
+
+        ${homePinReminderHtml}
 
         <!-- Embedded Live Van Location Map -->
         ${ParentHomePage.renderLiveMapCardHtml(false, assignedVans, ParentHomePage.tripStates)}
@@ -1256,10 +1282,128 @@ class ParentHomePage {
     }
   }
 
+  static maybeShowMissingAddressPopup(user) {
+    const pAddr = ParentHomePage.parentAddress || (user && user.parentProfile) || {};
+    const lat = Number(pAddr.address_lat);
+    const lng = Number(pAddr.address_lng);
+    const hasPin = pAddr.address_lat != null && pAddr.address_lng != null &&
+      Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+    if (hasPin) return;
+
+    const tryOpen = () => {
+      if (document.getElementById('parent-missing-address-modal')) return;
+      if (document.getElementById('language-gate-modal') || document.getElementById('cr-intro-overlay') || (window.CampusTour && window.CampusTour.isActive)) {
+        setTimeout(tryOpen, 650);
+        return;
+      }
+
+      const modal = document.createElement('div');
+      modal.id = 'parent-missing-address-modal';
+      modal.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in';
+      modal.innerHTML = `
+        <div class="cr-card w-full max-w-md max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-3.5 animate-scale-up bg-white dark:bg-slate-900">
+          <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 class="font-black text-base text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span>📍</span><span>Set Your Home Pickup Location</span>
+              </h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Save your house address and exact map pin once so your van driver gets Google Maps directions to your door.
+              </p>
+            </div>
+            <button type="button" id="popup-addr-later-btn" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer shrink-0" title="Close">✕</button>
+          </div>
+          <form id="popup-missing-address-form" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Home Pickup Address</label>
+              <input type="text" id="popup-address-input" required value="${ParentHomePage.escapeHtml(pAddr.address || '')}" class="cr-input text-xs" placeholder="e.g. Flat 84, Sai Residency, Civil Lines" />
+            </div>
+            <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <span>Exact Home Pin:</span>
+                <span id="popup-coords-display" class="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-400">⚠️ Tap Detect GPS or tap your house</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="popup-detect-gps-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer">
+                  <span>📍</span> Detect My GPS
+                </button>
+                <div class="inline-flex gap-1 bg-slate-200 dark:bg-slate-900 p-0.5 rounded-lg">
+                  <button type="button" id="popup-pin-sat-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-600 text-white cursor-pointer">🛰️ Satellite</button>
+                  <button type="button" id="popup-pin-str-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">🗺️ Streets</button>
+                </div>
+              </div>
+              <div id="popup-home-pin-map" style="width:100%;height:220px;border-radius:14px;overflow:hidden;position:relative;" class="border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800"></div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="submit" id="popup-save-address-btn" class="cr-btn cr-btn-primary flex-1 py-2.5 text-xs font-black cursor-pointer">
+                ✓ Save Home Location
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      let chosenLat = null;
+      let chosenLng = null;
+      let picker = null;
+      if (window.CampusHomePinPicker) {
+        picker = window.CampusHomePinPicker.mount({
+          mapElId: 'popup-home-pin-map',
+          coordsDisplayId: 'popup-coords-display',
+          detectBtnId: 'popup-detect-gps-btn',
+          satBtnId: 'popup-pin-sat-btn',
+          strBtnId: 'popup-pin-str-btn',
+          hasSaved: false,
+          onChange: (la, ln) => { chosenLat = la; chosenLng = ln; }
+        });
+      }
+
+      const closePopup = () => {
+        if (picker) { try { picker.destroy(); } catch {} }
+        try { modal.remove(); } catch {}
+      };
+      const laterBtn = document.getElementById('popup-addr-later-btn');
+      if (laterBtn) laterBtn.onclick = closePopup;
+
+      const form = document.getElementById('popup-missing-address-form');
+      if (form) {
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const addr = (document.getElementById('popup-address-input')?.value || '').trim();
+          if (!addr) return window.showToast('Please enter your home address.', 'warning');
+          if (!chosenLat || !chosenLng) {
+            return window.showToast('Please tap "Detect My GPS" or tap your house on the map first!', 'warning');
+          }
+          const btn = document.getElementById('popup-save-address-btn');
+          if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+          try {
+            await window.api.request('/api/parents/address', {
+              method: 'POST',
+              body: JSON.stringify({ address: addr, lat: chosenLat, lng: chosenLng })
+            });
+            ParentHomePage.parentAddress = { address: addr, address_lat: chosenLat, address_lng: chosenLng };
+            if (window.api && window.api.fetchMe) await window.api.fetchMe();
+            const reminder = document.getElementById('parent-set-pin-card');
+            if (reminder) reminder.remove();
+            window.showToast('✓ Home address and exact pin saved!', 'success');
+            closePopup();
+          } catch (err) {
+            window.showToast(err.message || 'Could not save address', 'error');
+            if (btn) { btn.disabled = false; btn.textContent = '✓ Save Home Location'; }
+          }
+        };
+      }
+    };
+
+    setTimeout(tryOpen, 650);
+  }
+
   static attachEvents(user) {
     // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
     ParentHomePage.initPushBanner(user);
     ParentHomePage.destroyLiveMap();
+    ParentHomePage.maybeShowMissingAddressPopup(user);
 
     // Manual Refresh button (reloads only when user explicitly taps Refresh)
     const manualRefreshBtn = document.getElementById('parent-manual-refresh-btn');

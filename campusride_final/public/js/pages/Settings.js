@@ -2,13 +2,22 @@
 class SettingsPage {
   static currentLat = null;
   static currentLng = null;
+  static hasConfirmedPin = false;
+  static pinMap = null;
+  static pinMarker = null;
+  static pinLayerMode = 'satellite';
+  static pinBaseLayers = [];
 
   static async render(user) {
     const isParent = Boolean(user.parentProfile);
     const isStaffAccount = Boolean(user.role !== 'admin' && (user.role === 'staff' || user.staffProfile));
     const parentAddress = user.parentProfile?.address || '';
-    SettingsPage.currentLat = user.parentProfile?.address_lat || 21.1219;
-    SettingsPage.currentLng = user.parentProfile?.address_lng || 79.0601;
+    const savedLat = Number(user.parentProfile?.address_lat);
+    const savedLng = Number(user.parentProfile?.address_lng);
+    const hasSaved = Number.isFinite(savedLat) && Number.isFinite(savedLng) && !(savedLat === 0 && savedLng === 0);
+    SettingsPage.hasConfirmedPin = hasSaved;
+    SettingsPage.currentLat = hasSaved ? savedLat : 21.1458;
+    SettingsPage.currentLng = hasSaved ? savedLng : 79.0882;
 
     return `
       <div class="max-w-2xl mx-auto px-4 py-6 space-y-4">
@@ -138,7 +147,7 @@ class SettingsPage {
         ${isParent ? `
           <div class="cr-card p-6 space-y-4">
             <h2 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-              <span>🏠</span> Home Pickup Address & Location
+              <span>🏠</span> Add / Edit Home Pickup Address &amp; Location
             </h2>
             <form id="update-address-form" class="space-y-3">
               <div>
@@ -146,19 +155,26 @@ class SettingsPage {
                 <input type="text" id="settings-address-input" value="${parentAddress}" required class="cr-input" placeholder="Enter home address" />
               </div>
 
-              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
-                <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                  <span>Current Pickup Coordinates:</span>
-                  <span id="settings-coords-display" class="font-mono text-blue-600 dark:text-blue-400 font-bold">
-                    ${SettingsPage.currentLat}, ${SettingsPage.currentLng}
+              <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-2.5">
+                <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2 flex-wrap">
+                  <span>Exact Pickup Pin:</span>
+                  <span id="settings-coords-display" class="font-mono text-xs font-bold ${SettingsPage.hasConfirmedPin ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">
+                    ${SettingsPage.hasConfirmedPin ? `✓ ${Number(SettingsPage.currentLat).toFixed(6)}, ${Number(SettingsPage.currentLng).toFixed(6)}` : '⚠️ Tap Detect GPS or tap your house on map'}
                   </span>
                 </div>
-                <p class="text-[11px] text-slate-400">
-                  This location was automatically locked when you created your account. You can re-detect it using your live GPS below.
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" id="settings-detect-gps-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer">
+                    <span>📍</span> Detect My GPS
+                  </button>
+                  <div class="inline-flex gap-1 bg-slate-200 dark:bg-slate-900 p-0.5 rounded-lg">
+                    <button type="button" id="settings-pin-sat-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-600 text-white cursor-pointer">🛰️ Satellite</button>
+                    <button type="button" id="settings-pin-str-btn" class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">🗺️ Streets</button>
+                  </div>
+                </div>
+                <div id="settings-home-pin-map" style="width:100%;height:260px;border-radius:14px;overflow:hidden;position:relative;" class="border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-800"></div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Drag the 🏠 pin (or tap directly on your building/gate on the Satellite map) so the driver gets exact Google Maps directions.
                 </p>
-                <button type="button" id="settings-detect-gps-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 mt-1">
-                  <span>📍</span> Re-Detect Live GPS Location
-                </button>
               </div>
 
               <button type="submit" id="settings-save-address-btn" class="cr-btn cr-btn-primary text-xs py-2 px-5">
@@ -271,9 +287,83 @@ class SettingsPage {
       };
     }
 
-    // Re-detect Live GPS in Settings
-    const detectGpsBtn = document.getElementById('settings-detect-gps-btn');
+    // Embedded Interactive Satellite + Street Home Pin Picker (Parents)
+    const pinMapEl = document.getElementById('settings-home-pin-map');
     const coordsDisplay = document.getElementById('settings-coords-display');
+    const updatePinUI = (lat, lng, labelPrefix = '✓') => {
+      SettingsPage.currentLat = Number(Number(lat).toFixed(6));
+      SettingsPage.currentLng = Number(Number(lng).toFixed(6));
+      SettingsPage.hasConfirmedPin = true;
+      if (coordsDisplay) {
+        coordsDisplay.className = 'font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400';
+        coordsDisplay.textContent = `${labelPrefix} ${SettingsPage.currentLat}, ${SettingsPage.currentLng}`;
+      }
+      if (SettingsPage.pinMarker) {
+        SettingsPage.pinMarker.setLatLng([SettingsPage.currentLat, SettingsPage.currentLng]);
+      }
+      if (SettingsPage.pinMap) {
+        SettingsPage.pinMap.panTo([SettingsPage.currentLat, SettingsPage.currentLng]);
+      }
+    };
+
+    const applyPinBaseLayer = (mode) => {
+      if (!SettingsPage.pinMap || !window.L) return;
+      SettingsPage.pinLayerMode = mode === 'street' ? 'street' : 'satellite';
+      for (const l of SettingsPage.pinBaseLayers) {
+        try { SettingsPage.pinMap.removeLayer(l); } catch {}
+      }
+      SettingsPage.pinBaseLayers = [];
+      if (SettingsPage.pinLayerMode === 'satellite') {
+        const sat = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 21 }).addTo(SettingsPage.pinMap);
+        const trn = window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(SettingsPage.pinMap);
+        const lbl = window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(SettingsPage.pinMap);
+        SettingsPage.pinBaseLayers.push(sat, trn, lbl);
+      } else {
+        const str = window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 }).addTo(SettingsPage.pinMap);
+        SettingsPage.pinBaseLayers.push(str);
+      }
+      const satBtn = document.getElementById('settings-pin-sat-btn');
+      const strBtn = document.getElementById('settings-pin-str-btn');
+      if (satBtn && strBtn) {
+        satBtn.className = `px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${SettingsPage.pinLayerMode === 'satellite' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`;
+        strBtn.className = `px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${SettingsPage.pinLayerMode === 'street' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'}`;
+      }
+    };
+
+    if (pinMapEl && window.CampusMapUtils && typeof window.CampusMapUtils.ensureLeafletLoaded === 'function') {
+      try { if (SettingsPage.pinMap) SettingsPage.pinMap.remove(); } catch {}
+      SettingsPage.pinMap = null;
+      SettingsPage.pinMarker = null;
+      window.CampusMapUtils.ensureLeafletLoaded().then((L) => {
+        if (!L || !document.getElementById('settings-home-pin-map')) return;
+        const m = L.map('settings-home-pin-map', { maxZoom: 21 }).setView([SettingsPage.currentLat, SettingsPage.currentLng], SettingsPage.hasConfirmedPin ? 18 : 14);
+        SettingsPage.pinMap = m;
+        applyPinBaseLayer('satellite');
+        const pinIcon = L.divIcon({
+          className: 'cr-van-div-icon',
+          html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+        const marker = L.marker([SettingsPage.currentLat, SettingsPage.currentLng], { icon: pinIcon, draggable: true }).addTo(m);
+        SettingsPage.pinMarker = marker;
+        marker.on('dragend', () => {
+          const p = marker.getLatLng();
+          updatePinUI(p.lat, p.lng, '✓ Pin Moved:');
+        });
+        m.on('click', (ev) => {
+          updatePinUI(ev.latlng.lat, ev.latlng.lng, '✓ Pin Set:');
+        });
+        const satBtn = document.getElementById('settings-pin-sat-btn');
+        const strBtn = document.getElementById('settings-pin-str-btn');
+        if (satBtn) satBtn.onclick = () => applyPinBaseLayer('satellite');
+        if (strBtn) strBtn.onclick = () => applyPinBaseLayer('street');
+        setTimeout(() => { try { m.invalidateSize(); } catch {} }, 180);
+      });
+    }
+
+    // Re-detect Live GPS in Settings (high-accuracy + coarse fallback, centers Satellite map for visual confirmation)
+    const detectGpsBtn = document.getElementById('settings-detect-gps-btn');
     if (detectGpsBtn) {
       detectGpsBtn.onclick = () => {
         if (!navigator.geolocation) {
@@ -282,23 +372,30 @@ class SettingsPage {
         detectGpsBtn.disabled = true;
         detectGpsBtn.textContent = 'Detecting GPS...';
 
+        const applyFix = (pos) => {
+          updatePinUI(pos.coords.latitude, pos.coords.longitude, '✓ GPS Locked:');
+          if (SettingsPage.pinMap) {
+            SettingsPage.pinMap.setView([SettingsPage.currentLat, SettingsPage.currentLng], 18);
+          }
+          window.showToast('GPS found! Drag the 🏠 pin onto your exact house gate if needed, then tap Save.', 'success');
+          detectGpsBtn.disabled = false;
+          detectGpsBtn.textContent = '✓ GPS Acquired';
+        };
+
         navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            SettingsPage.currentLat = Number(pos.coords.latitude.toFixed(6));
-            SettingsPage.currentLng = Number(pos.coords.longitude.toFixed(6));
-            if (coordsDisplay) {
-              coordsDisplay.textContent = `${SettingsPage.currentLat}, ${SettingsPage.currentLng} (Updated)`;
-            }
-            window.showToast('Live GPS coordinates acquired! Click Save to apply.', 'success');
-            detectGpsBtn.disabled = false;
-            detectGpsBtn.textContent = '✓ GPS Acquired';
+          applyFix,
+          () => {
+            navigator.geolocation.getCurrentPosition(
+              applyFix,
+              (err) => {
+                window.showToast('Could not acquire GPS: ' + err.message + '. You can tap your house directly on the map!', 'warning');
+                detectGpsBtn.disabled = false;
+                detectGpsBtn.textContent = '📍 Detect My GPS';
+              },
+              { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
+            );
           },
-          (err) => {
-            window.showToast('Could not acquire GPS: ' + err.message, 'error');
-            detectGpsBtn.disabled = false;
-            detectGpsBtn.textContent = '📍 Re-Detect Live GPS Location';
-          },
-          { enableHighAccuracy: true, timeout: 10000 }
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 8000 }
         );
       };
     }
@@ -309,6 +406,10 @@ class SettingsPage {
       form.onsubmit = async (e) => {
         e.preventDefault();
         const address = document.getElementById('settings-address-input').value.trim();
+        if (!SettingsPage.hasConfirmedPin) {
+          window.showToast('Please tap "Detect My GPS" or tap your exact house on the map before saving!', 'warning');
+          return;
+        }
         const saveBtn = document.getElementById('settings-save-address-btn');
         if (saveBtn) {
           saveBtn.disabled = true;
@@ -324,7 +425,8 @@ class SettingsPage {
               lng: SettingsPage.currentLng
             })
           });
-          window.showToast('Pickup address and live coordinates updated successfully!', 'success');
+          if (window.api && window.api.fetchMe) await window.api.fetchMe();
+          window.showToast('✓ Exact home location and address saved!', 'success');
         } catch (err) {
           window.showToast(err.message, 'error');
         } finally {
