@@ -731,33 +731,75 @@ class CampusHomePinPicker {
     const detectBtn = detectBtnId ? document.getElementById(detectBtnId) : null;
     if (detectBtn) {
       detectBtn.onclick = () => {
-        if (!navigator.geolocation) {
+        if (window.CampusRideAndroid) {
+          try {
+            if (typeof window.CampusRideAndroid.requestLocationPermission === 'function') {
+              window.CampusRideAndroid.requestLocationPermission();
+            }
+            if (typeof window.CampusRideAndroid.startNativeLocationUpdates === 'function') {
+              window.CampusRideAndroid.startNativeLocationUpdates();
+            }
+          } catch {}
+        }
+        const tryNativeBridge = () => {
+          if (!window.CampusRideAndroid || typeof window.CampusRideAndroid.getNativeLocationJson !== 'function') return null;
+          try {
+            const nl = JSON.parse(window.CampusRideAndroid.getNativeLocationJson() || '{}');
+            if (Number.isFinite(Number(nl.lat)) && Number.isFinite(Number(nl.lng)) && !(Number(nl.lat) === 0 && Number(nl.lng) === 0)) {
+              return { coords: { latitude: Number(nl.lat), longitude: Number(nl.lng) } };
+            }
+          } catch {}
+          return null;
+        };
+
+        if (!navigator.geolocation && !window.CampusRideAndroid) {
           return window.showToast && window.showToast('Geolocation is not supported by your browser', 'error');
         }
         detectBtn.disabled = true;
         detectBtn.textContent = 'Detecting GPS...';
+        let settled = false;
         const applyFix = (pos) => {
+          if (settled) return;
+          settled = true;
           setPin(pos.coords.latitude, pos.coords.longitude, '✓ GPS Locked:');
           if (mapInstance) mapInstance.setView([curLat, curLng], 18);
           if (window.showToast) window.showToast('GPS found! Drag the 🏠 pin onto your exact house gate if needed.', 'success');
           detectBtn.disabled = false;
           detectBtn.textContent = '✓ GPS Acquired';
         };
-        navigator.geolocation.getCurrentPosition(
-          applyFix,
-          () => {
-            navigator.geolocation.getCurrentPosition(
-              applyFix,
-              (err) => {
-                if (window.showToast) window.showToast('Could not detect GPS: ' + err.message + '. Tap your house on the map!', 'warning');
-                detectBtn.disabled = false;
-                detectBtn.textContent = '📍 Detect My GPS';
-              },
-              { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
-            );
-          },
-          { enableHighAccuracy: true, maximumAge: 2000, timeout: 8000 }
-        );
+        const onAllFailed = (err) => {
+          if (settled) return;
+          const nativePos = tryNativeBridge();
+          if (nativePos) {
+            applyFix(nativePos);
+            return;
+          }
+          settled = true;
+          if (window.showToast) window.showToast('Please allow Location permission or tap your house directly on the map!', 'warning');
+          detectBtn.disabled = false;
+          detectBtn.textContent = '📍 Detect My GPS';
+        };
+
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            applyFix,
+            () => {
+              const nativePos = tryNativeBridge();
+              if (nativePos) {
+                applyFix(nativePos);
+                return;
+              }
+              navigator.geolocation.getCurrentPosition(
+                applyFix,
+                onAllFailed,
+                { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
+              );
+            },
+            { enableHighAccuracy: true, maximumAge: 2000, timeout: 7000 }
+          );
+        } else {
+          setTimeout(() => onAllFailed({ message: 'Checking native GPS' }), 800);
+        }
       };
     }
 
