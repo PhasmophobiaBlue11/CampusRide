@@ -136,7 +136,7 @@ class DirectoriesPage {
     DirectoriesPage.currentDrivers = drivers;
     DirectoriesPage.currentStaff = staff;
 
-    const hash = (window.location.hash || '').toLowerCase();
+        const hash = (window.location.hash || '').toLowerCase();
     let initialTab = DirectoriesPage.currentTab;
     if (hash.includes('driver')) {
       initialTab = 'drivers';
@@ -146,6 +146,11 @@ class DirectoriesPage {
       initialTab = 'parents';
     }
     DirectoriesPage.currentTab = initialTab;
+    DirectoriesPage._lastSignature = JSON.stringify({
+      p: parents.map(x => `${x.name}|${x.phone}|${x.address}|${x.vans}`),
+      d: drivers.map(x => `${x.id}|${x.label}|${x.driver_name}|${x.van_no}|${x.phone}`),
+      s: staff.map(x => `${x.id}|${x.label}|${x.driver_name}|${x.van_no}|${x.phone}`)
+    });
 
     return `
       <div class="max-w-6xl mx-auto px-4 py-6 space-y-5">
@@ -611,9 +616,96 @@ class DirectoriesPage {
       }
     }
 
-    if (tabParents) tabParents.onclick = () => setActiveTab('parents');
-    if (tabDrivers) tabDrivers.onclick = () => setActiveTab('drivers');
-    if (tabStaff) tabStaff.onclick = () => setActiveTab('staff');
+    if (tabParents) tabParents.onclick = () => { setActiveTab('parents'); refreshLive(true); };
+    if (tabDrivers) tabDrivers.onclick = () => { setActiveTab('drivers'); refreshLive(true); };
+    if (tabStaff) tabStaff.onclick = () => { setActiveTab('staff'); refreshLive(true); };
+
+    // Live Directory Auto-Sync (SSE + 5s background polling while Directory is open)
+    const refreshLive = async (force = false) => {
+      try {
+        if (!document.getElementById('grid-parents')) return;
+        // Skip re-render while user is typing in a search box or a modal is open
+        const activeId = document.activeElement ? document.activeElement.id : '';
+        if (!force && (activeId.startsWith('dir-search-') || document.querySelector('#dir-add-staff-modal, #dir-edit-staff-modal'))) {
+          return;
+        }
+        const [allDriversRes, pRes] = await Promise.all([
+          window.api.request('/api/drivers'),
+          window.api.request('/api/directories/parents')
+        ]);
+        if (!document.getElementById('grid-parents')) return;
+        const allDrivers = allDriversRes.drivers || [];
+        const nextDrivers = allDrivers.filter(d => d.type === 'van').sort((a, b) => {
+          const numA = parseInt((a.label || '').replace(/\D/g, ''), 10) || 0;
+          const numB = parseInt((b.label || '').replace(/\D/g, ''), 10) || 0;
+          return numA - numB;
+        });
+        const nextStaff = allDrivers.filter(d => d.type === 'staff');
+        const nextParents = pRes.parents || [];
+        const nextSig = JSON.stringify({
+          p: nextParents.map(x => `${x.name}|${x.phone}|${x.address}|${x.vans}`),
+          d: nextDrivers.map(x => `${x.id}|${x.label}|${x.driver_name}|${x.van_no}|${x.phone}`),
+          s: nextStaff.map(x => `${x.id}|${x.label}|${x.driver_name}|${x.van_no}|${x.phone}`)
+        });
+        if (nextSig === DirectoriesPage._lastSignature) return;
+
+        // Preserve search text across live update
+        const pVal = document.getElementById('dir-search-parents')?.value || '';
+        const dVal = document.getElementById('dir-search-drivers')?.value || '';
+        const sVal = document.getElementById('dir-search-staff')?.value || '';
+
+        const appEl = document.getElementById('app');
+        if (!appEl) return;
+        appEl.innerHTML = `
+          ${window.HeaderComponent.render(user)}
+          <main class="pb-24 sm:pb-12">
+            ${await DirectoriesPage.render(user)}
+          </main>
+        `;
+        DirectoriesPage.attachEvents(user);
+
+        if (pVal) {
+          const el = document.getElementById('dir-search-parents');
+          if (el) { el.value = pVal; el.dispatchEvent(new Event('input')); }
+        }
+        if (dVal) {
+          const el = document.getElementById('dir-search-drivers');
+          if (el) { el.value = dVal; el.dispatchEvent(new Event('input')); }
+        }
+        if (sVal) {
+          const el = document.getElementById('dir-search-staff');
+          if (el) { el.value = sVal; el.dispatchEvent(new Event('input')); }
+        }
+      } catch (e) {}
+    };
+
+    if (DirectoriesPage._liveCleanup) {
+      try { DirectoriesPage._liveCleanup(); } catch {}
+      DirectoriesPage._liveCleanup = null;
+    }
+    const dirEventNames = new Set([
+      'driver_registered', 'driver_added', 'driver_deleted', 'drivers_synced',
+      'parent_registered', 'parent_address_updated', 'child_added', 'child_deleted', 'account_deleted'
+    ]);
+    const onCampusEvent = (ev) => {
+      const t = ev && ev.detail && ev.detail.type;
+      if (dirEventNames.has(t)) refreshLive(false);
+    };
+    window.addEventListener('campusride_event', onCampusEvent);
+    const liveTimer = setInterval(() => {
+      if (!document.getElementById('grid-parents')) {
+        if (DirectoriesPage._liveCleanup) {
+          try { DirectoriesPage._liveCleanup(); } catch {}
+          DirectoriesPage._liveCleanup = null;
+        }
+        return;
+      }
+      refreshLive(false);
+    }, 5000);
+    DirectoriesPage._liveCleanup = () => {
+      window.removeEventListener('campusride_event', onCampusEvent);
+      clearInterval(liveTimer);
+    };
 
     // ==========================================
     // Real-Time Search Handlers for All 3 Tabs

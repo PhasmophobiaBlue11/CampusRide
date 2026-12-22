@@ -68,6 +68,9 @@ function ensureLeafletLoaded() {
           .cr-map-style-btn.active {
             background: #2563eb; color: #ffffff;
           }
+          .cr-map-google-clean .leaflet-tile-pane {
+            filter: grayscale(72%) contrast(1.06) brightness(1.04);
+          }
           @keyframes crPulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         `;
         document.head.appendChild(style);
@@ -191,6 +194,7 @@ class CampusLiveMap {
     this.activeBaseLayers = [];
 
     if (this.mapMode === 'satellite') {
+      try { this.containerEl.classList.remove('cr-map-google-clean'); } catch {}
       const satLayer = this.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxNativeZoom: 19,
         maxZoom: 21,
@@ -206,6 +210,7 @@ class CampusLiveMap {
       }).addTo(this.map);
       this.activeBaseLayers.push(satLayer, roadOverlay, labelsOverlay);
     } else {
+      try { this.containerEl.classList.add('cr-map-google-clean'); } catch {}
       const streetLayer = this.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', {
         subdomains: 'abc',
         maxNativeZoom: 20,
@@ -657,7 +662,7 @@ class CampusHomePinPicker {
     let mapInstance = null;
     let markerInstance = null;
     let baseLayers = [];
-    let layerMode = 'satellite';
+    let layerMode = 'street';
     let curLat = Number.isFinite(Number(initialLat)) && Number(initialLat) !== 0 ? Number(initialLat) : 21.1458;
     let curLng = Number.isFinite(Number(initialLng)) && Number(initialLng) !== 0 ? Number(initialLng) : 79.0882;
 
@@ -682,15 +687,24 @@ class CampusHomePinPicker {
       }
       baseLayers = [];
       if (layerMode === 'satellite') {
+        try { mapEl.classList.remove('cr-map-google-clean'); } catch {}
         baseLayers.push(
           window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 21 }).addTo(mapInstance),
           window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(mapInstance),
           window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(mapInstance)
         );
       } else {
-        baseLayers.push(
-          window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 }).addTo(mapInstance)
-        );
+        try { mapEl.classList.add('cr-map-google-clean'); } catch {}
+        let usedFallback = false;
+        const streetLyr = window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 });
+        streetLyr.on('tileerror', () => {
+          if (usedFallback || !mapInstance || layerMode !== 'street') return;
+          usedFallback = true;
+          try {
+            baseLayers.push(window.L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 21 }).addTo(mapInstance));
+          } catch {}
+        }).addTo(mapInstance);
+        baseLayers.push(streetLyr);
       }
       const satBtn = satBtnId ? document.getElementById(satBtnId) : null;
       const strBtn = strBtnId ? document.getElementById(strBtnId) : null;
@@ -706,7 +720,7 @@ class CampusHomePinPicker {
         if (!L || !document.getElementById(mapElId)) return;
         const m = L.map(mapElId, { maxZoom: 21 }).setView([curLat, curLng], hasSaved ? 18 : 14);
         mapInstance = m;
-        applyLayer('satellite');
+        applyLayer('street');
         const pinIcon = L.divIcon({
           className: 'cr-van-div-icon',
           html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',

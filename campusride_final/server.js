@@ -913,7 +913,8 @@ async function restoreFromFirebase() {
     const fbIds = new Set(Object.keys(driversMap));
     const localDrivers = db.prepare('SELECT id, label FROM drivers').all();
     for (const ld of localDrivers) {
-      if (!fbIds.has(ld.id) || isDeleted(ld.id)) {
+      const hasActiveProfile = db.prepare('SELECT id FROM driver_profiles WHERE selected_van_id = ?').get(ld.id);
+      if ((!fbIds.has(ld.id) && !hasActiveProfile) || isDeleted(ld.id)) {
         console.log(`[CampusRide Cloud Sync] Purging deleted driver from local SQLite: ${ld.label} (${ld.id})`);
         db.prepare('DELETE FROM drivers WHERE id = ?').run(ld.id);
         db.prepare('DELETE FROM van_locations WHERE van_id = ?').run(ld.id);
@@ -1048,6 +1049,8 @@ async function restoreFromFirebase() {
       }
     }
   }
+
+  reconcileDriverAccountsToRegistry(true);
 
   if (usersMap && driversMap) {
     firebaseHydrated = true;
@@ -1933,6 +1936,126 @@ function getNextLabel(type) {
   }
 }
 
+// Self-heal: ensure every active driver account (driver_profiles / users role='driver')
+// has a corresponding entry in the `drivers` registry so it appears in Add Student & Directory.
+function reconcileDriverAccountsToRegistry(syncCloud = true) {
+  let healed = 0;
+  try {
+    const now = new Date().toISOString();
+
+    // 1. Ensure any user with role = 'driver' without a driver_profiles row gets one
+    const orphanDriverUsers = db.prepare(`
+      SELECT id, username, display_name, phone, created_at
+      FROM users
+      WHERE role = 'driver' AND (blocked IS NULL OR blocked = 0)
+        AND id NOT IN (SELECT user_id FROM driver_profiles)
+    `).all();
+    for (const u of orphanDriverUsers) {
+      if (isDeleted(u.id)) continue;
+      const dpId = generateId('dp');
+      const dName = (u.display_name || u.username || 'Driver').trim();
+      db.prepare(`
+        INSERT OR IGNORE INTO driver_profiles (id, user_id, name, phone, selected_van_id, selected_van_label)
+        VALUES (?, ?, ?, ?, NULL, NULL)
+      `).run(dpId, u.id, dName, u.phone || '');
+    }
+
+    // 2. Reconcile every active driver_profiles row with `drivers`
+    const profiles = db.prepare(`
+      SELECT dp.id as dp_id, dp.user_id, dp.name as dp_name, dp.phone as dp_phone,
+             dp.selected_van_id, dp.selected_van_label,
+             u.username, u.display_name, u.phone as u_phone, u.created_at
+      FROM driver_profiles dp
+      JOIN users u ON u.id = dp.user_id
+      WHERE (u.blocked IS NULL OR u.blocked = 0)
+    `).all();
+
+    for (const p of profiles) {
+      if (isDeleted(p.user_id) || isDeleted(p.dp_id)) continue;
+      const driverName = (p.dp_name || p.display_name || p.username || 'Driver').trim();
+      const phone = (p.dp_phone || p.u_phone || '').trim();
+
+      let drv = p.selected_van_id
+        ? db.prepare('SELECT * FROM drivers WHERE id = ?').get(p.selected_van_id)
+        : null;
+
+      if (!drv && driverName) {
+        drv = db.prepare("SELECT * FROM drivers WHERE type = 'van' AND lower(trim(driver_name)) = lower(trim(?))").get(driverName);
+      }
+
+      if (drv) {
+        let changed = false;
+        if (drv.type !== 'van') {
+          db.prepare("UPDATE drivers SET type = 'van' WHERE id = ?").run(drv.id);
+          changed = true;
+        }
+        if (p.selected_van_id !== drv.id || p.selected_van_label !== drv.label) {
+          db.prepare('UPDATE driver_profiles SET selected_van_id = ?, selected_van_label = ? WHERE id = ?').run(drv.id, drv.label, p.dp_id);
+          changed = true;
+        }
+        try {
+          db.prepare('INSERT OR IGNORE INTO van_locations (van_id, van_label, lat, lng, live, updated_at) VALUES (?, ?, 0, 0, 0, ?)').run(drv.id, drv.label, now);
+        } catch (e) {}
+        if (changed) healed++;
+        continue;
+      }
+
+      // Missing from `drivers` — restore it!
+      let vanId = (p.selected_van_id && String(p.selected_van_id).trim()) ? String(p.selected_van_id).trim() : generateId('drv_van');
+      if (deletedIds.has(vanId)) {
+        deletedIds.delete(vanId);
+        try { db.prepare('DELETE FROM deleted_entities WHERE id = ?').run(vanId); } catch (e) {}
+        if (syncCloud) deleteFromFirebase(`deleted_entities/${vanId}`);
+      }
+
+      let label = (p.selected_van_label && String(p.selected_van_label).trim()) ? String(p.selected_van_label).trim() : '';
+      if (label) {
+        const labelTaken = db.prepare('SELECT id FROM drivers WHERE label = ?').get(label);
+        if (labelTaken) label = '';
+      }
+      if (!label) label = getNextLabel('van');
+
+      let vanNo = '';
+      try {
+        const lastLog = db.prepare("SELECT qr_identifier FROM van_logs WHERE driver_id = ? AND qr_identifier IS NOT NULL AND trim(qr_identifier) != '' ORDER BY timestamp DESC LIMIT 1").get(vanId);
+        if (lastLog && lastLog.qr_identifier) vanNo = String(lastLog.qr_identifier).trim().toUpperCase();
+      } catch (e) {}
+
+      const createdAt = p.created_at || now;
+      const rawData = `Name: ${driverName}${vanNo ? ', Van: ' + vanNo : ''}`;
+      db.prepare(`
+        INSERT INTO drivers (id, label, type, driver_name, license_number, van_no, phone, vehicle_type, raw_data, created_at)
+        VALUES (?, ?, 'van', ?, '', ?, ?, '4_wheeler', ?, ?)
+      `).run(vanId, label, driverName, vanNo, phone, rawData, createdAt);
+
+      db.prepare('UPDATE driver_profiles SET selected_van_id = ?, selected_van_label = ? WHERE id = ?').run(vanId, label, p.dp_id);
+      try {
+        db.prepare('INSERT OR IGNORE INTO van_locations (van_id, van_label, lat, lng, live, updated_at) VALUES (?, ?, 0, 0, 0, ?)').run(vanId, label, now);
+      } catch (e) {}
+
+      if (syncCloud) {
+        pushToFirebase(`drivers/${vanId}`, {
+          id: vanId, label, type: 'van', driver_name: driverName, license_number: '',
+          van_no: vanNo, phone, vehicle_type: '4_wheeler', raw_data: rawData, created_at: createdAt
+        });
+        pushToFirebase(`driver_profiles/${p.dp_id}`, {
+          id: p.dp_id, user_id: p.user_id, name: driverName, phone,
+          selected_van_id: vanId, selected_van_label: label
+        });
+      }
+      healed++;
+      console.log(`[CampusRide] Restored driver account to registry: ${label} (${driverName}, ${vanId})`);
+    }
+
+    if (healed > 0 && syncCloud) {
+      saveBackupJson();
+    }
+  } catch (err) {
+    console.warn('[CampusRide] Notice in reconcileDriverAccountsToRegistry:', err.message);
+  }
+  return healed;
+}
+
 // Renumber remaining drivers after a deletion as per PRD requirement §7.3
 function renumberAllDrivers(type) {
   const prefix = type === 'van' ? 'Van ' : 'Staff ';
@@ -2503,13 +2626,26 @@ const server = http.createServer(async (req, res) => {
             VALUES (?, ?, ?, ?, 'user', ?, ?, 0, ?, ?)
           `).run(newUserId, rawUser, rawUser, hashPassword(password), fullName.trim(), phone.trim(), pinClean, now);
 
+          const parId = generateId('par');
           db.prepare(`
             INSERT INTO parents (id, user_id, name, phone, address, address_lat, address_lng, selected_van_id, selected_van_label)
             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
-          `).run(generateId('par'), newUserId, fullName.trim(), phone.trim(), address || '', lat || 0, lng || 0);
+          `).run(parId, newUserId, fullName.trim(), phone.trim(), address || '', lat || 0, lng || 0);
+
+          const pwdHash = hashPassword(password);
+          pushToFirebase(`users/${newUserId}`, {
+            id: newUserId, username: rawUser, email: rawUser, password_hash: pwdHash,
+            role: 'user', display_name: fullName.trim(), phone: phone.trim(), blocked: 0, pin: pinClean, created_at: now
+          });
+          pushToFirebase(`parents/${parId}`, {
+            id: parId, user_id: newUserId, name: fullName.trim(), phone: phone.trim(),
+            address: address || '', address_lat: lat || 0, address_lng: lng || 0,
+            selected_van_id: null, selected_van_label: null
+          });
 
           const token = createToken(newUserId);
           const profile = getUserProfile(newUserId);
+          broadcastEvent('parent_registered', { userId: newUserId, name: fullName.trim() });
           saveBackupJson();
           return sendJson(res, 201, { token, user: profile, message: 'Parent account created successfully!' });
         } catch (parErr) {
@@ -2989,6 +3125,7 @@ const server = http.createServer(async (req, res) => {
 
       // DRIVERS & STAFF REGISTRY: List all (Natural numeric sort: Van 1, Van 2, ... Van 10)
       if (pathname === '/api/drivers' && req.method === 'GET') {
+        reconcileDriverAccountsToRegistry(true);
         const type = urlObj.searchParams.get('type');
         let query = 'SELECT * FROM drivers';
         const params = [];
@@ -4950,6 +5087,29 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/directories/parents' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to parent accounts is restricted.');
+        // Self-heal: ensure every active parent user has a row in `parents`
+        try {
+          const orphanParents = db.prepare(`
+            SELECT id, username, display_name, phone
+            FROM users
+            WHERE (id LIKE 'usr_par%' OR role = 'parent')
+              AND (blocked IS NULL OR blocked = 0)
+              AND id NOT IN (SELECT user_id FROM parents)
+          `).all();
+          for (const op of orphanParents) {
+            if (isDeleted(op.id)) continue;
+            const parId = generateId('par');
+            const pName = (op.display_name || op.username || 'Parent').trim();
+            db.prepare(`
+              INSERT OR IGNORE INTO parents (id, user_id, name, phone, address, address_lat, address_lng, selected_van_id, selected_van_label)
+              VALUES (?, ?, ?, ?, '', 0, 0, NULL, NULL)
+            `).run(parId, op.id, pName, op.phone || '');
+            pushToFirebase(`parents/${parId}`, {
+              id: parId, user_id: op.id, name: pName, phone: op.phone || '',
+              address: '', address_lat: 0, address_lng: 0, selected_van_id: null, selected_van_label: null
+            });
+          }
+        } catch (e) {}
         const parents = db.prepare(`
           SELECT p.name, p.phone, p.address, p.address_lat, p.address_lng,
                  GROUP_CONCAT(c.van_label, ', ') as vans,
@@ -4974,6 +5134,7 @@ const server = http.createServer(async (req, res) => {
         db.prepare(`
           UPDATE parents SET address = ?, address_lat = ?, address_lng = ? WHERE user_id = ?
         `).run(String(address || '').trim(), numLat, numLng, user.id);
+        broadcastEvent('parent_address_updated', { userId: user.id });
         saveBackupJson();
         return sendJson(res, 200, { success: true, address: String(address || '').trim(), lat: numLat, lng: numLng });
       }

@@ -314,12 +314,22 @@ class SettingsPage {
       }
       SettingsPage.pinBaseLayers = [];
       if (SettingsPage.pinLayerMode === 'satellite') {
+        try { pinMapEl.classList.remove('cr-map-google-clean'); } catch {}
         const sat = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 21 }).addTo(SettingsPage.pinMap);
         const trn = window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(SettingsPage.pinMap);
         const lbl = window.L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 21 }).addTo(SettingsPage.pinMap);
         SettingsPage.pinBaseLayers.push(sat, trn, lbl);
       } else {
-        const str = window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 }).addTo(SettingsPage.pinMap);
+        try { pinMapEl.classList.add('cr-map-google-clean'); } catch {}
+        let usedFallback = false;
+        const str = window.L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 20, maxZoom: 21 });
+        str.on('tileerror', () => {
+          if (usedFallback || !SettingsPage.pinMap || SettingsPage.pinLayerMode !== 'street') return;
+          usedFallback = true;
+          try {
+            SettingsPage.pinBaseLayers.push(window.L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 21 }).addTo(SettingsPage.pinMap));
+          } catch {}
+        }).addTo(SettingsPage.pinMap);
         SettingsPage.pinBaseLayers.push(str);
       }
       const satBtn = document.getElementById('settings-pin-sat-btn');
@@ -338,7 +348,7 @@ class SettingsPage {
         if (!L || !document.getElementById('settings-home-pin-map')) return;
         const m = L.map('settings-home-pin-map', { maxZoom: 21 }).setView([SettingsPage.currentLat, SettingsPage.currentLng], SettingsPage.hasConfirmedPin ? 18 : 14);
         SettingsPage.pinMap = m;
-        applyPinBaseLayer('satellite');
+        applyPinBaseLayer('street');
         const pinIcon = L.divIcon({
           className: 'cr-van-div-icon',
           html: '<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:#1d4ed8;color:#fff;border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,0.4);font:800 11px/1 Inter,system-ui,sans-serif;transform:translate(-50%,-90%);white-space:nowrap;">🏠 Home Pin</div>',
