@@ -262,8 +262,8 @@ class ParentHomePage {
               <div class="flex items-center gap-2">
                 <span class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center text-base">🎒</span>
                 <div>
-                  <h2 class="font-bold text-xs text-slate-900 dark:text-white leading-tight">Pickup & Drop Notifications</h2>
-                  <p class="text-[10px] text-slate-500">Child picked up & dropped updates</p>
+                  <h2 class="font-bold text-xs text-slate-900 dark:text-white leading-tight">Journey & Transit Alerts</h2>
+                  <p class="text-[10px] text-slate-500">Trip start, campus arrival & departure updates</p>
                 </div>
               </div>
               <span class="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-lg">${pickupDropLogs.length} events</span>
@@ -282,7 +282,7 @@ class ParentHomePage {
             <div id="pickup-drop-logs-list" class="space-y-2 max-h-52 overflow-y-auto pr-0.5">
               ${pickupDropLogs.length === 0 ? `
                 <div class="text-center py-4 text-slate-400 text-xs">
-                  <span>⏳ No pickup or drop updates recorded yet.</span>
+                  <span>⏳ No journey or transit alerts yet.</span>
                 </div>
               ` : pickupDropLogs.map(log => {
                 const isPickup = log.event_type === 'picked_up';
@@ -387,22 +387,30 @@ class ParentHomePage {
                 const isPicked = c.last_event === 'picked_up';
                 const isDropped = c.last_event === 'dropped';
                 const meta = ParentHomePage.formatTransitMeta(c.last_event, c.last_location_type);
+                const tState = (ParentHomePage.tripStates || []).find(ts => ts.van_id === c.van_id);
+                const absArr = tState && Array.isArray(tState.absentChildIds) ? tState.absentChildIds : [];
+                const isAbsent = absArr.includes(c.id);
                 return `
-                  <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/40">
+                  <div class="p-3 rounded-xl border ${isAbsent ? 'border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/25' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'} flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
-                        ${meta.icon}
+                      <div class="w-9 h-9 rounded-xl ${isAbsent ? 'bg-amber-100 text-amber-700' : isPicked ? 'bg-emerald-100 text-emerald-700' : isDropped ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-700'} font-bold flex items-center justify-center shrink-0">
+                        ${isAbsent ? '🏖️' : meta.icon}
                       </div>
                       <div class="min-w-0">
                         <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${ParentHomePage.escapeHtml(c.name)}</div>
-                        <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate">
-                          ${ParentHomePage.escapeHtml(c.van_label || 'Van')} • ${meta.shortStatus}
+                        <div class="text-[11px] ${isAbsent ? 'text-amber-700 dark:text-amber-300' : 'text-blue-600 dark:text-blue-400'} font-semibold truncate">
+                          ${ParentHomePage.escapeHtml(c.van_label || 'Van')} • ${isAbsent ? 'Absent Today' : meta.shortStatus}
                         </div>
                       </div>
                     </div>
-                    <button class="delete-child-btn w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Student">
-                      🗑️
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" data-toggle-absent="${ParentHomePage.escapeHtml(c.id)}" data-van-id="${ParentHomePage.escapeHtml(c.van_id || '')}" data-absent="${isAbsent ? '1' : '0'}" class="px-2.5 py-1.5 rounded-xl text-[10px] font-black cursor-pointer transition ${isAbsent ? 'bg-amber-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-amber-100'}">
+                        ${isAbsent ? '✓ Absent (Undo)' : '🏖️ Absent Today'}
+                      </button>
+                      <button class="delete-child-btn w-8 h-8 rounded-xl text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Student">
+                        🗑️
+                      </button>
+                    </div>
                   </div>
                 `;
               }).join('')}
@@ -439,7 +447,7 @@ class ParentHomePage {
                 <span>🔄</span><span>Refresh</span>
               </button>
               <span class="px-3 py-1.5 rounded-xl bg-white/10 text-white text-xs font-semibold border border-white/20">
-                🔒 Student Pickup & Drop Monitor
+                🔒 Student Transit Monitor
               </span>
             </div>
           </div>
@@ -467,8 +475,8 @@ class ParentHomePage {
                   🎒
                 </div>
                 <div>
-                  <h2 class="font-bold text-base text-slate-900 dark:text-white leading-tight">Pickup & Drop Notification Board</h2>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Morning pickup & afternoon drop-off logs</p>
+                  <h2 class="font-bold text-base text-slate-900 dark:text-white leading-tight">Journey & Transit Alerts</h2>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Trip start, campus arrival & departure updates</p>
                 </div>
               </div>
               <span class="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-lg border border-blue-200 dark:border-blue-800">
@@ -499,8 +507,8 @@ class ParentHomePage {
               ${pickupDropLogs.length === 0 ? `
                 <div class="text-center py-10 text-slate-400 text-xs space-y-1">
                   <div class="text-2xl">⏳</div>
-                  <div>No pickup or drop notifications yet.</div>
-                  <div class="text-[10px] text-slate-500">Updates appear here as soon as the van driver marks your child Picked Up or Dropped.</div>
+                  <div>No journey or transit alerts yet.</div>
+                  <div class="text-[10px] text-slate-500">Updates appear here as soon as your van starts a trip or enters/exits campus.</div>
                 </div>
               ` : pickupDropLogs.map(log => {
                 const isPickup = log.event_type === 'picked_up';
@@ -616,22 +624,30 @@ class ParentHomePage {
               const isPicked = c.last_event === 'picked_up';
               const isDropped = c.last_event === 'dropped';
               const meta = ParentHomePage.formatTransitMeta(c.last_event, c.last_location_type);
+              const tState = (ParentHomePage.tripStates || []).find(ts => ts.van_id === c.van_id);
+              const absArr = tState && Array.isArray(tState.absentChildIds) ? tState.absentChildIds : [];
+              const isAbsent = absArr.includes(c.id);
               return `
-                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40">
-                  <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl ${isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center">
-                      ${meta.icon}
+                <div class="p-3.5 rounded-2xl border ${isAbsent ? 'border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/25' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'} flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl ${isAbsent ? 'bg-amber-100 text-amber-700' : isPicked ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : isDropped ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600'} font-bold flex items-center justify-center shrink-0">
+                      ${isAbsent ? '🏖️' : meta.icon}
                     </div>
-                    <div>
-                      <div class="font-bold text-sm text-slate-900 dark:text-white">${ParentHomePage.escapeHtml(c.name)}</div>
-                      <div class="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
-                        Assigned Van: ${ParentHomePage.escapeHtml(c.van_label)} • ${isPicked ? `🟢 ${meta.status}` : isDropped ? `${meta.icon} ${meta.status}` : '⏳ Waiting'}
+                    <div class="min-w-0">
+                      <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${ParentHomePage.escapeHtml(c.name)}</div>
+                      <div class="text-xs ${isAbsent ? 'text-amber-700 dark:text-amber-300' : 'text-blue-600 dark:text-blue-400'} font-semibold mt-0.5">
+                        Assigned Van: ${ParentHomePage.escapeHtml(c.van_label)} • ${isAbsent ? '🏖️ Absent Today' : (isPicked ? `🟢 ${meta.status}` : isDropped ? `${meta.icon} ${meta.status}` : '⏳ Waiting')}
                       </div>
                     </div>
                   </div>
-                  <button class="delete-child-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Child">
-                    🗑️
-                  </button>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" data-toggle-absent="${ParentHomePage.escapeHtml(c.id)}" data-van-id="${ParentHomePage.escapeHtml(c.van_id || '')}" data-absent="${isAbsent ? '1' : '0'}" class="px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer transition ${isAbsent ? 'bg-amber-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-amber-100'}">
+                      ${isAbsent ? '✓ Absent Today (Undo)' : '🏖️ Absent Today'}
+                    </button>
+                    <button class="delete-child-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" data-id="${ParentHomePage.escapeHtml(c.id)}" title="Remove Child">
+                      🗑️
+                    </button>
+                  </div>
                 </div>
               `;
             }).join('')}
@@ -1444,6 +1460,27 @@ class ParentHomePage {
     };
     if (alertsTabBtn) alertsTabBtn.onclick = () => setBoardTab('alerts');
     if (reqTabBtn) reqTabBtn.onclick = () => setBoardTab('requests');
+
+    document.querySelectorAll('button[data-toggle-absent]').forEach(btn => {
+      btn.onclick = async () => {
+        const childId = btn.getAttribute('data-toggle-absent');
+        const vanId = btn.getAttribute('data-van-id');
+        const nextAbsent = btn.getAttribute('data-absent') !== '1';
+        if (!childId || !vanId) return window.showToast('Assign a van first.', 'warning');
+        btn.disabled = true;
+        try {
+          await window.api.request('/api/van-trip/absent', {
+            method: 'POST',
+            body: JSON.stringify({ childId, vanId, absent: nextAbsent })
+          });
+          window.showToast(nextAbsent ? '🏖️ Marked absent today — driver notified!' : '✓ Marked present again.', 'success');
+          window.location.reload();
+        } catch (err) {
+          window.showToast(err.message || 'Could not update absent status', 'error');
+          btn.disabled = false;
+        }
+      };
+    });
 
     document.querySelectorAll('button[data-cancel-van-req]').forEach(btn => {
       btn.onclick = async () => {

@@ -1121,7 +1121,7 @@ async function restoreFromFirebase() {
 
   if (usersMap && driversMap) {
     firebaseHydrated = true;
-    pruneOldLogs(180);
+    pruneOldLogs(90);
   } else {
     console.warn('[CampusRide] Firebase partial sync at boot; retrying in 5s before enabling cloud overwrites.');
     setTimeout(() => { restoreFromFirebase(); }, 5000);
@@ -1132,8 +1132,8 @@ async function restoreFromFirebase() {
   }
 }
 
-// Automatic 6-Month (180-Day) Log Retention Policy
-function pruneOldLogs(retentionDays = 180) {
+// Automatic 3-Month (90-Day) Log Retention Policy
+function pruneOldLogs(retentionDays = 90) {
   try {
     if (!firebaseHydrated) return 0;
     const cutoffIso = new Date(Date.now() - retentionDays * 86400000).toISOString();
@@ -1223,6 +1223,7 @@ function initDatabase() {
       phone TEXT,
       vehicle_type TEXT DEFAULT '4_wheeler', -- '4_wheeler' | '2_wheeler'
       raw_data TEXT,
+      seat_capacity INTEGER DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -1396,6 +1397,7 @@ function initDatabase() {
   try { db.exec(`ALTER TABLE users ADD COLUMN pin TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE drivers ADD COLUMN seat_capacity INTEGER DEFAULT 0;`); } catch (e) {}
   try { db.exec(`ALTER TABLE users ADD COLUMN notif_enabled INTEGER DEFAULT 1;`); } catch (e) {}
   try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_active INTEGER NOT NULL DEFAULT 0;`); } catch (e) {}
   try { db.exec(`ALTER TABLE van_trip_state ADD COLUMN journey_phase TEXT;`); } catch (e) {}
@@ -4559,6 +4561,12 @@ const server = http.createServer(async (req, res) => {
 
         setVanAbsentChildIds(vanId, [...nextSet], now);
         const { tripState: nextTripState, transition } = evaluateAndAdvanceVanTrip(vanId, now);
+        broadcastEvent('trip_state_updated', {
+          vanId,
+          childId,
+          absent,
+          absentChildIds: nextTripState.absentChildIds
+        });
         if (!transition) saveBackupJson();
 
         return sendJson(res, 200, {
@@ -5083,6 +5091,20 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true });
       }
 
+      // DRIVER SEAT CAPACITY: Set max seats for driver's van (0 = unlimited)
+      if (pathname === '/api/drivers/capacity' && req.method === 'POST') {
+        if (!user || !user.driverProfile) return sendError(res, 403, 'Driver access required.');
+        const vanId = user.driverProfile.selected_van_id;
+        if (!vanId) return sendError(res, 400, 'No van assigned.');
+        const body = await readJsonBody(req);
+        const cap = Math.max(0, Math.min(80, parseInt(body.seatCapacity || 0, 10) || 0));
+        db.prepare('UPDATE drivers SET seat_capacity = ? WHERE id = ?').run(cap, vanId);
+        const updatedDrv = db.prepare('SELECT * FROM drivers WHERE id = ?').get(vanId);
+        if (updatedDrv) pushToFirebase(`drivers/${vanId}`, updatedDrv);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, seatCapacity: cap });
+      }
+
       // DRIVER: "View My Students" (child names + addresses + coordinates + Picked Up / Dropped state, NO parent phone)
       if (pathname === '/api/my-students' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
@@ -5240,6 +5262,10 @@ const server = http.createServer(async (req, res) => {
 
         if (user.driverProfile && !user.parentProfile) {
           const myVanId = user.driverProfile.selected_van_id || '';
+          const myVanRow = myVanId ? db.prepare('SELECT seat_capacity FROM drivers WHERE id = ?').get(myVanId) : null;
+          const myCountRow = myVanId ? db.prepare('SELECT COUNT(*) as cnt FROM children WHERE van_id = ?').get(myVanId) : null;
+          const seatCapacity = Number(myVanRow && myVanRow.seat_capacity) || 0;
+          const currentJoinedCount = Number(myCountRow && myCountRow.cnt) || 0;
           const rows = db.prepare("SELECT * FROM van_requests WHERE status != 'cancelled' ORDER BY created_at DESC LIMIT 100").all();
           const enriched = rows.map(r => {
             let declinedIds = [];
@@ -5253,7 +5279,7 @@ const server = http.createServer(async (req, res) => {
               my_response: iApproved ? 'approved' : iDeclined ? 'declined' : (r.status === 'approved' ? 'taken' : 'pending')
             };
           });
-          return sendJson(res, 200, { requests: enriched, totalDrivers: currentDriverCount });
+          return sendJson(res, 200, { requests: enriched, totalDrivers: currentDriverCount, seatCapacity, currentJoinedCount });
         }
 
         const rows = db.prepare("SELECT * FROM van_requests WHERE parent_id = ? AND status != 'cancelled' ORDER BY created_at DESC").all(user.id);
@@ -5353,7 +5379,7 @@ const server = http.createServer(async (req, res) => {
         if (vr.status === 'cancelled') return sendError(res, 400, 'This request was cancelled by the parent.');
 
         const vanId = user.driverProfile.selected_van_id;
-        const vanRow = vanId ? db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId) : null;
+        const vanRow = vanId ? db.prepare('SELECT id, label, driver_name, seat_capacity FROM drivers WHERE id = ?').get(vanId) : null;
         const vanLabel = (vanRow && vanRow.label) || user.driverProfile.selected_van_label || 'Van';
         const driverName = (vanRow && vanRow.driver_name) || user.display_name || user.username || 'Driver';
         const now = new Date().toISOString();
@@ -5361,6 +5387,14 @@ const server = http.createServer(async (req, res) => {
         if (action === 'approve') {
           if (vr.status === 'approved' && vr.approved_van_id !== vanId) {
             return sendError(res, 409, `Already accepted by ${vr.approved_van_label || 'another driver'}.`);
+          }
+          const seatCap = Number(vanRow && vanRow.seat_capacity) || 0;
+          if (seatCap > 0 && vr.status !== 'approved') {
+            const joinedRow = db.prepare('SELECT COUNT(*) as cnt FROM children WHERE van_id = ?').get(vanId);
+            const joinedCnt = Number(joinedRow && joinedRow.cnt) || 0;
+            if (joinedCnt >= seatCap) {
+              return sendError(res, 400, `Your van is full (${joinedCnt}/${seatCap} seats). Increase Seat Capacity if needed.`);
+            }
           }
           if (vr.status !== 'approved') {
             // Add student automatically to this driver's van
@@ -5442,6 +5476,20 @@ const server = http.createServer(async (req, res) => {
         broadcastEvent('van_request_updated', { id: reqId, status: 'deleted', parentId: vr.parent_id });
         saveBackupJson();
         return sendJson(res, 200, { success: true });
+      }
+
+      // DRIVER SEAT CAPACITY: Set max seats for driver's van (0 = unlimited)
+      if (pathname === '/api/drivers/capacity' && req.method === 'POST') {
+        if (!user || !user.driverProfile) return sendError(res, 403, 'Driver access required.');
+        const vanId = user.driverProfile.selected_van_id;
+        if (!vanId) return sendError(res, 400, 'No van assigned.');
+        const body = await readJsonBody(req);
+        const cap = Math.max(0, Math.min(80, parseInt(body.seatCapacity || 0, 10) || 0));
+        db.prepare('UPDATE drivers SET seat_capacity = ? WHERE id = ?').run(cap, vanId);
+        const updatedDrv = db.prepare('SELECT * FROM drivers WHERE id = ?').get(vanId);
+        if (updatedDrv) pushToFirebase(`drivers/${vanId}`, updatedDrv);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, seatCapacity: cap });
       }
 
       return sendError(res, 404, 'API endpoint not found');
@@ -5659,7 +5707,7 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`  Keep-Alive:       Auto-pinger active for ${pingTarget}`);
   }
 
-  // Automatic daily sweep for logs older than 6 months (180 days)
-  setInterval(() => pruneOldLogs(180), 24 * 60 * 60 * 1000);
-  console.log(`  Log Retention:    Auto-prune active (deletes logs > 180 days)`);
+  // Automatic daily sweep for logs older than 3 months (90 days)
+  setInterval(() => pruneOldLogs(90), 24 * 60 * 60 * 1000);
+  console.log(`  Log Retention:    Auto-prune active (deletes logs > 90 days)`);
 });

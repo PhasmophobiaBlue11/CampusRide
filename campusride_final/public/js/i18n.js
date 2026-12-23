@@ -408,7 +408,15 @@ const DICTIONARY = {
     "Unassigned": "नेमलेली नाही",
     "Child:": "मूल:",
     "Parent": "पालक",
-    "Gate Pass QR": "गेट पास QR"
+    "Gate Pass QR": "गेट पास QR",
+    "Journey & Transit Alerts": "प्रवास आणि वाहतूक सूचना",
+    "Trip start, campus arrival & departure updates": "प्रवास सुरू, कॅम्पस आगमन आणि निर्गमन सूचना",
+    "Student Transit Monitor": "विद्यार्थी वाहतूक मॉनिटर",
+    "No journey or transit alerts yet.": "अजून कोणतीही प्रवास सूचना नाही.",
+    "Absent Today": "आज गैरहजर",
+    "🏖️ Absent Today": "🏖️ आज गैरहजर",
+    "✓ Absent (Undo)": "✓ गैरहजर (रद्द करा)",
+    "✓ Absent Today (Undo)": "✓ आज गैरहजर (रद्द करा)"
   },
 
   hi: {
@@ -817,7 +825,15 @@ const DICTIONARY = {
     "Unassigned": "आवंटित नहीं",
     "Child:": "बच्चा:",
     "Parent": "अभिभावक",
-    "Gate Pass QR": "गेट पास QR"
+    "Gate Pass QR": "गेट पास QR",
+    "Journey & Transit Alerts": "यात्रा और ट्रांज़िट अलर्ट",
+    "Trip start, campus arrival & departure updates": "यात्रा शुरू, कैंपस आगमन और प्रस्थान अपडेट",
+    "Student Transit Monitor": "छात्र ट्रांज़िट मॉनिटर",
+    "No journey or transit alerts yet.": "अभी तक कोई यात्रा या ट्रांज़िट अलर्ट नहीं है।",
+    "Absent Today": "आज अनुपस्थित",
+    "🏖️ Absent Today": "🏖️ आज अनुपस्थित",
+    "✓ Absent (Undo)": "✓ अनुपस्थित (हटाएं)",
+    "✓ Absent Today (Undo)": "✓ आज अनुपस्थित (हटाएं)"
   }
 };
 

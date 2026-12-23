@@ -30,6 +30,8 @@ class DriverHomePage {
   static hasAttachedSSE = false;
   static vanRequests = [];
   static pendingRequestsCount = 0;
+  static seatCapacity = 0;
+  static currentJoinedCount = 0;
 
   static updateGpsBadgeUI() {
     const badgeEl = document.getElementById('driver-gps-lock-pill');
@@ -553,7 +555,10 @@ class DriverHomePage {
       `;
     }
 
+    const absentSet = DriverHomePage.getAbsentSet(DriverHomePage.currentVanId);
+
     return filtered.map((s, idx) => {
+      const isAbsent = absentSet.has(s.id);
       const cardPadding = isMobile ? 'p-4' : 'p-4 sm:p-5';
       const lat = Number(s.address_lat);
       const lng = Number(s.address_lng);
@@ -571,8 +576,9 @@ class DriverHomePage {
                 ${idx + 1}
               </div>
               <div class="flex-1 min-w-0">
-                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug" data-no-i18n="1">
-                  ${DriverHomePage.escapeHtml(s.name)}
+                <div class="font-black text-base sm:text-lg text-slate-900 dark:text-white break-words leading-snug flex items-center gap-2 flex-wrap" data-no-i18n="1">
+                  <span>${DriverHomePage.escapeHtml(s.name)}</span>
+                  ${isAbsent ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🏖️ Absent Today</span>' : ''}
                 </div>
                 <div class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 flex items-start gap-1 mt-0.5 leading-snug" data-no-i18n="1">
                   <span class="shrink-0">📍</span>
@@ -1435,6 +1441,14 @@ class DriverHomePage {
       DriverHomePage.hasAttachedSSE = true;
       window.api.connectSSE();
 
+      window.api.on('trip_state_updated', (payload) => {
+        if (!payload || (DriverHomePage.currentVanId && payload.vanId !== DriverHomePage.currentVanId)) return;
+        if (Array.isArray(payload.absentChildIds) && DriverHomePage.currentVanId) {
+          DriverHomePage.saveAbsentSet(DriverHomePage.currentVanId, new Set(payload.absentChildIds));
+          DriverHomePage.updateStudentsDOM();
+        }
+      });
+
       window.api.on('van_request_created', (payload) => {
         DriverHomePage.fetchVanRequests().then(() => {
           DriverHomePage.updateRequestsBtnBadge();
@@ -1477,6 +1491,8 @@ class DriverHomePage {
       const list = Array.isArray(res && res.requests) ? res.requests : [];
       DriverHomePage.vanRequests = list;
       DriverHomePage.pendingRequestsCount = list.filter(r => r.status === 'pending' && r.my_response === 'pending').length;
+      DriverHomePage.seatCapacity = Number(res && res.seatCapacity) || 0;
+      DriverHomePage.currentJoinedCount = Number(res && res.currentJoinedCount) || (DriverHomePage.cachedStudents || []).length;
     } catch {}
   }
 
@@ -1544,7 +1560,11 @@ class DriverHomePage {
               ${r.parent_phone ? `<a href="tel:${DriverHomePage.escapeHtml(r.parent_phone)}" class="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-bold no-underline">📞 Call</a>` : ''}
               ${navUrl ? `<a href="${navUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold no-underline">🗺️ View Location</a>` : ''}
               ${isPendingForMe ? `
-                <button type="button" data-req-approve="${DriverHomePage.escapeHtml(r.id)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer">✓ Approve</button>
+                ${(DriverHomePage.seatCapacity > 0 && DriverHomePage.currentJoinedCount >= DriverHomePage.seatCapacity) ? `
+                  <span class="px-2.5 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-[11px] font-black">Van Full (${DriverHomePage.currentJoinedCount}/${DriverHomePage.seatCapacity})</span>
+                ` : `
+                  <button type="button" data-req-approve="${DriverHomePage.escapeHtml(r.id)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer">✓ Approve</button>
+                `}
                 <button type="button" data-req-decline="${DriverHomePage.escapeHtml(r.id)}" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black cursor-pointer">✕ Decline</button>
               ` : ''}
             </div>
@@ -1567,6 +1587,13 @@ class DriverHomePage {
             </div>
             <button type="button" id="close-driver-req-modal" style="background:transparent;border:none;font-size:18px;font-weight:800;cursor:pointer;color:#94a3b8;padding:4px 8px;">✕</button>
           </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:${isDark ? '#1e293b' : '#f8fafc'};border:1px solid ${isDark ? '#334155' : '#e2e8f0'};font-size:11px;">
+            <span class="font-bold">💺 Van Seats: <b>${DriverHomePage.currentJoinedCount}</b> / ${DriverHomePage.seatCapacity > 0 ? DriverHomePage.seatCapacity : 'Unlimited'}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="driver-seat-cap-input" min="0" max="80" value="${DriverHomePage.seatCapacity || ''}" placeholder="Max (0=∞)" style="width:82px;padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:11px;color:#0f172a;background:#ffffff;" />
+              <button type="button" id="driver-save-cap-btn" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px] cursor-pointer">Save</button>
+            </div>
+          </div>
           <div style="overflow-y:auto;flex:1;padding-right:4px;" class="space-y-2.5">
             ${renderList()}
           </div>
@@ -1575,6 +1602,25 @@ class DriverHomePage {
       modal.onclick = (e) => {
         if (e.target === modal) modal.remove();
       };
+      const saveCapBtn = modal.querySelector('#driver-save-cap-btn');
+      if (saveCapBtn) {
+        saveCapBtn.onclick = async () => {
+          const val = parseInt(modal.querySelector('#driver-seat-cap-input').value || '0', 10) || 0;
+          saveCapBtn.disabled = true;
+          try {
+            const res = await window.api.request('/api/drivers/capacity', {
+              method: 'POST',
+              body: JSON.stringify({ seatCapacity: val })
+            });
+            DriverHomePage.seatCapacity = Number(res.seatCapacity) || 0;
+            window.showToast(DriverHomePage.seatCapacity > 0 ? `Seat limit set to ${DriverHomePage.seatCapacity}` : 'Seat limit set to Unlimited', 'success');
+            rebuildContent();
+          } catch (err) {
+            window.showToast(err.message || 'Could not update capacity', 'error');
+            saveCapBtn.disabled = false;
+          }
+        };
+      }
       modal.querySelector('#close-driver-req-modal').onclick = () => modal.remove();
 
       modal.querySelectorAll('button[data-req-approve]').forEach(btn => {
