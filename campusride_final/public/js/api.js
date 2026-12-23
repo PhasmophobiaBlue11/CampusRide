@@ -224,9 +224,15 @@ window.showToast = function(message, type = 'info') {
   
   const icon = type === 'success' ? '✓' : type === 'error' ? '✕' : type === 'warning' ? '⚠' : 'ℹ';
   toast.innerHTML = `
-    <span style="font-weight: bold; font-size: 1.1rem;">${icon}</span>
-    <div style="flex: 1; font-size: 0.9rem; line-height: 1.4;">${message}</div>
+    <span class="cr-toast-icon">${icon}</span>
+    <div class="cr-toast-msg">${message}</div>
   `;
+  toast.onclick = () => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(10px) scale(0.95)';
+    toast.style.transition = 'all 0.2s ease';
+    setTimeout(() => toast.remove(), 200);
+  };
 
   container.appendChild(toast);
 

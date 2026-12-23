@@ -127,15 +127,18 @@ class ParentHomePage {
     }
 
     // 2. Fetch authoritative data from server
+    let vanRequests = [];
     try {
-      const [cRes, vRes, bRes] = await Promise.all([
+      const [cRes, vRes, bRes, reqRes] = await Promise.all([
         window.api.request('/api/children'),
         window.api.request('/api/drivers?type=van'),
-        window.api.request('/api/parent/boards')
+        window.api.request('/api/parent/boards'),
+        window.api.request('/api/van-requests').catch(() => ({ requests: [] }))
       ]);
       children = cRes.children || [];
       vans = vRes.drivers || [];
       boards = bRes || boards;
+      vanRequests = Array.isArray(reqRes && reqRes.requests) ? reqRes.requests : [];
 
       // Enrich children with last_event from boards if present
       if (Array.isArray(boards.children) && boards.children.length > 0) {
@@ -175,6 +178,7 @@ class ParentHomePage {
     const pickupDropLogs = boards.pickupDropLogs || [];
     const gateLogs = boards.gateLogs || [];
     ParentHomePage.tripStates = Array.isArray(boards.tripStates) ? boards.tripStates : [];
+    ParentHomePage.vanRequests = vanRequests;
     const boardAddr = boards.parentAddress;
     const profileAddr = user && user.parentProfile;
     const hasBoardPin = Boolean(boardAddr && Number(boardAddr.address_lat) && Number(boardAddr.address_lng));
@@ -248,6 +252,10 @@ class ParentHomePage {
           <!-- Embedded Live Van Location Map -->
           ${ParentHomePage.renderLiveMapCardHtml(true, assignedVans, ParentHomePage.tripStates)}
 
+          <!-- Board Organizer Tabs -->
+          ${ParentHomePage.renderBoardSwitcherHtml(true)}
+
+          <div id="parent-board-panel-alerts" class="${ParentHomePage.activeBoardTab === 'requests' ? 'hidden ' : ''}space-y-3">
           <!-- 2. Student Picked Up & Dropped Notification Board -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 space-y-2.5">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -347,6 +355,11 @@ class ParentHomePage {
               }).join('')}
             </div>
           </div>
+          </div>
+
+          <div id="parent-board-panel-requests" class="${ParentHomePage.activeBoardTab === 'requests' ? '' : 'hidden '}">
+            ${ParentHomePage.renderVanRequestsBoardHtml(true)}
+          </div>
 
           <!-- 4. Assigned Students Section (Always Visible Right Below Boards) -->
           <div class="cr-card p-3.5 bg-white dark:bg-slate-900 space-y-2.5">
@@ -440,8 +453,11 @@ class ParentHomePage {
         <!-- Embedded Live Van Location Map -->
         ${ParentHomePage.renderLiveMapCardHtml(false, assignedVans, ParentHomePage.tripStates)}
 
+        <!-- Board Organizer Tabs -->
+        ${ParentHomePage.renderBoardSwitcherHtml(false)}
+
         <!-- TWO DEDICATED NOTIFICATION BOARDS -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div id="parent-board-panel-alerts" class="${ParentHomePage.activeBoardTab === 'requests' ? 'hidden ' : ''}grid grid-cols-1 md:grid-cols-2 gap-6">
 
           <!-- BOARD 1: Student Picked Up & Dropped Notifications -->
           <div class="cr-card p-5 sm:p-6 space-y-4 border-2 border-blue-200 dark:border-blue-900/60 bg-white dark:bg-slate-900">
@@ -566,6 +582,10 @@ class ParentHomePage {
             </div>
           </div>
 
+        </div>
+
+        <div id="parent-board-panel-requests" class="${ParentHomePage.activeBoardTab === 'requests' ? '' : 'hidden '}">
+          ${ParentHomePage.renderVanRequestsBoardHtml(false)}
         </div>
 
         <!-- Children Management Section -->
@@ -1405,6 +1425,42 @@ class ParentHomePage {
   }
 
   static attachEvents(user) {
+    // Board Organizer Tabs (Journey & Gate Alerts vs Van Requests)
+    const alertsTabBtn = document.getElementById('parent-board-tab-alerts');
+    const reqTabBtn = document.getElementById('parent-board-tab-requests');
+    const alertsPanel = document.getElementById('parent-board-panel-alerts');
+    const reqPanel = document.getElementById('parent-board-panel-requests');
+    const setBoardTab = (tab) => {
+      ParentHomePage.activeBoardTab = tab === 'requests' ? 'requests' : 'alerts';
+      const isReq = ParentHomePage.activeBoardTab === 'requests';
+      if (alertsPanel) alertsPanel.classList.toggle('hidden', isReq);
+      if (reqPanel) reqPanel.classList.toggle('hidden', !isReq);
+      if (alertsTabBtn) {
+        alertsTabBtn.className = `py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${!isReq ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}`;
+      }
+      if (reqTabBtn) {
+        reqTabBtn.className = `py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${isReq ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}`;
+      }
+    };
+    if (alertsTabBtn) alertsTabBtn.onclick = () => setBoardTab('alerts');
+    if (reqTabBtn) reqTabBtn.onclick = () => setBoardTab('requests');
+
+    document.querySelectorAll('button[data-cancel-van-req]').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-cancel-van-req');
+        if (!id) return;
+        btn.disabled = true;
+        try {
+          await window.api.request(`/api/van-requests/${id}`, { method: 'DELETE' });
+          window.showToast('Request removed.', 'info');
+          window.location.reload();
+        } catch (err) {
+          window.showToast(err.message || 'Could not remove request', 'error');
+          btn.disabled = false;
+        }
+      };
+    });
+
     // Initialize Phone Push Notification Banner & Sync (Native APK FCM + Browser Web Push)
     ParentHomePage.initPushBanner(user);
     ParentHomePage.destroyLiveMap();
@@ -1540,6 +1596,16 @@ class ParentHomePage {
         } catch {}
       });
 
+      window.api.on('van_request_updated', (payload) => {
+        try {
+          if (!payload || (ParentHomePage.currentUserId && payload.parentId && payload.parentId !== ParentHomePage.currentUserId)) return;
+          if (payload.status === 'approved') {
+            window.showToast(`✅ ${payload.vanLabel || 'A driver'} accepted your van request!`, 'success');
+          }
+          setTimeout(() => { if (document.getElementById('parent-board-panel-requests')) window.location.reload(); }, 600);
+        } catch {}
+      });
+
       window.api.on('journey_ended', (payload) => {
         try {
           if (!payload || !payload.vanId) return;
@@ -1566,6 +1632,80 @@ class ParentHomePage {
         } catch {}
       });
     }
+  }
+
+  static renderBoardSwitcherHtml(isMobile = false) {
+    const reqs = Array.isArray(ParentHomePage.vanRequests) ? ParentHomePage.vanRequests : [];
+    const pendingCnt = reqs.filter(r => r.status === 'pending').length;
+    const isReq = ParentHomePage.activeBoardTab === 'requests';
+    return `
+      <div class="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+        <button type="button" id="parent-board-tab-alerts" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${!isReq ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}">
+          <span>🚌</span><span>Journey & Gate Alerts</span>
+        </button>
+        <button type="button" id="parent-board-tab-requests" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${isReq ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/60'}">
+          <span>📩</span><span>Van Requests</span>
+          ${reqs.length > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black ${isReq ? 'bg-white/25 text-white' : (pendingCnt > 0 ? 'bg-amber-500 text-white' : 'bg-slate-300 dark:bg-slate-700 text-slate-800 dark:text-slate-200')}">${reqs.length}</span>` : ''}
+        </button>
+      </div>
+    `;
+  }
+
+  static renderVanRequestsBoardHtml(isMobile = false) {
+    const reqs = Array.isArray(ParentHomePage.vanRequests) ? ParentHomePage.vanRequests : [];
+    return `
+      <div class="cr-card ${isMobile ? 'p-3.5' : 'p-5 sm:p-6'} bg-white dark:bg-slate-900 border-2 border-indigo-200 dark:border-indigo-900/60 space-y-3">
+        <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center text-lg">📩</span>
+            <div>
+              <h2 class="font-bold ${isMobile ? 'text-xs' : 'text-base'} text-slate-900 dark:text-white leading-tight">Van Ride Requests Board</h2>
+              <p class="text-[10px] text-slate-500">Live status across all campus van drivers</p>
+            </div>
+          </div>
+          <span class="text-[10px] font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-lg">${reqs.length} sent</span>
+        </div>
+        ${reqs.length === 0 ? `
+          <div class="text-center py-6 text-slate-400 text-xs space-y-1">
+            <div class="text-2xl">📩</div>
+            <div>No van requests sent yet.</div>
+            <div class="text-[10px]">Tap <b>+ Add Student</b> → <b>Not Decided Van? Send Request</b> to ask all drivers.</div>
+          </div>
+        ` : `
+          <div class="space-y-2.5 max-h-80 overflow-y-auto pr-0.5">
+            ${reqs.map(r => {
+              const isApproved = r.status === 'approved';
+              const isDeclinedAll = r.status === 'declined';
+              const pendingCnt = Number(r.pendingCount || 0);
+              const declinedCnt = Number(r.declinedCount || 0);
+              const totalDrv = Number(r.totalDrivers || 0);
+              const pillCls = isApproved
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
+                : (isDeclinedAll ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200');
+              const statusText = isApproved
+                ? `✅ Accepted by ${ParentHomePage.escapeHtml(r.approved_van_label || 'Van')} (${ParentHomePage.escapeHtml(r.approved_driver_name || 'Driver')})`
+                : (isDeclinedAll
+                  ? `✕ Declined by all ${declinedCnt} driver${declinedCnt === 1 ? '' : 's'}`
+                  : `⏳ ${pendingCnt} Pending • ${declinedCnt} Declined (of ${totalDrv} drivers)`);
+              return `
+                <div class="p-3 rounded-xl border ${isApproved ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'} space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-black text-xs sm:text-sm text-slate-900 dark:text-white">${ParentHomePage.escapeHtml(r.child_name)}</span>
+                    <button type="button" data-cancel-van-req="${ParentHomePage.escapeHtml(r.id)}" class="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer">${isApproved ? 'Dismiss' : 'Cancel'}</button>
+                  </div>
+                  <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black ${pillCls}">
+                    ${statusText}
+                  </div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                    📍 ${ParentHomePage.escapeHtml(r.parent_address || 'Address from profile')} • 📞 ${ParentHomePage.escapeHtml(r.parent_phone || '-')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
   }
 
   static async openAddChildModal() {
@@ -1617,6 +1757,13 @@ class ParentHomePage {
           <button type="submit" id="modal-child-submit-btn" class="cr-btn cr-btn-primary w-full py-2.5 text-xs font-bold mt-2 cursor-pointer">
             Save Student
           </button>
+
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-center">Not decided van yet?</div>
+            <button type="button" id="modal-send-van-req-btn" style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:10px 14px;border-radius:12px;background:linear-gradient(135deg,#0f766e 0%,#0d9488 100%);color:#ffffff;font-weight:800;font-size:12px;border:1px solid rgba(94,234,212,0.4);border-bottom:3px solid #115e59;cursor:pointer;" class="active:scale-[0.98] transition">
+              <span>📩</span><span>Not Decided Van? Send Request to All Drivers</span>
+            </button>
+          </div>
         </form>
       </div>
     `;
@@ -1726,6 +1873,33 @@ class ParentHomePage {
         selectedPill.classList.add('hidden');
         renderVanList();
         searchInput.focus();
+      };
+    }
+
+    const sendReqBtn = modal.querySelector('#modal-send-van-req-btn');
+    if (sendReqBtn) {
+      sendReqBtn.onclick = async () => {
+        const name = modal.querySelector('#modal-child-name').value.trim();
+        const nameParts = name.split(/\s+/).filter(Boolean);
+        if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[1].length < 2) {
+          return window.showToast('Please enter the student\'s full name (both first and last name, e.g. Rahul Sharma)', 'error');
+        }
+        sendReqBtn.disabled = true;
+        sendReqBtn.textContent = 'Sending Request to Drivers...';
+        try {
+          const res = await window.api.request('/api/van-requests', {
+            method: 'POST',
+            body: JSON.stringify({ child_name: name })
+          });
+          ParentHomePage.activeBoardTab = 'requests';
+          window.showToast(res.message || 'Request sent to all drivers!', 'success');
+          modal.remove();
+          window.location.reload();
+        } catch (err) {
+          window.showToast(err.message || 'Failed to send request', 'error');
+          sendReqBtn.disabled = false;
+          sendReqBtn.innerHTML = '<span>📩</span><span>Not Decided Van? Send Request to All Drivers</span>';
+        }
       };
     }
 

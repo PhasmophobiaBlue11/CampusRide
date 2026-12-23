@@ -28,6 +28,8 @@ class DriverHomePage {
   static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied' | 'error'
   static gpsErrorMsg = '';
   static hasAttachedSSE = false;
+  static vanRequests = [];
+  static pendingRequestsCount = 0;
 
   static updateGpsBadgeUI() {
     const badgeEl = document.getElementById('driver-gps-lock-pill');
@@ -742,9 +744,15 @@ class DriverHomePage {
                   <p class="text-xs text-slate-500 truncate">${DriverHomePage.tripMode === 'morning' ? 'Home → School' : 'School → Home'}</p>
                 </div>
               </div>
-              <button type="button" id="driver-refresh-students-btn" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
-                🔄 Refresh
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="driver-open-requests-btn" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer shrink-0 flex items-center gap-1 shadow-sm">
+                  <span>📩</span><span>Requests</span>
+                  ${DriverHomePage.pendingRequestsCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">${DriverHomePage.pendingRequestsCount}</span>` : ''}
+                </button>
+                <button type="button" id="driver-refresh-students-btn" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                  🔄 Refresh
+                </button>
+              </div>
             </div>
 
             <div id="driver-trip-bulk-panel">
@@ -791,9 +799,15 @@ class DriverHomePage {
               </div>
             </div>
 
-            <button type="button" id="driver-refresh-students-btn" class="cr-btn cr-btn-secondary text-sm font-bold py-2.5 px-4 shrink-0 cursor-pointer">
-              🔄 Refresh List
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="driver-open-requests-btn" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-black cursor-pointer shrink-0 flex items-center gap-1.5 shadow-sm">
+                <span>📩</span><span>Van Requests</span>
+                ${DriverHomePage.pendingRequestsCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">${DriverHomePage.pendingRequestsCount}</span>` : ''}
+              </button>
+              <button type="button" id="driver-refresh-students-btn" class="cr-btn cr-btn-secondary text-sm font-bold py-2.5 px-4 shrink-0 cursor-pointer">
+                🔄 Refresh List
+              </button>
+            </div>
           </div>
 
           <div id="driver-trip-bulk-panel">
@@ -893,6 +907,7 @@ class DriverHomePage {
     }
     DriverHomePage.isCampusPresent = isCampusPresent;
     DriverHomePage.cachedStudents = students;
+    await DriverHomePage.fetchVanRequests();
 
     return `<div id="driver-home-root">${DriverHomePage.buildConsoleHtml(user)}</div>`;
   }
@@ -1386,6 +1401,11 @@ class DriverHomePage {
       };
     }
 
+    const reqBtn = document.getElementById('driver-open-requests-btn');
+    if (reqBtn) {
+      reqBtn.onclick = () => DriverHomePage.openVanRequestsModal();
+    }
+
     const refreshBtn = document.getElementById('driver-refresh-students-btn');
     if (refreshBtn) {
       refreshBtn.onclick = async () => {
@@ -1415,6 +1435,19 @@ class DriverHomePage {
       DriverHomePage.hasAttachedSSE = true;
       window.api.connectSSE();
 
+      window.api.on('van_request_created', (payload) => {
+        DriverHomePage.fetchVanRequests().then(() => {
+          DriverHomePage.updateRequestsBtnBadge();
+          window.showToast(`📩 New Van Request: ${payload && payload.child_name ? payload.child_name : 'Student'}`, 'info');
+        });
+      });
+
+      window.api.on('van_request_updated', () => {
+        DriverHomePage.fetchVanRequests().then(() => {
+          DriverHomePage.updateRequestsBtnBadge();
+        });
+      });
+
       window.api.on('journey_ended', (payload) => {
         if (!payload || (DriverHomePage.currentVanId && payload.vanId !== DriverHomePage.currentVanId)) return;
         DriverHomePage.journeyActive = false;
@@ -1436,6 +1469,160 @@ class DriverHomePage {
         }
       });
     }
+  }
+
+  static async fetchVanRequests() {
+    try {
+      const res = await window.api.request('/api/van-requests');
+      const list = Array.isArray(res && res.requests) ? res.requests : [];
+      DriverHomePage.vanRequests = list;
+      DriverHomePage.pendingRequestsCount = list.filter(r => r.status === 'pending' && r.my_response === 'pending').length;
+    } catch {}
+  }
+
+  static updateRequestsBtnBadge() {
+    const btn = document.getElementById('driver-open-requests-btn');
+    if (!btn) return;
+    const isMobile = Boolean(window.CAMPUSRIDE_MOBILE_MODE);
+    const cnt = DriverHomePage.pendingRequestsCount || 0;
+    btn.innerHTML = `<span>📩</span><span>${isMobile ? 'Requests' : 'Van Requests'}</span>${cnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">${cnt}</span>` : ''}`;
+  }
+
+  static async openVanRequestsModal() {
+    await DriverHomePage.fetchVanRequests();
+    DriverHomePage.updateRequestsBtnBadge();
+
+    const old = document.getElementById('driver-van-requests-modal');
+    if (old) old.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'driver-van-requests-modal';
+    modal.className = 'fixed inset-0 z-[92] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in';
+
+    const renderList = () => {
+      const list = DriverHomePage.vanRequests || [];
+      if (list.length === 0) {
+        return `
+          <div class="text-center py-8 text-slate-400 text-xs space-y-1">
+            <div class="text-3xl">📩</div>
+            <div class="font-bold text-slate-600 dark:text-slate-300">No ride requests right now</div>
+            <div>When parents without a van send a request, it will appear here.</div>
+          </div>
+        `;
+      }
+      return list.map(r => {
+        const isPendingForMe = r.status === 'pending' && r.my_response === 'pending';
+        const lat = Number(r.address_lat);
+        const lng = Number(r.address_lng);
+        const hasPin = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+        const addrText = (r.parent_address || '').trim();
+        const navUrl = hasPin
+          ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`
+          : (addrText ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addrText)}&travelmode=driving` : '');
+        const statusBadge = r.my_response === 'approved'
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">✅ Approved by You</span>'
+          : (r.my_response === 'declined'
+            ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black">✕ Declined by You</span>'
+            : (r.status === 'approved'
+              ? `<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-black">Taken by ${DriverHomePage.escapeHtml(r.approved_van_label || 'Another Van')}</span>`
+              : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">⏳ Needs Response</span>'));
+
+        return `
+          <div class="p-3.5 rounded-2xl border ${isPendingForMe ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'} space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-black text-sm text-slate-900 dark:text-white">${DriverHomePage.escapeHtml(r.child_name)}</div>
+                <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">Parent: ${DriverHomePage.escapeHtml(r.parent_name || 'Parent')}</div>
+              </div>
+              ${statusBadge}
+            </div>
+            <div class="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <div>📍 ${DriverHomePage.escapeHtml(addrText || (hasPin ? 'Exact GPS Pin Saved' : 'Address not provided'))}</div>
+              <div>📞 ${DriverHomePage.escapeHtml(r.parent_phone || 'Not provided')}</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              ${r.parent_phone ? `<a href="tel:${DriverHomePage.escapeHtml(r.parent_phone)}" class="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white text-[11px] font-bold no-underline">📞 Call</a>` : ''}
+              ${navUrl ? `<a href="${navUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold no-underline">🗺️ View Location</a>` : ''}
+              ${isPendingForMe ? `
+                <button type="button" data-req-approve="${DriverHomePage.escapeHtml(r.id)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer">✓ Approve</button>
+                <button type="button" data-req-decline="${DriverHomePage.escapeHtml(r.id)}" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black cursor-pointer">✕ Decline</button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    const rebuildContent = () => {
+      modal.innerHTML = `
+        <div class="cr-card w-full max-w-lg max-h-[88vh] flex flex-col p-5 bg-white dark:bg-slate-900 space-y-3 animate-scale-up">
+          <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">📩</span>
+              <div>
+                <h3 class="font-black text-base text-slate-900 dark:text-white">Parent Van Requests</h3>
+                <p class="text-[11px] text-slate-500">Approve to add student to your van, or decline</p>
+              </div>
+            </div>
+            <button type="button" id="close-driver-req-modal" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="overflow-y-auto space-y-2.5 pr-1 flex-1">
+            ${renderList()}
+          </div>
+        </div>
+      `;
+      modal.querySelector('#close-driver-req-modal').onclick = () => modal.remove();
+
+      modal.querySelectorAll('button[data-req-approve]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-req-approve');
+          btn.disabled = true;
+          btn.textContent = 'Approving...';
+          try {
+            const res = await window.api.request(`/api/van-requests/${id}/respond`, {
+              method: 'POST',
+              body: JSON.stringify({ action: 'approve' })
+            });
+            window.showToast(res.message || 'Student approved and added!', 'success');
+            await Promise.all([
+              DriverHomePage.fetchVanRequests(),
+              DriverHomePage.refreshStudentsFromServer({ silentTransition: true })
+            ]);
+            DriverHomePage.updateRequestsBtnBadge();
+            rebuildContent();
+          } catch (err) {
+            window.showToast(err.message || 'Could not approve request', 'error');
+            btn.disabled = false;
+            btn.textContent = '✓ Approve';
+          }
+        };
+      });
+
+      modal.querySelectorAll('button[data-req-decline]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.getAttribute('data-req-decline');
+          btn.disabled = true;
+          btn.textContent = 'Declining...';
+          try {
+            await window.api.request(`/api/van-requests/${id}/respond`, {
+              method: 'POST',
+              body: JSON.stringify({ action: 'decline' })
+            });
+            window.showToast('Request declined.', 'info');
+            await DriverHomePage.fetchVanRequests();
+            DriverHomePage.updateRequestsBtnBadge();
+            rebuildContent();
+          } catch (err) {
+            window.showToast(err.message || 'Could not decline request', 'error');
+            btn.disabled = false;
+            btn.textContent = '✕ Decline';
+          }
+        };
+      });
+    };
+
+    document.body.appendChild(modal);
+    rebuildContent();
   }
 }
 

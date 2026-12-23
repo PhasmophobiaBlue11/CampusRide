@@ -589,6 +589,11 @@ function syncBackupToFirebase(backup) {
       backup.van_trip_state.forEach(vts => { if (vts && vts.van_id) vtsMap[vts.van_id] = vts; });
       pushToFirebase('van_trip_state', vtsMap, 'PATCH');
     }
+    if (Array.isArray(backup.van_requests) && backup.van_requests.length > 0) {
+      const vrMap = {};
+      backup.van_requests.forEach(vr => { if (vr && vr.id) vrMap[vr.id] = vr; });
+      pushToFirebase('van_requests', vrMap, 'PATCH');
+    }
     // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
     // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
   } catch (e) {}
@@ -611,6 +616,7 @@ function saveBackupJson() {
       van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       student_logs: db.prepare('SELECT * FROM student_transit_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       van_trip_state: db.prepare('SELECT * FROM van_trip_state').all(),
+      van_requests: db.prepare('SELECT * FROM van_requests').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
     fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
@@ -720,6 +726,25 @@ function restoreBackupJson() {
       `);
       for (const s of data.staff_requests) {
         insertStaff.run(s.id, s.user_id || null, s.full_name, s.email, s.phone, s.status || 'pending', s.notes || '', s.is_admin || 0, s.created_at || new Date().toISOString());
+      }
+    }
+
+    // Restore van requests
+    if (Array.isArray(data.van_requests)) {
+      const insertVr = db.prepare(`
+        INSERT OR IGNORE INTO van_requests (id, parent_id, parent_name, parent_phone, parent_address, address_lat, address_lng, child_name, status, approved_van_id, approved_van_label, approved_driver_name, declined_van_ids, total_drivers, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const vr of data.van_requests) {
+        if (vr && vr.id && !isDeleted(vr.id) && !isDeleted(vr.parent_id)) {
+          insertVr.run(
+            vr.id, vr.parent_id, vr.parent_name || '', vr.parent_phone || '', vr.parent_address || '',
+            vr.address_lat || 0, vr.address_lng || 0, vr.child_name || '', vr.status || 'pending',
+            vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
+            typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
+            vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
+          );
+        }
       }
     }
 
@@ -852,7 +877,7 @@ async function restoreFromFirebase() {
   }
 
   // 2. Fetch remaining collections in parallel
-  const [logsMap, studentLogsMap, pushSubsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap, vanTripStateMap] = await Promise.all([
+  const [logsMap, studentLogsMap, pushSubsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap, vanTripStateMap, vanRequestsMap] = await Promise.all([
     fetchEndpoint('van_logs'),
     fetchEndpoint('student_logs'),
     fetchEndpoint('push_subscriptions'),
@@ -861,7 +886,8 @@ async function restoreFromFirebase() {
     fetchEndpoint('parents'),
     fetchEndpoint('children'),
     fetchEndpoint('drivers'),
-    fetchEndpoint('van_trip_state')
+    fetchEndpoint('van_trip_state'),
+    fetchEndpoint('van_requests')
   ]);
 
   if (logsMap) {
@@ -1048,6 +1074,32 @@ async function restoreFromFirebase() {
           vts.journey_phase || null,
           vts.journey_started_at || null,
           vts.journey_ended_at || null
+        );
+      }
+    }
+  }
+
+  if (vanRequestsMap) {
+    const upsertVr = db.prepare(`
+      INSERT INTO van_requests (id, parent_id, parent_name, parent_phone, parent_address, address_lat, address_lng, child_name, status, approved_van_id, approved_van_label, approved_driver_name, declined_van_ids, total_drivers, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        status = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.status ELSE van_requests.status END,
+        approved_van_id = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_id ELSE van_requests.approved_van_id END,
+        approved_van_label = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_label ELSE van_requests.approved_van_label END,
+        approved_driver_name = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_driver_name ELSE van_requests.approved_driver_name END,
+        declined_van_ids = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.declined_van_ids ELSE van_requests.declined_van_ids END,
+        total_drivers = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.total_drivers ELSE van_requests.total_drivers END,
+        updated_at = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.updated_at ELSE van_requests.updated_at END
+    `);
+    for (const vr of Object.values(vanRequestsMap)) {
+      if (vr && vr.id && !isDeleted(vr.id) && !isDeleted(vr.parent_id)) {
+        upsertVr.run(
+          vr.id, vr.parent_id, vr.parent_name || '', vr.parent_phone || '', vr.parent_address || '',
+          vr.address_lat || 0, vr.address_lng || 0, vr.child_name || '', vr.status || 'pending',
+          vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
+          typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
+          vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
         );
       }
     }
@@ -1255,6 +1307,25 @@ function initDatabase() {
       notes TEXT,
       is_admin INTEGER DEFAULT 0,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS van_requests (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT NOT NULL,
+      parent_name TEXT,
+      parent_phone TEXT,
+      parent_address TEXT,
+      address_lat REAL DEFAULT 0,
+      address_lng REAL DEFAULT 0,
+      child_name TEXT NOT NULL,
+      status TEXT DEFAULT 'pending', -- 'pending' | 'approved' | 'declined' | 'cancelled'
+      approved_van_id TEXT,
+      approved_van_label TEXT,
+      approved_driver_name TEXT,
+      declined_van_ids TEXT DEFAULT '[]',
+      total_drivers INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -3128,7 +3199,33 @@ const server = http.createServer(async (req, res) => {
 
       // DRIVERS & STAFF REGISTRY: List all (Natural numeric sort: Van 1, Van 2, ... Van 10)
       if (pathname === '/api/drivers' && req.method === 'GET') {
-        reconcileDriverAccountsToRegistry(true);
+        if (vanRequestsMap) {
+    const upsertVr = db.prepare(`
+      INSERT INTO van_requests (id, parent_id, parent_name, parent_phone, parent_address, address_lat, address_lng, child_name, status, approved_van_id, approved_van_label, approved_driver_name, declined_van_ids, total_drivers, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        status = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.status ELSE van_requests.status END,
+        approved_van_id = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_id ELSE van_requests.approved_van_id END,
+        approved_van_label = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_label ELSE van_requests.approved_van_label END,
+        approved_driver_name = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_driver_name ELSE van_requests.approved_driver_name END,
+        declined_van_ids = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.declined_van_ids ELSE van_requests.declined_van_ids END,
+        total_drivers = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.total_drivers ELSE van_requests.total_drivers END,
+        updated_at = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.updated_at ELSE van_requests.updated_at END
+    `);
+    for (const vr of Object.values(vanRequestsMap)) {
+      if (vr && vr.id && !isDeleted(vr.id) && !isDeleted(vr.parent_id)) {
+        upsertVr.run(
+          vr.id, vr.parent_id, vr.parent_name || '', vr.parent_phone || '', vr.parent_address || '',
+          vr.address_lat || 0, vr.address_lng || 0, vr.child_name || '', vr.status || 'pending',
+          vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
+          typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
+          vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
+        );
+      }
+    }
+  }
+
+  reconcileDriverAccountsToRegistry(true);
         const type = urlObj.searchParams.get('type');
         let query = 'SELECT * FROM drivers';
         const params = [];
@@ -5146,6 +5243,219 @@ const server = http.createServer(async (req, res) => {
         broadcastEvent('parent_address_updated', { userId: user.id });
         saveBackupJson();
         return sendJson(res, 200, { success: true, address: String(address || '').trim(), lat: numLat, lng: numLng });
+      }
+
+      // VAN REQUESTS: List requests (Parent sees their own with driver counts; Driver sees open/responded requests)
+      if (pathname === '/api/van-requests' && req.method === 'GET') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        reconcileDriverAccountsToRegistry(false);
+        const totalDriversRow = db.prepare("SELECT COUNT(*) as cnt FROM drivers WHERE type = 'van'").get();
+        const currentDriverCount = Number(totalDriversRow && totalDriversRow.cnt) || 0;
+
+        if (user.driverProfile && !user.parentProfile) {
+          const myVanId = user.driverProfile.selected_van_id || '';
+          const rows = db.prepare("SELECT * FROM van_requests WHERE status != 'cancelled' ORDER BY created_at DESC LIMIT 100").all();
+          const enriched = rows.map(r => {
+            let declinedIds = [];
+            try { declinedIds = JSON.parse(r.declined_van_ids || '[]'); } catch {}
+            if (!Array.isArray(declinedIds)) declinedIds = [];
+            const iDeclined = myVanId ? declinedIds.includes(myVanId) : false;
+            const iApproved = Boolean(myVanId && r.approved_van_id === myVanId);
+            return {
+              ...r,
+              declined_van_ids: declinedIds,
+              my_response: iApproved ? 'approved' : iDeclined ? 'declined' : (r.status === 'approved' ? 'taken' : 'pending')
+            };
+          });
+          return sendJson(res, 200, { requests: enriched, totalDrivers: currentDriverCount });
+        }
+
+        const rows = db.prepare("SELECT * FROM van_requests WHERE parent_id = ? AND status != 'cancelled' ORDER BY created_at DESC").all(user.id);
+        const enriched = rows.map(r => {
+          let declinedIds = [];
+          try { declinedIds = JSON.parse(r.declined_van_ids || '[]'); } catch {}
+          if (!Array.isArray(declinedIds)) declinedIds = [];
+          const total = Math.max(currentDriverCount, Number(r.total_drivers) || 0, declinedIds.length);
+          const declinedCount = declinedIds.length;
+          const pendingCount = r.status === 'pending' ? Math.max(0, total - declinedCount) : 0;
+          return {
+            ...r,
+            declined_van_ids: declinedIds,
+            declinedCount,
+            pendingCount,
+            totalDrivers: total
+          };
+        });
+        return sendJson(res, 200, { requests: enriched, totalDrivers: currentDriverCount });
+      }
+
+      // VAN REQUESTS: Parent broadcasts a ride request to all drivers
+      if (pathname === '/api/van-requests' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req);
+        const childName = String(body.child_name || body.name || '').trim();
+        const nameParts = childName.split(/\s+/).filter(Boolean);
+        if (nameParts.length < 2 || nameParts[0].length < 2 || nameParts[1].length < 2) {
+          return sendError(res, 400, "Please enter the student's full name (both first and last name, e.g. Rahul Sharma).");
+        }
+
+        // Enforce max 5 children limit
+        const existingChildrenCount = db.prepare('SELECT COUNT(*) as cnt FROM children WHERE parent_id = ?').get(user.id);
+        if (existingChildrenCount && existingChildrenCount.cnt >= 5) {
+          return sendError(res, 400, 'Maximum of 5 children allowed per parent account.');
+        }
+
+        reconcileDriverAccountsToRegistry(false);
+        const allVans = db.prepare("SELECT id, label, driver_name FROM drivers WHERE type = 'van'").all();
+        const totalDrivers = allVans.length;
+        if (totalDrivers === 0) {
+          return sendError(res, 400, 'No campus van drivers are registered yet.');
+        }
+
+        const par = db.prepare('SELECT * FROM parents WHERE user_id = ?').get(user.id) || {};
+        const parentName = (par.name || user.display_name || user.username || 'Parent').trim();
+        const parentPhone = (par.phone || user.phone || '').trim();
+        const parentAddress = String(body.address || par.address || '').trim();
+        const addrLat = Number.isFinite(Number(par.address_lat)) ? Number(par.address_lat) : 0;
+        const addrLng = Number.isFinite(Number(par.address_lng)) ? Number(par.address_lng) : 0;
+
+        const id = generateId('vreq');
+        const now = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO van_requests (id, parent_id, parent_name, parent_phone, parent_address, address_lat, address_lng, child_name, status, approved_van_id, approved_van_label, approved_driver_name, declined_van_ids, total_drivers, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL, '[]', ?, ?, ?)
+        `).run(id, user.id, parentName, parentPhone, parentAddress, addrLat, addrLng, childName, totalDrivers, now, now);
+
+        const created = db.prepare('SELECT * FROM van_requests WHERE id = ?').get(id);
+        pushToFirebase(`van_requests/${id}`, created);
+        broadcastEvent('van_request_created', { id, child_name: childName, parent_name: parentName });
+        saveBackupJson();
+
+        // Notify all driver accounts
+        try {
+          const driverUsers = db.prepare("SELECT DISTINCT user_id FROM driver_profiles WHERE user_id IS NOT NULL").all().map(r => r.user_id);
+          if (driverUsers.length > 0) {
+            dispatchWebPushToUsers(driverUsers, {
+              title: '📩 New Van Ride Request',
+              body: `${childName} (${parentAddress || 'Address on profile'}) • Parent: ${parentName}`,
+              tag: `vreq-${id}`,
+              eventType: 'van_request',
+              url: '/driver.html'
+            }).catch(() => {});
+          }
+        } catch {}
+
+        return sendJson(res, 201, {
+          success: true,
+          request: { ...created, declined_van_ids: [], declinedCount: 0, pendingCount: totalDrivers, totalDrivers },
+          message: `Request sent to ${totalDrivers} driver${totalDrivers === 1 ? '' : 's'}!`
+        });
+      }
+
+      // VAN REQUESTS: Driver approves or declines a request
+      if (pathname.startsWith('/api/van-requests/') && pathname.endsWith('/respond') && req.method === 'POST') {
+        if (!user || !user.driverProfile) return sendError(res, 403, 'Driver access required.');
+        const reqId = pathname.slice('/api/van-requests/'.length, -'/respond'.length).trim();
+        const body = await readJsonBody(req);
+        const action = String(body.action || '').toLowerCase();
+        if (action !== 'approve' && action !== 'decline') {
+          return sendError(res, 400, 'Invalid action. Use approve or decline.');
+        }
+
+        const vr = db.prepare('SELECT * FROM van_requests WHERE id = ?').get(reqId);
+        if (!vr) return sendError(res, 404, 'Request not found.');
+        if (vr.status === 'cancelled') return sendError(res, 400, 'This request was cancelled by the parent.');
+
+        const vanId = user.driverProfile.selected_van_id;
+        const vanRow = vanId ? db.prepare('SELECT id, label, driver_name FROM drivers WHERE id = ?').get(vanId) : null;
+        const vanLabel = (vanRow && vanRow.label) || user.driverProfile.selected_van_label || 'Van';
+        const driverName = (vanRow && vanRow.driver_name) || user.display_name || user.username || 'Driver';
+        const now = new Date().toISOString();
+
+        if (action === 'approve') {
+          if (vr.status === 'approved' && vr.approved_van_id !== vanId) {
+            return sendError(res, 409, `Already accepted by ${vr.approved_van_label || 'another driver'}.`);
+          }
+          if (vr.status !== 'approved') {
+            // Add student automatically to this driver's van
+            const existingChild = db.prepare('SELECT id FROM children WHERE parent_id = ? AND lower(trim(name)) = lower(trim(?))').get(vr.parent_id, vr.child_name);
+            if (!existingChild) {
+              const childId = generateId('chd');
+              db.prepare('INSERT INTO children (id, parent_id, name, van_id, van_label, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(childId, vr.parent_id, vr.child_name, vanId, vanLabel, now);
+              pushToFirebase(`children/${childId}`, {
+                id: childId, parent_id: vr.parent_id, name: vr.child_name, van_id: vanId, van_label: vanLabel, created_at: now
+              });
+            } else {
+              db.prepare('UPDATE children SET van_id = ?, van_label = ? WHERE id = ?').run(vanId, vanLabel, existingChild.id);
+            }
+
+            db.prepare(`
+              UPDATE van_requests
+              SET status = 'approved', approved_van_id = ?, approved_van_label = ?, approved_driver_name = ?, updated_at = ?
+              WHERE id = ?
+            `).run(vanId, vanLabel, driverName, now, reqId);
+          }
+
+          const updated = db.prepare('SELECT * FROM van_requests WHERE id = ?').get(reqId);
+          pushToFirebase(`van_requests/${reqId}`, updated);
+          broadcastEvent('van_request_updated', { id: reqId, status: 'approved', vanId, vanLabel, parentId: vr.parent_id });
+          broadcastEvent('child_added', { parentId: vr.parent_id, vanId });
+          saveBackupJson();
+
+          // Notify Parent
+          dispatchWebPushToUsers([vr.parent_id], {
+            title: `✅ Van Request Accepted (${vanLabel})`,
+            body: `${driverName} (${vanLabel}) accepted your request for ${vr.child_name}!`,
+            tag: `vreq-acc-${reqId}`,
+            eventType: 'van_request_approved',
+            url: '/parent.html'
+          }).catch(() => {});
+
+          return sendJson(res, 200, { success: true, request: updated, message: `Approved! ${vr.child_name} added to ${vanLabel}.` });
+        }
+
+        // Decline
+        if (vr.status === 'approved') {
+          return sendError(res, 409, `Already accepted by ${vr.approved_van_label || 'another driver'}.`);
+        }
+        let declinedIds = [];
+        try { declinedIds = JSON.parse(vr.declined_van_ids || '[]'); } catch {}
+        if (!Array.isArray(declinedIds)) declinedIds = [];
+        if (vanId && !declinedIds.includes(vanId)) {
+          declinedIds.push(vanId);
+        }
+        const totalDriversRow = db.prepare("SELECT COUNT(*) as cnt FROM drivers WHERE type = 'van'").get();
+        const total = Math.max(Number(totalDriversRow && totalDriversRow.cnt) || 0, Number(vr.total_drivers) || 0);
+        const nextStatus = (total > 0 && declinedIds.length >= total) ? 'declined' : 'pending';
+
+        db.prepare(`
+          UPDATE van_requests
+          SET status = ?, declined_van_ids = ?, total_drivers = ?, updated_at = ?
+          WHERE id = ?
+        `).run(nextStatus, JSON.stringify(declinedIds), total, now, reqId);
+
+        const updated = db.prepare('SELECT * FROM van_requests WHERE id = ?').get(reqId);
+        pushToFirebase(`van_requests/${reqId}`, updated);
+        broadcastEvent('van_request_updated', { id: reqId, status: nextStatus, parentId: vr.parent_id });
+        saveBackupJson();
+
+        return sendJson(res, 200, { success: true, request: updated, message: 'Request declined.' });
+      }
+
+      // VAN REQUESTS: Parent deletes/cancels a request
+      if (pathname.startsWith('/api/van-requests/') && req.method === 'DELETE') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const reqId = pathname.slice('/api/van-requests/'.length).trim();
+        const vr = db.prepare('SELECT * FROM van_requests WHERE id = ?').get(reqId);
+        if (!vr) return sendError(res, 404, 'Request not found.');
+        if (vr.parent_id !== user.id && user.role !== 'admin') return sendError(res, 403, 'Forbidden');
+
+        markEntityDeleted(reqId, 'van_request');
+        deleteFromFirebase(`van_requests/${reqId}`);
+        db.prepare('DELETE FROM van_requests WHERE id = ?').run(reqId);
+        broadcastEvent('van_request_updated', { id: reqId, status: 'deleted', parentId: vr.parent_id });
+        saveBackupJson();
+        return sendJson(res, 200, { success: true });
       }
 
       return sendError(res, 404, 'API endpoint not found');
