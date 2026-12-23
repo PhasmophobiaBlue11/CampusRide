@@ -345,7 +345,70 @@ const DICTIONARY = {
     "Afternoon Trip": "दुपारची फेरी",
     "Live Driver Fleet Map": "थेट चालक फ्लीट नकाशा",
     "Live Van Location Tracker": "थेट व्हॅन स्थान ट्रॅकर",
-    "Show Gate Pass QR": "गेट पास QR दाखवा"
+    "Show Gate Pass QR": "गेट पास QR दाखवा",
+    // StaffHome, Scanner, Directory, Map, Van Requests
+    "Scan driver and staff pass QRs with auto-alternation check.": "स्वयंचलित तपासणीसह चालक आणि कर्मचारी पास QR स्कॅन करा.",
+    "Scan driver info QR to verify if van arrived, left, or not yet entered.": "व्हॅन आली, गेली किंवा अजून आली नाही हे तपासण्यासाठी चालक माहिती QR स्कॅन करा.",
+    "View real-time GPS location of every driver & transit van on the campus map.": "कॅम्पस नकाशावर प्रत्येक चालक आणि व्हॅनचे थेट GPS स्थान पहा.",
+    "Separated audit logs for Drivers & Staff (Entry/Exit and Journeys).": "चालक आणि कर्मचाऱ्यांसाठी स्वतंत्र नोंदी (प्रवेश/निर्गमन आणि प्रवास).",
+    "Live GPS": "थेट GPS",
+    "LIVE GPS": "थेट GPS",
+    "TIME": "वेळ",
+    "ENTITY": "प्रकार",
+    "NAME": "नाव",
+    "EVENT": "घटना",
+    "GATE / OPERATOR": "गेट / ऑपरेटर",
+    "ENTRY": "प्रवेश",
+    "EXIT": "निर्गमन",
+    "Campus Staff Desk": "कॅम्पस कर्मचारी डेस्क",
+    "Switch Cam": "कॅमेरा बदला",
+    "Skip Alarm: ON": "स्किप अलार्म: चालू",
+    "Skip Alarm: OFF": "स्किप अलार्म: बंद",
+    "Pause": "थांबवा",
+    "Resume": "पुन्हा सुरू करा",
+    "Camera:": "कॅमेरा:",
+    "Works at any tilt angle & glossy/reflective cards • Use ⚡ Auto for non-stop Entry & Exit": "कोणत्याही कोनात काम करते • अखंड प्रवेश आणि निर्गमनासाठी ⚡ ऑटो वापरा",
+    "Manual Entry / Exit": "मॅन्युअल प्रवेश / निर्गमन",
+    "Mark Entry": "प्रवेश नोंदवा",
+    "Mark Exit": "निर्गमन नोंदवा",
+    "Directions": "दिशा",
+    "Call": "कॉल",
+    "Address:": "पत्ता:",
+    "Not set yet": "अजून सेट केलेला नाही",
+    "Exact GPS Pin Saved": "अचूक GPS पिन जतन केले आहे",
+    "Recenter": "पुन्हा केंद्रित करा",
+    "🎯 Recenter": "🎯 पुन्हा केंद्रित करा",
+    "Fit All Vans": "सर्व व्हॅन पहा",
+    "🌐 Fit All Vans": "🌐 सर्व व्हॅन पहा",
+    "Streets": "रस्ते",
+    "🗺️ Streets": "🗺️ रस्ते",
+    "Satellite": "सॅटेलाइट",
+    "🛰️ Satellite": "🛰️ सॅटेलाइट",
+    "Bhavans School": "भवन्स शाळा",
+    "🏫 Bhavans School": "🏫 भवन्स शाळा",
+    "Van Requests": "व्हॅन विनंत्या",
+    "Requests": "विनंत्या",
+    "Journey & Gate Alerts": "प्रवास आणि गेट सूचना",
+    "Van Ride Requests Board": "व्हॅन राइड विनंती फलक",
+    "Live status across all campus van drivers": "सर्व कॅम्पस व्हॅन चालकांमधील थेट स्थिती",
+    "Parent Van Requests": "पालक व्हॅन विनंत्या",
+    "Approve to add student to your van, or decline": "तुमच्या व्हॅनमध्ये विद्यार्थी जोडण्यासाठी मंजूर करा किंवा नाकारा",
+    "✓ Approve": "✓ मंजूर करा",
+    "✕ Decline": "✕ नाकारा",
+    "View Location": "स्थान पहा",
+    "🗺️ View Location": "🗺️ स्थान पहा",
+    "Not Decided Van? Send Request to All Drivers": "व्हॅन ठरली नाही? सर्व चालकांना विनंती पाठवा",
+    "Not decided van yet?": "अजून व्हॅन ठरली नाही का?",
+    "Navigate": "नेव्हिगेट करा",
+    "Download PC App": "PC अ‍ॅप डाउनलोड करा",
+    "Browse registered Parents, transport Drivers, and personally added Staff passes.": "नोंदणीकृत पालक, वाहतूक चालक आणि कर्मचारी पास पहा.",
+    "Parents self-registered via account registration with student pickup details.": "विद्यार्थी पिकअप तपशीलांसह स्वतः नोंदणी केलेले पालक.",
+    "Drivers are automatically added with sequential Van names upon account creation.": "खाते तयार केल्यावर चालकांची नावे आपोआप क्रमाने जोडली जातात.",
+    "Assigned Van:": "नेमलेली व्हॅन:",
+    "Unassigned": "नेमलेली नाही",
+    "Child:": "मूल:",
+    "Parent": "पालक",
+    "Gate Pass QR": "गेट पास QR"
   },
 
   hi: {
@@ -691,7 +754,70 @@ const DICTIONARY = {
     "Afternoon Trip": "दोपहर की ट्रिप",
     "Live Driver Fleet Map": "लाइव ड्राइवर फ़्लीट मैप",
     "Live Van Location Tracker": "लाइव वैन लोकेशन ट्रैकर",
-    "Show Gate Pass QR": "गेट पास QR दिखाएं"
+    "Show Gate Pass QR": "गेट पास QR दिखाएं",
+    // StaffHome, Scanner, Directory, Map, Van Requests
+    "Scan driver and staff pass QRs with auto-alternation check.": "ऑटो-अल्टरनेशन जांच के साथ ड्राइवर और स्टाफ पास QR स्कैन करें।",
+    "Scan driver info QR to verify if van arrived, left, or not yet entered.": "वैन आई, गई या अभी नहीं आई है, यह जांचने के लिए ड्राइवर जानकारी QR स्कैन करें।",
+    "View real-time GPS location of every driver & transit van on the campus map.": "कैंपस मैप पर हर ड्राइवर और वैन की लाइव GPS लोकेशन देखें।",
+    "Separated audit logs for Drivers & Staff (Entry/Exit and Journeys).": "ड्राइवर और स्टाफ के लिए अलग-अलग ऑडिट लॉग (प्रवेश/निकास और यात्रा)।",
+    "Live GPS": "लाइव GPS",
+    "LIVE GPS": "लाइव GPS",
+    "TIME": "समय",
+    "ENTITY": "प्रकार",
+    "NAME": "नाम",
+    "EVENT": "घटना",
+    "GATE / OPERATOR": "गेट / ऑपरेटर",
+    "ENTRY": "प्रवेश",
+    "EXIT": "निकास",
+    "Campus Staff Desk": "कैंपस स्टाफ डेस्क",
+    "Switch Cam": "कैमरा बदलें",
+    "Skip Alarm: ON": "स्किप अलार्म: चालू",
+    "Skip Alarm: OFF": "स्किप अलार्म: बंद",
+    "Pause": "रोकें",
+    "Resume": "फिर शुरू करें",
+    "Camera:": "कैमरा:",
+    "Works at any tilt angle & glossy/reflective cards • Use ⚡ Auto for non-stop Entry & Exit": "किसी भी एंगल पर काम करता है • लगातार प्रवेश और निकास के लिए ⚡ ऑटो का उपयोग करें",
+    "Manual Entry / Exit": "मैनुअल प्रवेश / निकास",
+    "Mark Entry": "प्रवेश दर्ज करें",
+    "Mark Exit": "निकास दर्ज करें",
+    "Directions": "दिशा",
+    "Call": "कॉल",
+    "Address:": "पता:",
+    "Not set yet": "अभी सेट नहीं किया गया",
+    "Exact GPS Pin Saved": "सटीक GPS पिन सेव किया गया",
+    "Recenter": "रीसेंटर करें",
+    "🎯 Recenter": "🎯 रीसेंटर करें",
+    "Fit All Vans": "सभी वैन देखें",
+    "🌐 Fit All Vans": "🌐 सभी वैन देखें",
+    "Streets": "सड़कें",
+    "🗺️ Streets": "🗺️ सड़कें",
+    "Satellite": "सैटेलाइट",
+    "🛰️ Satellite": "🛰️ सैटेलाइट",
+    "Bhavans School": "भवन्स स्कूल",
+    "🏫 Bhavans School": "🏫 भवन्स स्कूल",
+    "Van Requests": "वैन अनुरोध",
+    "Requests": "अनुरोध",
+    "Journey & Gate Alerts": "यात्रा और गेट अलर्ट",
+    "Van Ride Requests Board": "वैन राइड अनुरोध बोर्ड",
+    "Live status across all campus van drivers": "सभी कैंपस वैन ड्राइवरों की लाइव स्थिति",
+    "Parent Van Requests": "अभिभावक वैन अनुरोध",
+    "Approve to add student to your van, or decline": "अपनी वैन में छात्र जोड़ने के लिए स्वीकृत करें या अस्वीकार करें",
+    "✓ Approve": "✓ स्वीकृत करें",
+    "✕ Decline": "✕ अस्वीकार करें",
+    "View Location": "लोकेशन देखें",
+    "🗺️ View Location": "🗺️ लोकेशन देखें",
+    "Not Decided Van? Send Request to All Drivers": "वैन तय नहीं की? सभी ड्राइवरों को अनुरोध भेजें",
+    "Not decided van yet?": "अभी तक वैन तय नहीं की है?",
+    "Navigate": "नेविगेट करें",
+    "Download PC App": "PC ऐप डाउनलोड करें",
+    "Browse registered Parents, transport Drivers, and personally added Staff passes.": "पंजीकृत अभिभावक, ट्रांसपोर्ट ड्राइवर और स्टाफ पास देखें।",
+    "Parents self-registered via account registration with student pickup details.": "छात्र पिकअप विवरण के साथ स्वयं पंजीकृत अभिभावक।",
+    "Drivers are automatically added with sequential Van names upon account creation.": "खाता बनने पर ड्राइवर अपने आप क्रमानुसार जुड़ जाते हैं।",
+    "Assigned Van:": "आवंटित वैन:",
+    "Unassigned": "आवंटित नहीं",
+    "Child:": "बच्चा:",
+    "Parent": "अभिभावक",
+    "Gate Pass QR": "गेट पास QR"
   }
 };
 
@@ -783,7 +909,101 @@ class I18nSystem {
       const m = trimmed.match(regex);
       if (m) return fn(...m);
     }
+
+    // Transliterate remaining English names/labels (e.g., driver/staff/parent names) into Devanagari
+    if ((this.currentLang === 'mr' || this.currentLang === 'hi') && /[A-Za-z]{2,}/.test(trimmed)) {
+      return this.transliterateToDevanagari(trimmed);
+    }
     return str;
+  }
+
+  transliterateWord(word) {
+    if (!word || !/[A-Za-z]/.test(word)) return word;
+    // Preserve short acronyms/codes/plates (e.g., QR, GPS, MH, DC, AM, PM, ON, OFF, SOS, USB, PC, ID)
+    if (/^[A-Z0-9]{1,4}$/.test(word) || /^(https?:|www\.|#|\/)/i.test(word) || /@/.test(word)) return word;
+
+    const w = word.toLowerCase();
+    const digraphs = {
+      'ksh': 'क्ष', 'gya': 'ज्ञ', 'shh': 'ष',
+      'chh': 'छ', 'bh': 'भ', 'ch': 'च', 'dh': 'ध', 'gh': 'घ', 'jh': 'झ',
+      'kh': 'ख', 'ph': 'फ', 'sh': 'श', 'th': 'थ', 'ng': 'ंग', 'nk': 'ंक',
+      'ee': 'ी', 'oo': 'ू', 'aa': 'ा', 'ai': 'ै', 'au': 'ौ', 'ou': 'ौ', 'ri': 'ृ'
+    };
+    const cons = {
+      'b': 'ब', 'c': 'क', 'd': 'द', 'f': 'फ', 'g': 'ग', 'h': 'ह', 'j': 'ज',
+      'k': 'क', 'l': 'ल', 'm': 'म', 'n': 'न', 'p': 'प', 'q': 'क', 'r': 'र',
+      's': 'स', 't': 'त', 'v': 'व', 'w': 'व', 'x': 'क्स', 'y': 'य', 'z': 'ज़'
+    };
+    const initVowels = { 'a': 'अ', 'e': 'ए', 'i': 'इ', 'o': 'ओ', 'u': 'उ' };
+    const matras = { 'a': 'ा', 'e': 'े', 'i': 'ि', 'o': 'ो', 'u': 'ु' };
+
+    let out = '';
+    let i = 0;
+    let lastWasCons = false;
+
+    while (i < w.length) {
+      let matched = false;
+      for (const len of [3, 2]) {
+        const sub = w.slice(i, i + len);
+        if (digraphs[sub]) {
+          const val = digraphs[sub];
+          if (['ी', 'ू', 'ा', 'ै', 'ौ', 'ृ'].includes(val)) {
+            out += lastWasCons ? val : ({ 'ी': 'ई', 'ू': 'ऊ', 'ा': 'आ', 'ै': 'ऐ', 'ौ': 'औ', 'ृ': 'ऋ' }[val] || val);
+            lastWasCons = false;
+          } else {
+            if (lastWasCons) out += '्';
+            out += val;
+            lastWasCons = true;
+          }
+          i += len;
+          matched = true;
+          break;
+        }
+      }
+      if (matched) continue;
+
+      const ch = w[i];
+      if (initVowels[ch]) {
+        if (lastWasCons) {
+          if (ch === 'a') {
+            // inherent schwa after consonant (add ा only if word ends in a and >2 chars like Priya)
+            if (i === w.length - 1 && w.length > 2) out += 'ा';
+          } else {
+            out += matras[ch];
+          }
+        } else {
+          out += initVowels[ch];
+        }
+        lastWasCons = false;
+      } else if (cons[ch]) {
+        if (lastWasCons && i > 0) {
+          // Avoid double halant spam at end; only join clear conjuncts
+          if (i < w.length - 1) out += '्';
+        }
+        out += cons[ch];
+        lastWasCons = true;
+      } else {
+        out += word[i];
+        lastWasCons = false;
+      }
+      i++;
+    }
+    return out;
+  }
+
+  transliterateToDevanagari(text) {
+    if (!text || typeof text !== 'string') return text;
+    // Skip pure time/date/plate strings
+    if (/^\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM)?$/i.test(text.trim())) return text;
+    if (/^[A-Z]{2}\s*\d{1,2}\s*[A-Z]{1,3}\s*\d{1,4}$/i.test(text.trim())) return text;
+    return text.replace(/[A-Za-z][A-Za-z0-9'.-]*/g, (tok) => {
+      const lower = tok.toLowerCase();
+      const dict = DICTIONARY[this.currentLang];
+      const lowerDict = LOWER_DICTIONARY[this.currentLang];
+      if (dict && dict[tok]) return dict[tok];
+      if (lowerDict && lowerDict[lower]) return lowerDict[lower];
+      return this.transliterateWord(tok);
+    });
   }
 
   startObserver() {
@@ -822,11 +1042,11 @@ class I18nSystem {
             if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_SKIP;
             const parent = node.parentElement;
             if (!parent) return NodeFilter.FILTER_SKIP;
-            if (parent.closest('[data-no-i18n="1"]')) return NodeFilter.FILTER_SKIP;
             const tag = parent.tagName.toLowerCase();
-            if (tag === 'script' || tag === 'style' || tag === 'textarea' || tag === 'option' || parent.isContentEditable) {
+            if (tag === 'script' || tag === 'style' || tag === 'textarea' || parent.isContentEditable) {
               return NodeFilter.FILTER_SKIP;
             }
+            if (parent.closest('[data-no-translit="1"]')) return NodeFilter.FILTER_SKIP;
             return NodeFilter.FILTER_ACCEPT;
           }
         }
@@ -855,7 +1075,7 @@ class I18nSystem {
       }
 
       root.querySelectorAll('input[placeholder], textarea[placeholder], [title]').forEach(el => {
-        if (el.closest('[data-no-i18n="1"]')) return;
+        if (el.closest('[data-no-translit="1"]')) return;
 
         if (el.hasAttribute('placeholder')) {
           if (el.dataset.i18nOrigPh === undefined) {

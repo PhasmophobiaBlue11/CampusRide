@@ -484,15 +484,21 @@ async function dispatchWebPushToUsers(userIds, payloadObj) {
   }
 }
 
+function buildFirebaseUrl(subpath) {
+  const secret = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH_TOKEN || '').trim();
+  const base = `${FIREBASE_DB_URL}/${subpath}.json`;
+  return secret ? `${base}?auth=${encodeURIComponent(secret)}` : base;
+}
+
 function pushToFirebase(subpath, data, method = 'PUT') {
   return new Promise((resolve) => {
     try {
       const payload = JSON.stringify(data);
-      const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
+      const parsed = new URL(buildFirebaseUrl(subpath));
       const timer = setTimeout(() => resolve(false), 2500);
       const req = https.request({
         hostname: parsed.hostname,
-        path: parsed.pathname,
+        path: parsed.pathname + parsed.search,
         method: method,
         headers: {
           'Content-Type': 'application/json',
@@ -519,10 +525,10 @@ function pushToFirebase(subpath, data, method = 'PUT') {
 
 function deleteFromFirebase(subpath) {
   try {
-    const parsed = new URL(`${FIREBASE_DB_URL}/${subpath}.json`);
+    const parsed = new URL(buildFirebaseUrl(subpath));
     const req = https.request({
       hostname: parsed.hostname,
-      path: parsed.pathname,
+      path: parsed.pathname + parsed.search,
       method: 'DELETE'
     });
     req.on('error', () => {});
@@ -834,14 +840,20 @@ async function restoreFromFirebase() {
   try {
   const fetchEndpoint = (endpoint) => new Promise((resolve) => {
     try {
-      const parsed = new URL(`${FIREBASE_DB_URL}/${endpoint}.json`);
+      const parsed = new URL(buildFirebaseUrl(endpoint));
       const req = https.get(parsed, (res) => {
         let body = '';
         res.on('data', chunk => body += chunk);
         res.on('end', () => {
           try {
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+              return resolve(null);
+            }
             const data = JSON.parse(body);
-            resolve(data && typeof data === 'object' ? data : null);
+            if (!data || typeof data !== 'object' || data.error) {
+              return resolve(null);
+            }
+            resolve(data);
           } catch (e) {
             resolve(null);
           }

@@ -259,7 +259,7 @@ class StaffHomePage {
           </a>
         </div>
 
-        <!-- Quick Access Feature Grid (4 Core Cards: Pass Scanner, Info QR Scanner, Working Staffs, Daily Log Register) -->
+        <!-- Quick Access Feature Grid (4 Core Cards: Pass Scanner, Info QR Scanner, Live Driver Fleet Map, Daily Log Register) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <a href="#/entry-exit-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-emerald-500 transition">
             <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
@@ -277,12 +277,15 @@ class StaffHomePage {
             <p class="text-xs text-slate-500 dark:text-slate-400">Scan driver info QR to verify if van arrived, left, or not yet entered.</p>
           </a>
 
-          <a href="#/working-staff" class="cr-card p-5 no-underline text-inherit group hover:border-emerald-500 transition">
+          <a href="#/live-map" class="cr-card p-5 no-underline text-inherit group hover:border-emerald-500 transition">
             <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
-              👔
+              🗺️
             </div>
-            <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Working Staffs</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">View all account-based gate staff, security personnel, and active operators.</p>
+            <div class="flex items-center gap-1.5 mb-1">
+              <h3 class="font-bold text-base text-slate-900 dark:text-white">Live Driver Fleet Map</h3>
+              <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[9px] font-black uppercase">Live GPS</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">View real-time GPS location of every driver & transit van on the campus map.</p>
           </a>
 
           <a href="#/van-register" class="cr-card p-5 no-underline text-inherit group hover:border-amber-500 transition">
@@ -293,27 +296,6 @@ class StaffHomePage {
             <p class="text-xs text-slate-500 dark:text-slate-400">Separated audit logs for Drivers & Staff (Entry/Exit and Journeys).</p>
           </a>
         </div>
-
-        <!-- Live Fleet Map Access Card for Gate Staff -->
-        <a href="#/live-map" class="cr-card p-5 no-underline text-inherit border-2 border-emerald-200/80 dark:border-emerald-900/60 hover:border-emerald-500 transition group flex items-center justify-between shadow-sm hover:shadow-md bg-gradient-to-r from-emerald-50/60 via-white to-teal-50/40 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/20">
-          <div class="flex items-center gap-4">
-            <div class="w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-3xl group-hover:scale-110 transition shadow-sm shrink-0">
-              🗺️
-            </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h3 class="font-black text-base text-slate-900 dark:text-white">Live Driver Fleet Map</h3>
-                <span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider">Live GPS</span>
-              </div>
-              <p class="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                View real-time GPS location of every driver & transit van on the embedded campus map.
-              </p>
-            </div>
-          </div>
-          <div class="text-emerald-600 dark:text-emerald-400 font-black text-2xl group-hover:translate-x-1.5 transition ml-2">
-            →
-          </div>
-        </a>
 
         <!-- Recent Activity Stream with Entity Filter Tabs -->
         <div class="cr-card p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">

@@ -222,7 +222,15 @@ class DirectoriesPage {
               <div class="col-span-full cr-card p-12 text-center text-slate-400 text-xs">
                 No parent accounts registered yet.
               </div>
-            ` : parents.map(p => `
+            ` : parents.map(p => {
+              const lat = Number(p.address_lat);
+              const lng = Number(p.address_lng);
+              const hasPin = p.address_lat != null && p.address_lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+              const addrText = (p.address || '').trim();
+              const dirUrl = hasPin
+                ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`
+                : (addrText ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addrText)}&travelmode=driving` : '');
+              return `
               <div class="dir-parent-card cr-card p-5 space-y-3 border-l-4 border-l-indigo-500 flex flex-col justify-between"
                    data-name="${(p.name || '').toLowerCase()}" data-phone="${(p.phone || '').replace(/\D/g, '')}">
                 <div>
@@ -242,18 +250,27 @@ class DirectoriesPage {
                       <span class="text-slate-400">Child:</span>
                       <b>${p.children_names || '—'}</b>
                     </div>
+                    <div class="text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
+                      <span class="text-slate-400 shrink-0">📍 Address:</span>
+                      <span class="font-semibold break-words">${addrText || (hasPin ? 'Exact GPS Pin Saved' : 'Not set yet')}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-wrap">
                   ${p.phone ? `
-                    <a href="tel:${p.phone}" class="cr-btn bg-indigo-600 hover:bg-indigo-500 text-white w-full py-2 text-xs text-center font-bold flex items-center justify-center gap-1.5">
-                      <span>📞</span> <span>Call Parent (${p.phone})</span>
+                    <a href="tel:${p.phone}" class="cr-btn bg-indigo-600 hover:bg-indigo-500 text-white flex-1 py-2 px-3 text-xs text-center font-bold flex items-center justify-center gap-1.5 no-underline">
+                      <span>📞</span> <span>Call (${p.phone})</span>
+                    </a>
+                  ` : ''}
+                  ${dirUrl ? `
+                    <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" class="cr-btn bg-emerald-600 hover:bg-emerald-500 text-white py-2 px-3 text-xs text-center font-bold flex items-center justify-center gap-1 no-underline shrink-0">
+                      <span>🗺️</span> <span>Directions</span>
                     </a>
                   ` : ''}
                 </div>
               </div>
-            `).join('')}
+            `; }).join('')}
           </div>
         </div>
 

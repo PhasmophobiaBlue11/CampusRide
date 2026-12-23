@@ -1497,7 +1497,7 @@ class DriverHomePage {
 
     const modal = document.createElement('div');
     modal.id = 'driver-van-requests-modal';
-    modal.className = 'fixed inset-0 z-[92] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-fade-in';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:9990;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0.75);backdrop-filter:blur(6px);';
 
     const renderList = () => {
       const list = DriverHomePage.vanRequests || [];
@@ -1554,9 +1554,10 @@ class DriverHomePage {
     };
 
     const rebuildContent = () => {
+      const isDark = document.documentElement.classList.contains('dark');
       modal.innerHTML = `
-        <div class="cr-card w-full max-w-lg max-h-[88vh] flex flex-col p-5 bg-white dark:bg-slate-900 space-y-3 animate-scale-up">
-          <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div style="width:100%;max-width:520px;max-height:86vh;display:flex;flex-direction:column;border-radius:20px;padding:20px;background:${isDark ? '#0f172a' : '#ffffff'};color:${isDark ? '#f8fafc' : '#0f172a'};border:1px solid ${isDark ? '#1e293b' : '#e2e8f0'};box-shadow:0 24px 60px rgba(0,0,0,0.45);gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid ${isDark ? '#1e293b' : '#f1f5f9'};">
             <div class="flex items-center gap-2">
               <span class="text-xl">📩</span>
               <div>
@@ -1564,13 +1565,16 @@ class DriverHomePage {
                 <p class="text-[11px] text-slate-500">Approve to add student to your van, or decline</p>
               </div>
             </div>
-            <button type="button" id="close-driver-req-modal" class="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer">✕</button>
+            <button type="button" id="close-driver-req-modal" style="background:transparent;border:none;font-size:18px;font-weight:800;cursor:pointer;color:#94a3b8;padding:4px 8px;">✕</button>
           </div>
-          <div class="overflow-y-auto space-y-2.5 pr-1 flex-1">
+          <div style="overflow-y:auto;flex:1;padding-right:4px;" class="space-y-2.5">
             ${renderList()}
           </div>
         </div>
       `;
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
       modal.querySelector('#close-driver-req-modal').onclick = () => modal.remove();
 
       modal.querySelectorAll('button[data-req-approve]').forEach(btn => {
