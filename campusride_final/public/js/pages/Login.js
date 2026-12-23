@@ -512,17 +512,17 @@ class LoginPage {
     // SCREEN 2: STANDARD USERNAME & PASSWORD LOGIN FORM
     // -----------------------------------------------------------
     const registrationCta = isDriver ? `
-      <div class="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900/50 text-xs">
-        <span class="text-slate-600 dark:text-slate-400">New campus van driver?</span>
-        <a href="#/register-driver" class="font-bold text-amber-700 dark:text-amber-400 hover:underline block mt-1">
-          Register Vehicle & Set 4-Digit PIN →
+      <div class="p-3.5 bg-amber-50/90 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-900/50 text-xs space-y-2">
+        <span class="block text-slate-600 dark:text-slate-300 font-semibold">New campus van driver?</span>
+        <a href="#/register-driver" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#d97706 0%,#b45309 100%);color:#ffffff;font-weight:800;font-size:13px;text-decoration:none;border:1px solid rgba(251,191,36,0.45);border-bottom:4px solid #78350f;box-shadow:0 8px 18px rgba(180,83,9,0.28);" class="active:scale-[0.98] transition">
+          <span>🚌</span><span>Create Driver Account & Set 4-Digit PIN →</span>
         </a>
       </div>
     ` : isParent ? `
-      <div class="p-3 bg-indigo-50 dark:bg-indigo-950/40 rounded-xl border border-indigo-200 dark:border-indigo-900/50 text-xs">
-        <span class="text-slate-600 dark:text-slate-400">New student parent?</span>
-        <a href="#/register-parent" class="font-bold text-indigo-700 dark:text-indigo-400 hover:underline block mt-1">
-          Create Parent Account & Set 4-Digit PIN →
+      <div class="p-3.5 bg-indigo-50/90 dark:bg-indigo-950/40 rounded-2xl border border-indigo-200 dark:border-indigo-900/50 text-xs space-y-2">
+        <span class="block text-slate-600 dark:text-slate-300 font-semibold">New student parent?</span>
+        <a href="#/register-parent" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%);color:#ffffff;font-weight:800;font-size:13px;text-decoration:none;border:1px solid rgba(129,140,248,0.45);border-bottom:4px solid #1e1b4b;box-shadow:0 8px 18px rgba(67,56,202,0.28);" class="active:scale-[0.98] transition">
+          <span>👨‍👩‍👧</span><span>Create Parent Account & Set 4-Digit PIN →</span>
         </a>
       </div>
     ` : isStaff ? `

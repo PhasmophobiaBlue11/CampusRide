@@ -975,6 +975,9 @@ async function restoreFromFirebase() {
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         phone = excluded.phone,
+        address = CASE WHEN excluded.address != '' THEN excluded.address ELSE parents.address END,
+        address_lat = CASE WHEN excluded.address_lat != 0 THEN excluded.address_lat ELSE parents.address_lat END,
+        address_lng = CASE WHEN excluded.address_lng != 0 THEN excluded.address_lng ELSE parents.address_lng END,
         selected_van_id = excluded.selected_van_id,
         selected_van_label = excluded.selected_van_label
     `);
@@ -5134,6 +5137,12 @@ const server = http.createServer(async (req, res) => {
         db.prepare(`
           UPDATE parents SET address = ?, address_lat = ?, address_lng = ? WHERE user_id = ?
         `).run(String(address || '').trim(), numLat, numLng, user.id);
+        try {
+          const updatedPar = db.prepare('SELECT * FROM parents WHERE user_id = ?').get(user.id);
+          if (updatedPar && updatedPar.id) {
+            pushToFirebase(`parents/${updatedPar.id}`, updatedPar);
+          }
+        } catch (e) {}
         broadcastEvent('parent_address_updated', { userId: user.id });
         saveBackupJson();
         return sendJson(res, 200, { success: true, address: String(address || '').trim(), lat: numLat, lng: numLng });

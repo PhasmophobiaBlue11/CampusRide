@@ -891,18 +891,20 @@ class CampusHomePinPicker {
           return window.showToast && window.showToast('Geolocation is not supported by your browser', 'error');
         }
         detectBtn.disabled = true;
-        detectBtn.textContent = 'Detecting GPS...';
+        detectBtn.textContent = 'Locking High-Accuracy GPS...';
         let settled = false;
         const applyFix = (pos) => {
           if (settled) return;
           settled = true;
-          setPin(pos.coords.latitude, pos.coords.longitude, '✓ GPS Locked:');
+          const acc = Number(pos.coords.accuracy);
+          const accLabel = (Number.isFinite(acc) && acc < 1000) ? ` (±${Math.round(acc)}m)` : '';
+          setPin(pos.coords.latitude, pos.coords.longitude, `✓ GPS Locked${accLabel}:`);
           if (mapInstance) mapInstance.setView([curLat, curLng], 18);
-          if (window.showToast) window.showToast('GPS found! Drag the 🏠 pin onto your exact house gate if needed.', 'success');
+          if (window.showToast) window.showToast(`GPS locked${accLabel}! Drag the 🏠 pin onto your exact house gate if needed.`, 'success');
           detectBtn.disabled = false;
-          detectBtn.textContent = '✓ GPS Acquired';
+          detectBtn.textContent = `✓ GPS Acquired${accLabel}`;
         };
-        const onAllFailed = (err) => {
+        const onAllFailed = () => {
           if (settled) return;
           const nativePos = tryNativeBridge();
           if (nativePos) {
@@ -915,26 +917,7 @@ class CampusHomePinPicker {
           detectBtn.textContent = '📍 Detect My GPS';
         };
 
-        if (navigator.geolocation) {
-          navigator.geolocation.getCurrentPosition(
-            applyFix,
-            () => {
-              const nativePos = tryNativeBridge();
-              if (nativePos) {
-                applyFix(nativePos);
-                return;
-              }
-              navigator.geolocation.getCurrentPosition(
-                applyFix,
-                onAllFailed,
-                { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
-              );
-            },
-            { enableHighAccuracy: true, maximumAge: 2000, timeout: 7000 }
-          );
-        } else {
-          setTimeout(() => onAllFailed({ message: 'Checking native GPS' }), 800);
-        }
+        detectBestGpsPosition({ onLock: applyFix, onFail: onAllFailed });
       };
     }
 
@@ -944,6 +927,91 @@ class CampusHomePinPicker {
   }
 }
 
+function detectBestGpsPosition({ onLock, onFail }) {
+  let bestPos = null;
+  let bestAcc = Infinity;
+  let finished = false;
+  let watchId = null;
+  let settleTimer = null;
+
+  const cleanup = () => {
+    if (watchId !== null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(watchId); } catch {}
+      watchId = null;
+    }
+    if (settleTimer) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+  };
+
+  const finishWithBest = () => {
+    if (finished) return;
+    finished = true;
+    cleanup();
+    if (bestPos) {
+      onLock(bestPos);
+    } else if (window.CampusRideAndroid && typeof window.CampusRideAndroid.getNativeLocationJson === 'function') {
+      try {
+        const nl = JSON.parse(window.CampusRideAndroid.getNativeLocationJson() || '{}');
+        if (Number.isFinite(Number(nl.lat)) && Number.isFinite(Number(nl.lng)) && !(Number(nl.lat) === 0 && Number(nl.lng) === 0)) {
+          onLock({ coords: { latitude: Number(nl.lat), longitude: Number(nl.lng), accuracy: Number(nl.accuracy) || 20 } });
+          return;
+        }
+      } catch {}
+      onFail();
+    } else {
+      onFail();
+    }
+  };
+
+  const considerPos = (pos) => {
+    if (finished || !pos || !pos.coords) return;
+    const lat = Number(pos.coords.latitude);
+    const lng = Number(pos.coords.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    const acc = Number.isFinite(Number(pos.coords.accuracy)) && Number(pos.coords.accuracy) > 0
+      ? Number(pos.coords.accuracy)
+      : 100;
+    if (acc <= bestAcc) {
+      bestAcc = acc;
+      bestPos = pos;
+    }
+    // Immediate lock once true satellite GPS accuracy (<= 15m) is achieved
+    if (acc <= 15) {
+      finishWithBest();
+    }
+  };
+
+  if (navigator.geolocation) {
+    settleTimer = setTimeout(finishWithBest, 3500);
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        considerPos,
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+      navigator.geolocation.getCurrentPosition(
+        considerPos,
+        () => {
+          if (!bestPos) {
+            navigator.geolocation.getCurrentPosition(
+              considerPos,
+              () => {},
+              { enableHighAccuracy: false, maximumAge: 15000, timeout: 3000 }
+            );
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+      );
+    } catch {
+      finishWithBest();
+    }
+  } else {
+    setTimeout(finishWithBest, 800);
+  }
+}
+
 window.CampusLiveMap = CampusLiveMap;
 window.CampusHomePinPicker = CampusHomePinPicker;
-window.CampusMapUtils = { haversineKm, formatUpdatedAgo, ensureLeafletLoaded };
+window.CampusMapUtils = { haversineKm, formatUpdatedAgo, ensureLeafletLoaded, detectBestGpsPosition };

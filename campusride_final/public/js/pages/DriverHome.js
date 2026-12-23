@@ -22,6 +22,7 @@ class DriverHomePage {
   static gpsPulseTimer = null;
   static gpsFetchInFlight = false;
   static lastKnownCoords = null;
+  static lastKnownAccuracy = Infinity;
   static lastKnownAccAt = 0;
   static lastGpsSentAt = 0;
   static gpsStatus = 'idle'; // 'idle' | 'acquiring' | 'live' | 'denied' | 'error'
@@ -32,7 +33,9 @@ class DriverHomePage {
     const badgeEl = document.getElementById('driver-gps-lock-pill');
     if (badgeEl) {
       if (DriverHomePage.gpsStatus === 'live') {
-        badgeEl.textContent = '📡 GPS Live';
+        const acc = Number(DriverHomePage.lastKnownAccuracy);
+        const accSuffix = (Number.isFinite(acc) && acc < 1000) ? ` (±${Math.round(acc)}m)` : '';
+        badgeEl.textContent = `📡 GPS Live${accSuffix}`;
         badgeEl.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/25 text-white text-[10px] font-black border border-emerald-200/50 shrink-0';
       } else {
         badgeEl.textContent = '📡 GPS Active';
@@ -41,19 +44,51 @@ class DriverHomePage {
     }
   }
 
+  static _haversineMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
   static transmitGpsCoords(coords, force = false) {
     if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
     if (coords.latitude === 0 && coords.longitude === 0) return;
 
     const now = Date.now();
-    const acc = Number(coords.accuracy);
-    // Keep precise GPS locked: never let coarse Wi-Fi/Cell/IP fixes (>80m) overwrite a recent (<60s) accurate GPS fix
-    if (DriverHomePage.lastKnownCoords && (now - DriverHomePage.lastKnownAccAt < 60000) && Number.isFinite(acc) && acc > 80) {
+    const acc = Number.isFinite(Number(coords.accuracy)) && Number(coords.accuracy) > 0 ? Number(coords.accuracy) : 50;
+    const prev = DriverHomePage.lastKnownCoords;
+    const prevAcc = Number.isFinite(DriverHomePage.lastKnownAccuracy) ? DriverHomePage.lastKnownAccuracy : Infinity;
+    const ageMs = now - DriverHomePage.lastKnownAccAt;
+
+    let acceptNewFix = true;
+    if (prev) {
+      // Reject low-accuracy cell/Wi-Fi fixes (>35m) when we have a recent (<120s) accurate GPS fix
+      if (prevAcc <= 35 && acc > 35 && ageMs < 120000) {
+        acceptNewFix = false;
+      } else if (ageMs < 20000 && acc > Math.max(25, prevAcc * 2.5)) {
+        // Reject sudden accuracy degradation (>2.5x worse within 20s)
+        acceptNewFix = false;
+      } else if (ageMs < 12000) {
+        // Anti-teleportation guard: reject impossible jumps (>150m with worse accuracy or >250m/s)
+        const distM = DriverHomePage._haversineMeters(prev.latitude, prev.longitude, coords.latitude, coords.longitude);
+        const dtSec = Math.max(0.5, ageMs / 1000);
+        if ((distM / dtSec > 250) || (distM > 150 && acc > 30 && prevAcc <= 30)) {
+          acceptNewFix = false;
+        }
+      }
+    }
+
+    if (!acceptNewFix) {
       if (!force) return;
-      // Even on 1s heartbeat, keep using the lastKnownCoords instead of teleporting to coarse cell location
     } else {
       DriverHomePage.lastKnownCoords = coords;
-      if (Number.isFinite(acc) && acc <= 60) DriverHomePage.lastKnownAccAt = now;
+      DriverHomePage.lastKnownAccuracy = acc;
+      if (acc <= 35 || !DriverHomePage.lastKnownAccAt) {
+        DriverHomePage.lastKnownAccAt = now;
+      }
     }
 
     if (!DriverHomePage.currentVanId || !DriverHomePage.journeyActive) return;
@@ -120,17 +155,19 @@ class DriverHomePage {
       }
     };
     try {
-      // Fast coarse/cached lock right inside user click gesture
-      navigator.geolocation.getCurrentPosition(acceptFix, onErr, {
-        enableHighAccuracy: false,
-        maximumAge: 60000,
-        timeout: 4000
-      });
-      // Precise GPS lock in parallel
+      // Precise GPS lock first (zero stale cache)
       navigator.geolocation.getCurrentPosition(acceptFix, onErr, {
         enableHighAccuracy: true,
-        maximumAge: 2000,
+        maximumAge: 0,
         timeout: 12000
+      });
+      // Coarse fallback ONLY if no accurate lock exists yet
+      navigator.geolocation.getCurrentPosition((pos) => {
+        if (!DriverHomePage.lastKnownCoords) acceptFix(pos);
+      }, onErr, {
+        enableHighAccuracy: false,
+        maximumAge: 15000,
+        timeout: 4000
       });
     } catch {}
   }
@@ -195,22 +232,22 @@ class DriverHomePage {
 
     if (DriverHomePage.gpsWatchId === null) {
       try {
-        // Immediate Tier-1 fast lock (works indoors & on laptops/Android WebViews)
+        // Immediate Tier-1 coarse lock ONLY if no accurate fix exists yet
         navigator.geolocation.getCurrentPosition(
-          (pos) => { if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true); },
+          (pos) => { if (pos && pos.coords && !DriverHomePage.lastKnownCoords) DriverHomePage.transmitGpsCoords(pos.coords, true); },
           onGeoErr,
-          { enableHighAccuracy: false, maximumAge: 60000, timeout: 4500 }
+          { enableHighAccuracy: false, maximumAge: 15000, timeout: 4500 }
         );
-        // Immediate Tier-2 precise road-level GPS
+        // Immediate Tier-2 precise road-level GPS (fresh fix)
         navigator.geolocation.getCurrentPosition(
           (pos) => { if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true); },
           onGeoErr,
-          { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 }
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
         );
         DriverHomePage.gpsWatchId = navigator.geolocation.watchPosition(
           onPos,
           onGeoErr,
-          { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
         );
       } catch {
         DriverHomePage.gpsStatus = 'denied';
@@ -263,7 +300,7 @@ class DriverHomePage {
                 DriverHomePage.gpsFetchInFlight = false;
                 if (err && err.code === 1) onGeoErr(err);
               },
-              { enableHighAccuracy: useHighAcc, maximumAge: 1000, timeout: 6000 }
+              { enableHighAccuracy: useHighAcc, maximumAge: 0, timeout: 6000 }
             );
           } catch {
             DriverHomePage.gpsFetchInFlight = false;
@@ -291,6 +328,7 @@ class DriverHomePage {
       DriverHomePage.gpsPulseTimer = null;
     }
     DriverHomePage.lastKnownCoords = null;
+    DriverHomePage.lastKnownAccuracy = Infinity;
     DriverHomePage.lastKnownAccAt = 0;
     DriverHomePage.lastGpsSentAt = 0;
     DriverHomePage.gpsStatus = 'idle';

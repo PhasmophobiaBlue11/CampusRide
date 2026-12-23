@@ -385,37 +385,45 @@ class SettingsPage {
     const detectGpsBtn = document.getElementById('settings-detect-gps-btn');
     if (detectGpsBtn) {
       detectGpsBtn.onclick = () => {
-        if (!navigator.geolocation) {
+        if (window.CampusRideAndroid) {
+          try {
+            if (typeof window.CampusRideAndroid.requestLocationPermission === 'function') {
+              window.CampusRideAndroid.requestLocationPermission();
+            }
+            if (typeof window.CampusRideAndroid.startNativeLocationUpdates === 'function') {
+              window.CampusRideAndroid.startNativeLocationUpdates();
+            }
+          } catch {}
+        }
+        if (!navigator.geolocation && !window.CampusRideAndroid) {
           return window.showToast('Geolocation is not supported by your browser', 'error');
         }
         detectGpsBtn.disabled = true;
-        detectGpsBtn.textContent = 'Detecting GPS...';
+        detectGpsBtn.textContent = 'Locking High-Accuracy GPS...';
 
         const applyFix = (pos) => {
-          updatePinUI(pos.coords.latitude, pos.coords.longitude, '✓ GPS Locked:');
+          const acc = Number(pos.coords.accuracy);
+          const accLabel = (Number.isFinite(acc) && acc < 1000) ? ` (±${Math.round(acc)}m)` : '';
+          updatePinUI(pos.coords.latitude, pos.coords.longitude, `✓ GPS Locked${accLabel}:`);
           if (SettingsPage.pinMap) {
             SettingsPage.pinMap.setView([SettingsPage.currentLat, SettingsPage.currentLng], 18);
           }
-          window.showToast('GPS found! Drag the 🏠 pin onto your exact house gate if needed, then tap Save.', 'success');
+          window.showToast(`GPS locked${accLabel}! Drag the 🏠 pin onto your exact house gate if needed, then tap Save.`, 'success');
           detectGpsBtn.disabled = false;
-          detectGpsBtn.textContent = '✓ GPS Acquired';
+          detectGpsBtn.textContent = `✓ GPS Acquired${accLabel}`;
         };
 
-        navigator.geolocation.getCurrentPosition(
-          applyFix,
-          () => {
-            navigator.geolocation.getCurrentPosition(
-              applyFix,
-              (err) => {
-                window.showToast('Could not acquire GPS: ' + err.message + '. You can tap your house directly on the map!', 'warning');
-                detectGpsBtn.disabled = false;
-                detectGpsBtn.textContent = '📍 Detect My GPS';
-              },
-              { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
-            );
-          },
-          { enableHighAccuracy: true, maximumAge: 2000, timeout: 8000 }
-        );
+        const onFail = () => {
+          window.showToast('Could not acquire GPS. Allow Location permission or tap your house directly on the map!', 'warning');
+          detectGpsBtn.disabled = false;
+          detectGpsBtn.textContent = '📍 Detect My GPS';
+        };
+
+        if (window.CampusMapUtils && typeof window.CampusMapUtils.detectBestGpsPosition === 'function') {
+          window.CampusMapUtils.detectBestGpsPosition({ onLock: applyFix, onFail });
+        } else {
+          navigator.geolocation.getCurrentPosition(applyFix, onFail, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
+        }
       };
     }
 

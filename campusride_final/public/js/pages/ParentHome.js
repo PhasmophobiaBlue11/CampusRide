@@ -175,7 +175,10 @@ class ParentHomePage {
     const pickupDropLogs = boards.pickupDropLogs || [];
     const gateLogs = boards.gateLogs || [];
     ParentHomePage.tripStates = Array.isArray(boards.tripStates) ? boards.tripStates : [];
-    ParentHomePage.parentAddress = boards.parentAddress || null;
+    const boardAddr = boards.parentAddress;
+    const profileAddr = user && user.parentProfile;
+    const hasBoardPin = Boolean(boardAddr && Number(boardAddr.address_lat) && Number(boardAddr.address_lng));
+    ParentHomePage.parentAddress = hasBoardPin ? boardAddr : (profileAddr || boardAddr || null);
     const pLat = Number(ParentHomePage.parentAddress && ParentHomePage.parentAddress.address_lat);
     const pLng = Number(ParentHomePage.parentAddress && ParentHomePage.parentAddress.address_lng);
     const hasHomePin = Boolean(
@@ -1283,12 +1286,14 @@ class ParentHomePage {
   }
 
   static maybeShowMissingAddressPopup(user) {
+    const isValidAddr = (a) => {
+      if (!a || a.address_lat == null || a.address_lng == null) return false;
+      const lat = Number(a.address_lat);
+      const lng = Number(a.address_lng);
+      return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+    };
+    if (isValidAddr(ParentHomePage.parentAddress) || isValidAddr(user && user.parentProfile)) return;
     const pAddr = ParentHomePage.parentAddress || (user && user.parentProfile) || {};
-    const lat = Number(pAddr.address_lat);
-    const lng = Number(pAddr.address_lng);
-    const hasPin = pAddr.address_lat != null && pAddr.address_lng != null &&
-      Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
-    if (hasPin) return;
 
     const tryOpen = () => {
       if (document.getElementById('parent-missing-address-modal')) return;
