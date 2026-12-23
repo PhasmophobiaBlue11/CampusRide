@@ -264,10 +264,16 @@ class DirectoriesPage {
                     </a>
                   ` : ''}
                   ${dirUrl ? `
-                    <a href="${dirUrl}" target="_blank" rel="noopener noreferrer" class="cr-btn bg-emerald-600 hover:bg-emerald-500 text-white py-2 px-3 text-xs text-center font-bold flex items-center justify-center gap-1 no-underline shrink-0">
-                      <span>🗺️</span> <span>Directions</span>
+                    <a href="${dirUrl}" target="_blank" rel="noopener noreferrer"
+                       style="background:${hasPin ? '#059669' : '#2563eb'};color:#ffffff;padding:8px 12px;border-radius:12px;text-decoration:none;font-weight:900;font-size:12px;display:inline-flex;align-items:center;gap:5px;flex-shrink:0;box-shadow:0 4px 12px rgba(5,150,105,0.25);"
+                       class="active:scale-95 transition">
+                      <span>🧭</span> <span>${hasPin ? 'Navigate' : 'Map'}</span>
                     </a>
-                  ` : ''}
+                  ` : `
+                    <span class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1">
+                      <span>🧭</span> <span>No Pin</span>
+                    </span>
+                  `}
                 </div>
               </div>
             `; }).join('')}
