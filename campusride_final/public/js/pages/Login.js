@@ -519,9 +519,9 @@ class LoginPage {
         </a>
       </div>
     ` : isParent ? `
-      <div class="p-3.5 bg-indigo-50/90 dark:bg-indigo-950/40 rounded-2xl border border-indigo-200 dark:border-indigo-900/50 text-xs space-y-2">
+      <div class="p-3.5 bg-blue-50/90 dark:bg-blue-950/40 rounded-2xl border border-blue-200 dark:border-blue-900/50 text-xs space-y-2">
         <span class="block text-slate-600 dark:text-slate-300 font-semibold">New student parent?</span>
-        <a href="#/register-parent" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#4f46e5 0%,#3730a3 100%);color:#ffffff;font-weight:800;font-size:13px;text-decoration:none;border:1px solid rgba(129,140,248,0.45);border-bottom:4px solid #1e1b4b;box-shadow:0 8px 18px rgba(67,56,202,0.28);" class="active:scale-[0.98] transition">
+        <a href="#/register-parent" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#2563eb 0%,#1d4ed8 100%);color:#ffffff;font-weight:800;font-size:13px;text-decoration:none;border:1px solid rgba(96,165,250,0.5);border-bottom:4px solid #1e3a8a;box-shadow:0 8px 18px rgba(37,99,235,0.28);" class="active:scale-[0.98] transition">
           <span>👨‍👩‍👧</span><span>Create Parent Account & Set 4-Digit PIN →</span>
         </a>
       </div>
