@@ -3211,33 +3211,7 @@ const server = http.createServer(async (req, res) => {
 
       // DRIVERS & STAFF REGISTRY: List all (Natural numeric sort: Van 1, Van 2, ... Van 10)
       if (pathname === '/api/drivers' && req.method === 'GET') {
-        if (vanRequestsMap) {
-    const upsertVr = db.prepare(`
-      INSERT INTO van_requests (id, parent_id, parent_name, parent_phone, parent_address, address_lat, address_lng, child_name, status, approved_van_id, approved_van_label, approved_driver_name, declined_van_ids, total_drivers, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        status = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.status ELSE van_requests.status END,
-        approved_van_id = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_id ELSE van_requests.approved_van_id END,
-        approved_van_label = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_van_label ELSE van_requests.approved_van_label END,
-        approved_driver_name = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.approved_driver_name ELSE van_requests.approved_driver_name END,
-        declined_van_ids = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.declined_van_ids ELSE van_requests.declined_van_ids END,
-        total_drivers = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.total_drivers ELSE van_requests.total_drivers END,
-        updated_at = CASE WHEN excluded.updated_at > van_requests.updated_at THEN excluded.updated_at ELSE van_requests.updated_at END
-    `);
-    for (const vr of Object.values(vanRequestsMap)) {
-      if (vr && vr.id && !isDeleted(vr.id) && !isDeleted(vr.parent_id)) {
-        upsertVr.run(
-          vr.id, vr.parent_id, vr.parent_name || '', vr.parent_phone || '', vr.parent_address || '',
-          vr.address_lat || 0, vr.address_lng || 0, vr.child_name || '', vr.status || 'pending',
-          vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
-          typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
-          vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
-        );
-      }
-    }
-  }
-
-  reconcileDriverAccountsToRegistry(true);
+        reconcileDriverAccountsToRegistry(true);
         const type = urlObj.searchParams.get('type');
         let query = 'SELECT * FROM drivers';
         const params = [];
