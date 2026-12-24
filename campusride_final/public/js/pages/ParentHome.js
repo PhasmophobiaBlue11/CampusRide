@@ -1613,6 +1613,23 @@ class ParentHomePage {
         } catch {}
       });
 
+      window.api.on('van_near_home', (payload) => {
+        try {
+          if (!payload || (ParentHomePage.currentUserId && payload.parentId && payload.parentId !== ParentHomePage.currentUserId)) return;
+          const nKey = `near:${payload.vanId}:${payload.phase || ''}`;
+          if (ParentHomePage.seenSseIds.has(nKey)) return;
+          ParentHomePage.seenSseIds.add(nKey);
+          if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+            window.showToast(payload.body || '🚐 Van is within 600m of your home!', 'success');
+            ParentHomePage.showNativeAndroidNotification(
+              payload.title || '🚐 Van Arriving Near Home!',
+              payload.body || 'Van is within 600m of your home.',
+              `campusride-near-${payload.vanId}`
+            );
+          }
+        } catch {}
+      });
+
       window.api.on('journey_started', (payload) => {
         try {
           if (!payload || !payload.vanId) return;

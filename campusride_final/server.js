@@ -1122,6 +1122,7 @@ async function restoreFromFirebase() {
   if (usersMap && driversMap) {
     firebaseHydrated = true;
     pruneOldLogs(90);
+    notifyAdminIfLogsExpiring();
   } else {
     console.warn('[CampusRide] Firebase partial sync at boot; retrying in 5s before enabling cloud overwrites.');
     setTimeout(() => { restoreFromFirebase(); }, 5000);
@@ -1161,6 +1162,68 @@ function pruneOldLogs(retentionDays = 90) {
     console.warn('[CampusRide Auto-Prune] Notice pruning old logs:', err.message);
     return 0;
   }
+}
+
+const nearHomeAlertedKeys = new Set();
+
+function haversineMetersServer(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getAdminLogRetentionStatus() {
+  try {
+    const row = db.prepare('SELECT MIN(timestamp) as oldest, COUNT(*) as total FROM van_logs').get();
+    const oldest = row && row.oldest ? row.oldest : null;
+    const total = Number(row && row.total) || 0;
+    const expRow = db.prepare("SELECT value FROM app_meta WHERE key = 'last_logs_exported_at'").get();
+    const lastExport = expRow && expRow.value ? expRow.value : null;
+
+    if (!oldest || total === 0) {
+      return { total, oldest: null, ageDays: 0, daysLeft: 90, needsBackupDownload: false, lastExport };
+    }
+    const ageMs = Date.now() - Date.parse(oldest);
+    const ageDays = Number.isFinite(ageMs) ? Math.max(0, ageMs / 86400000) : 0;
+    const daysLeft = Math.max(0, Math.ceil(90 - ageDays));
+    const inWarningWindow = ageDays >= 83; // Last 7 days before 90-day deletion
+    const exportedRecently = Boolean(lastExport && (Date.now() - Date.parse(lastExport) < 7 * 86400000));
+    return {
+      total,
+      oldest,
+      ageDays: Math.floor(ageDays),
+      daysLeft,
+      needsBackupDownload: inWarningWindow && !exportedRecently,
+      lastExport
+    };
+  } catch {
+    return { total: 0, oldest: null, ageDays: 0, daysLeft: 90, needsBackupDownload: false, lastExport: null };
+  }
+}
+
+function notifyAdminIfLogsExpiring() {
+  try {
+    const st = getAdminLogRetentionStatus();
+    if (!st.needsBackupDownload) return;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const lastNotifRow = db.prepare("SELECT value FROM app_meta WHERE key = 'last_retention_notif_date'").get();
+    if (lastNotifRow && lastNotifRow.value === todayStr) return;
+
+    db.prepare("INSERT INTO app_meta (key, value) VALUES ('last_retention_notif_date', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(todayStr);
+    const adminUsers = db.prepare("SELECT id FROM users WHERE role = 'admin'").all().map(u => u.id);
+    if (adminUsers.length > 0) {
+      dispatchWebPushToUsers(adminUsers, {
+        title: '⚠️ Log Backup Reminder (3-Month Cleanup)',
+        body: `Logs older than 90 days will be deleted in ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'}. Open Admin to download your CSV backup.`,
+        tag: `log-retention-${todayStr}`,
+        eventType: 'admin_log_retention',
+        url: '/admin.html'
+      }).catch(() => {});
+    }
+  } catch {}
 }
 
 function ensurePermanentAdmin() {
@@ -1339,6 +1402,11 @@ function initDatabase() {
       total_drivers INTEGER DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS app_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -4966,6 +5034,58 @@ const server = http.createServer(async (req, res) => {
         };
         broadcastEvent('location_update', payload);
         pushToFirebase(`van_locations/${vanId}`, payload);
+
+        // 600m Near-Home Geofence Notification (once per parent per trip)
+        try {
+          const tripKey = vanTripState.journey_started_at || vanTripState.cycle_started_at || 'active';
+          const absentSet = new Set(vanTripState.absentChildIds || []);
+          const linkedRows = db.prepare(`
+            SELECT c.id as child_id, p.user_id, p.address_lat, p.address_lng
+            FROM children c
+            JOIN parents p ON p.user_id = c.parent_id
+            WHERE c.van_id = ?
+              AND p.address_lat IS NOT NULL AND p.address_lng IS NOT NULL
+              AND NOT (p.address_lat = 0 AND p.address_lng = 0)
+          `).all(vanId);
+
+          const parentCoords = new Map();
+          for (const row of linkedRows) {
+            if (!absentSet.has(row.child_id) && !parentCoords.has(row.user_id)) {
+              parentCoords.set(row.user_id, { lat: Number(row.address_lat), lng: Number(row.address_lng) });
+            }
+          }
+
+          const vanLabelSafe = (vanRow && vanRow.label) || 'Van';
+          for (const [pUserId, pLoc] of parentCoords.entries()) {
+            const alertKey = `${vanId}:${tripKey}:${pUserId}`;
+            if (nearHomeAlertedKeys.has(alertKey)) continue;
+            const distM = haversineMetersServer(lat, lng, pLoc.lat, pLoc.lng);
+            if (distM <= 600) {
+              nearHomeAlertedKeys.add(alertKey);
+              const title = '🚐 Van Arriving Near Home!';
+              const bodyMsg = jPhase === 'afternoon'
+                ? `${vanLabelSafe} is within 600m of your home for drop-off.`
+                : `${vanLabelSafe} is within 600m of your home. Please be ready at your pickup point.`;
+              broadcastEvent('van_near_home', {
+                vanId,
+                vanLabel: vanLabelSafe,
+                parentId: pUserId,
+                phase: jPhase,
+                distanceM: Math.round(distM),
+                title,
+                body: bodyMsg
+              });
+              dispatchWebPushToUsers([pUserId], {
+                title,
+                body: bodyMsg,
+                tag: `near-home-${vanId}-${pUserId}`,
+                eventType: 'van_near_home',
+                url: '/parent.html'
+              }).catch(() => {});
+            }
+          }
+        } catch {}
+
         return sendJson(res, 200, { success: true, location: payload });
       }
 
@@ -5103,6 +5223,43 @@ const server = http.createServer(async (req, res) => {
         if (updatedDrv) pushToFirebase(`drivers/${vanId}`, updatedDrv);
         saveBackupJson();
         return sendJson(res, 200, { success: true, seatCapacity: cap });
+      }
+
+      // ADMIN ONLY: Check 3-Month Log Retention Warning Status
+      if (pathname === '/api/admin/log-retention-status' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        return sendJson(res, 200, getAdminLogRetentionStatus());
+      }
+
+      // ADMIN ONLY: Export all logs as CSV and mark backup downloaded
+      if (pathname === '/api/admin/logs-export' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        const rows = db.prepare(`
+          SELECT vl.id, vl.driver_id, vl.driver_name, vl.driver_label, vl.event_type, vl.qr_identifier, vl.scanned_by, vl.timestamp,
+                 COALESCE(d.type, CASE WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type
+          FROM van_logs vl
+          LEFT JOIN drivers d ON d.id = vl.driver_id
+          ORDER BY vl.timestamp DESC
+        `).all();
+        const csvEsc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = ['ID,EntityType,Label,Name,EventType,QRIdentifier,Operator,Timestamp'];
+        for (const r of rows) {
+          lines.push([
+            csvEsc(r.id), csvEsc(r.entity_type), csvEsc(r.driver_label), csvEsc(r.driver_name),
+            csvEsc(r.event_type), csvEsc(r.qr_identifier), csvEsc(r.scanned_by), csvEsc(r.timestamp)
+          ].join(','));
+        }
+        const nowIso = new Date().toISOString();
+        try {
+          db.prepare("INSERT INTO app_meta (key, value) VALUES ('last_logs_exported_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(nowIso);
+        } catch {}
+        const dateTag = nowIso.slice(0, 10);
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="campusride_logs_${dateTag}.csv"`
+        });
+        res.end(lines.join('\r\n'));
+        return;
       }
 
       // DRIVER: "View My Students" (child names + addresses + coordinates + Picked Up / Dropped state, NO parent phone)
@@ -5492,6 +5649,43 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { success: true, seatCapacity: cap });
       }
 
+      // ADMIN ONLY: Check 3-Month Log Retention Warning Status
+      if (pathname === '/api/admin/log-retention-status' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        return sendJson(res, 200, getAdminLogRetentionStatus());
+      }
+
+      // ADMIN ONLY: Export all logs as CSV and mark backup downloaded
+      if (pathname === '/api/admin/logs-export' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        const rows = db.prepare(`
+          SELECT vl.id, vl.driver_id, vl.driver_name, vl.driver_label, vl.event_type, vl.qr_identifier, vl.scanned_by, vl.timestamp,
+                 COALESCE(d.type, CASE WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type
+          FROM van_logs vl
+          LEFT JOIN drivers d ON d.id = vl.driver_id
+          ORDER BY vl.timestamp DESC
+        `).all();
+        const csvEsc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = ['ID,EntityType,Label,Name,EventType,QRIdentifier,Operator,Timestamp'];
+        for (const r of rows) {
+          lines.push([
+            csvEsc(r.id), csvEsc(r.entity_type), csvEsc(r.driver_label), csvEsc(r.driver_name),
+            csvEsc(r.event_type), csvEsc(r.qr_identifier), csvEsc(r.scanned_by), csvEsc(r.timestamp)
+          ].join(','));
+        }
+        const nowIso = new Date().toISOString();
+        try {
+          db.prepare("INSERT INTO app_meta (key, value) VALUES ('last_logs_exported_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(nowIso);
+        } catch {}
+        const dateTag = nowIso.slice(0, 10);
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="campusride_logs_${dateTag}.csv"`
+        });
+        res.end(lines.join('\r\n'));
+        return;
+      }
+
       return sendError(res, 404, 'API endpoint not found');
     } catch (err) {
       console.error('[API Error]', err);
@@ -5708,6 +5902,9 @@ server.listen(PORT, '0.0.0.0', () => {
   }
 
   // Automatic daily sweep for logs older than 3 months (90 days)
-  setInterval(() => pruneOldLogs(90), 24 * 60 * 60 * 1000);
+  setInterval(() => {
+    pruneOldLogs(90);
+    notifyAdminIfLogsExpiring();
+  }, 24 * 60 * 60 * 1000);
   console.log(`  Log Retention:    Auto-prune active (deletes logs > 90 days)`);
 });

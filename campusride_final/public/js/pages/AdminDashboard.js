@@ -204,6 +204,9 @@ class AdminDashboardPage {
                   <span>🗑️</span><span>Delete All Staff Logs</span>
                 </button>
               </div>
+              <button type="button" id="admin-download-logs-btn" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+                <span>📥</span><span>Download Logs (CSV Backup)</span>
+              </button>
             </div>
 
             <!-- Stacked Mobile Log Cards -->
@@ -455,6 +458,9 @@ class AdminDashboardPage {
                   👔 Staff
                 </button>
               </div>
+              <button type="button" id="admin-download-logs-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer transition flex items-center gap-1 shadow-sm">
+                <span>📥</span><span>Download Logs</span>
+              </button>
               <button type="button" id="admin-delete-day-driver-logs-btn" class="px-2.5 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-xs font-bold cursor-pointer transition">
                 📅 Delete Day Driver Logs
               </button>
@@ -648,7 +654,80 @@ class AdminDashboardPage {
     }
   }
 
+  static async downloadLogsCsv(btn = null) {
+    const orig = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+    try {
+      const token = (window.api && window.api.token) || localStorage.getItem('campusride_token') || '';
+      const res = await fetch('/api/admin/logs-export', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Could not export logs');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `campusride_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      window.showToast('✓ Logs downloaded & backup recorded!', 'success');
+      return true;
+    } catch (err) {
+      window.showToast(err.message || 'Download failed', 'error');
+      return false;
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    }
+  }
+
+  static async checkRetentionWarning() {
+    try {
+      const st = await window.api.request('/api/admin/log-retention-status');
+      if (!st || !st.needsBackupDownload) return;
+      if (document.getElementById('admin-retention-warn-modal')) return;
+
+      const modal = document.createElement('div');
+      modal.id = 'admin-retention-warn-modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:9995;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);';
+      const isDark = document.documentElement.classList.contains('dark');
+      modal.innerHTML = `
+        <div style="width:100%;max-width:440px;border-radius:20px;padding:22px;background:${isDark ? '#0f172a' : '#ffffff'};color:${isDark ? '#f8fafc' : '#0f172a'};border:1px solid ${isDark ? '#334155' : '#e2e8f0'};box-shadow:0 24px 60px rgba(0,0,0,0.45);" class="space-y-4">
+          <div class="flex items-center gap-3">
+            <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl shrink-0">⚠️</span>
+            <div>
+              <h3 class="font-black text-base">3-Month Log Backup Reminder</h3>
+              <p class="text-xs text-slate-500">Logs older than 90 days auto-delete in <b>${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'}</b>.</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Download your CSV backup now to keep a copy before old logs are automatically deleted. This reminder will appear until you download.
+          </p>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" id="admin-warn-download-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer">
+              📥 Download Logs Now
+            </button>
+            <button type="button" id="admin-warn-later-btn" class="py-2.5 px-3 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+              Later
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      modal.querySelector('#admin-warn-later-btn').onclick = () => modal.remove();
+      modal.querySelector('#admin-warn-download-btn').onclick = async (e) => {
+        const ok = await AdminDashboardPage.downloadLogsCsv(e.currentTarget);
+        if (ok) modal.remove();
+      };
+    } catch {}
+  }
+
   static attachEvents() {
+    const dlBtn = document.getElementById('admin-download-logs-btn');
+    if (dlBtn) dlBtn.onclick = () => AdminDashboardPage.downloadLogsCsv(dlBtn);
+    AdminDashboardPage.checkRetentionWarning();
+
     // Eye toggles for PIN and Password visibility
     const setupEyeToggle = (btnId, inputId) => {
       const btn = document.getElementById(btnId);
