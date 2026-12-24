@@ -746,12 +746,13 @@
 
     const modal = document.createElement('div');
     modal.id = 'cr-review-modal';
-    modal.className = 'fixed inset-0 z-[1200] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in-up';
+    modal.className = 'fixed inset-0 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;';
     let selectedRating = 5;
     const labels = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very Good', 5: 'Excellent!' };
 
     modal.innerHTML = `
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative animate-fade-in-up">
         <button type="button" id="cr-review-close-x" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white font-bold flex items-center justify-center cursor-pointer">✕</button>
         <div class="text-center space-y-1.5 pt-1">
           <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-2xl mx-auto">⭐</div>
