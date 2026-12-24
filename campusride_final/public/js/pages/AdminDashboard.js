@@ -17,20 +17,76 @@ class AdminDashboardPage {
     let staffData = { exists: false, staff: null, connectedDevices: 0 };
     let logs = [];
     let stats = { entry: 0, exit: 0, inside: 0, driver: { inside: 0, entry: 0, exit: 0 }, staff: { inside: 0, entry: 0, exit: 0 } };
+    let reviewsData = { reviews: [], total: 0, avgRating: 0 };
 
     try {
-      const [staffRes, logsRes] = await Promise.all([
+      const [staffRes, logsRes, reviewsRes] = await Promise.all([
         window.api.request('/api/admin/staff-account').catch(() => ({ exists: false, staff: null, connectedDevices: 0 })),
-        window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`).catch(() => ({ logs: [], stats }))
+        window.api.request(`/api/logs?date=${AdminDashboardPage.selectedDate}&limit=2500`).catch(() => ({ logs: [], stats })),
+        window.api.request('/api/admin/reviews').catch(() => ({ reviews: [], total: 0, avgRating: 0 }))
       ]);
 
       staffData = staffRes;
       logs = logsRes.logs || [];
       stats = logsRes.stats || stats;
+      reviewsData = reviewsRes || reviewsData;
       AdminDashboardPage.currentLogs = logs;
     } catch (err) {
       console.warn('Admin dashboard load error:', err.message);
     }
+
+    const escRev = (str) => String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const renderReviewsSection = (compact = false) => {
+      const revList = reviewsData.reviews || [];
+      const avg = reviewsData.avgRating || 0;
+      const roleBadge = (r) => {
+        if (r === 'driver') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">🚌 Driver</span>';
+        if (r === 'staff') return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">👔 Staff</span>';
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">👨‍👩‍👧 Parent</span>';
+      };
+      return `
+        <div class="cr-card ${compact ? 'p-4' : 'p-6'} space-y-3 border-amber-200/80 dark:border-amber-900/40">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-black ${compact ? 'text-sm' : 'text-lg'} text-slate-900 dark:text-white flex items-center gap-2">
+                <span>⭐</span> User Reviews & Suggestions
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Feedback submitted by Parents, Drivers, and Gate Staff.</p>
+            </div>
+            <div class="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-1.5 rounded-2xl">
+              <span class="text-amber-500 text-sm">⭐</span>
+              <span class="text-sm font-black text-amber-700 dark:text-amber-300">${revList.length > 0 ? avg.toFixed(1) : '—'} / 5.0</span>
+              <span id="admin-reviews-count-badge" class="text-[11px] font-bold text-slate-500 dark:text-slate-400">(${revList.length})</span>
+            </div>
+          </div>
+
+          <div id="admin-reviews-list" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+            ${revList.length === 0 ? `
+              <div class="text-center py-6 text-xs text-slate-400">
+                No user reviews or suggestions submitted yet.
+              </div>
+            ` : revList.map(r => {
+              const stars = '★'.repeat(Math.max(1, Math.min(5, Number(r.rating) || 5))) + '☆'.repeat(Math.max(0, 5 - (Number(r.rating) || 5)));
+              const dt = r.created_at ? new Date(r.created_at).toLocaleDateString() : '';
+              return `
+                <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex items-start justify-between gap-3" data-review-card="${escRev(r.id)}">
+                  <div class="space-y-1 min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-bold text-xs text-slate-900 dark:text-white">${escRev(r.user_name || 'User')}</span>
+                      ${roleBadge(r.user_role)}
+                      <span class="text-amber-400 text-xs tracking-wider font-bold">${stars}</span>
+                      <span class="text-[10px] text-slate-400">${escRev(dt)}</span>
+                    </div>
+                    ${r.comment ? `<p class="text-xs text-slate-600 dark:text-slate-300 break-words">${escRev(r.comment)}</p>` : `<p class="text-[11px] italic text-slate-400">No written comment</p>`}
+                  </div>
+                  <button type="button" class="admin-delete-review-btn text-xs text-slate-400 hover:text-rose-600 p-1 cursor-pointer shrink-0" data-review-id="${escRev(r.id)}" title="Delete review">🗑️</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    };
 
     const driverInside = stats.driver ? (stats.driver.inside || 0) : Math.max(0, (stats.entry || 0) - (stats.exit || 0));
     const staffInside = stats.staff ? (stats.staff.inside || 0) : 0;
@@ -168,6 +224,7 @@ class AdminDashboardPage {
                 </form>
               `}
             </div>
+            ${renderReviewsSection(true)}
           </div>
 
           <!-- MOBILE PANE 2: DAILY LOG FEED (COMPACT FILTER AT TOP + ZERO SCROLL BLOCKERS) -->
@@ -513,6 +570,8 @@ class AdminDashboardPage {
           </div>
 
         </div>
+
+        ${renderReviewsSection(false)}
 
       </div>
     `;
@@ -1089,6 +1148,33 @@ class AdminDashboardPage {
     };
     if (mTabAccess) mTabAccess.onclick = () => window.switchAdminMobileTab('access');
     if (mTabLogs) mTabLogs.onclick = () => window.switchAdminMobileTab('logs');
+
+    // Delete review buttons
+    document.querySelectorAll('.admin-delete-review-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const revId = btn.getAttribute('data-review-id');
+        if (!revId) return;
+        const ok = await window.crConfirm({
+          title: 'Delete Review?',
+          message: 'Remove this user review from the Admin console?',
+          confirmText: 'Delete Review',
+          tone: 'danger',
+          icon: '🗑️',
+          badge: 'User Review'
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          await window.api.request(`/api/admin/reviews/${encodeURIComponent(revId)}`, { method: 'DELETE' });
+          const card = btn.closest('[data-review-card]');
+          if (card) card.remove();
+          window.showToast('Review removed.', 'info');
+        } catch (err) {
+          btn.disabled = false;
+          window.showToast(err.message || 'Failed to delete review', 'error');
+        }
+      };
+    });
   }
 }
 

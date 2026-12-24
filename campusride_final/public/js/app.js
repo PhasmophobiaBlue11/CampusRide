@@ -720,6 +720,9 @@
     if (window.CampusTour && typeof window.CampusTour.maybeStart === 'function' && (path === '/' || path === '' || path === '/admin')) {
       window.CampusTour.maybeStart(user, activeApp);
     }
+    if (typeof window.maybePromptUserReview === 'function' && (path === '/' || path === '' || path === '/admin')) {
+      window.maybePromptUserReview(user);
+    }
   } catch (err) {
     console.error('[CampusRide Routing Error]:', err);
     const activeApp = detectAppRole();
@@ -729,6 +732,138 @@
     }
   }
 }
+
+  // User Reviews & Suggestions Modal (14-day initial prompt, 45-day snooze on reject, manual trigger in Settings)
+  window.showReviewModal = function(user, isManual = false) {
+    if (!user || document.getElementById('cr-review-modal')) return;
+    const stateKey = `campusride_review_state_${user.id}`;
+    const loadState = () => {
+      try { return JSON.parse(localStorage.getItem(stateKey) || '{}') || {}; } catch { return {}; }
+    };
+    const saveState = (s) => {
+      try { localStorage.setItem(stateKey, JSON.stringify(s)); } catch {}
+    };
+
+    const modal = document.createElement('div');
+    modal.id = 'cr-review-modal';
+    modal.className = 'fixed inset-0 z-[1200] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in-up';
+    let selectedRating = 5;
+    const labels = { 1: 'Poor', 2: 'Fair', 3: 'Good', 4: 'Very Good', 5: 'Excellent!' };
+
+    modal.innerHTML = `
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 relative">
+        <button type="button" id="cr-review-close-x" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white font-bold flex items-center justify-center cursor-pointer">✕</button>
+        <div class="text-center space-y-1.5 pt-1">
+          <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-2xl mx-auto">⭐</div>
+          <h3 class="text-lg font-black text-slate-900 dark:text-white">How is CampusRide working for you?</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Share your rating or suggestions — your feedback goes directly to the CampusRide Admin to improve the app.</p>
+        </div>
+
+        <div class="flex flex-col items-center gap-1.5 py-2">
+          <div id="cr-review-stars" class="flex items-center gap-2">
+            ${[1, 2, 3, 4, 5].map(n => `
+              <button type="button" data-star="${n}" class="cr-star-btn text-3xl transition-transform hover:scale-110 cursor-pointer text-amber-400" title="${labels[n]}">★</button>
+            `).join('')}
+          </div>
+          <span id="cr-review-rating-label" class="text-xs font-extrabold text-amber-600 dark:text-amber-400">5 / 5 — Excellent!</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Suggestions or Feedback (Optional)</label>
+          <textarea id="cr-review-comment" rows="3" maxlength="800" class="cr-input w-full text-xs resize-none" placeholder="Tell us what you like or what we should improve..."></textarea>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" id="cr-review-later-btn" class="cr-btn cr-btn-secondary flex-1 text-xs py-2.5 font-bold cursor-pointer">
+            Not Now
+          </button>
+          <button type="button" id="cr-review-submit-btn" class="cr-btn cr-btn-primary flex-1 text-xs py-2.5 font-black cursor-pointer">
+            ⭐ Submit Review
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const updateStars = () => {
+      modal.querySelectorAll('.cr-star-btn').forEach(btn => {
+        const s = Number(btn.getAttribute('data-star'));
+        btn.className = `cr-star-btn text-3xl transition-transform hover:scale-110 cursor-pointer ${s <= selectedRating ? 'text-amber-400' : 'text-slate-300 dark:text-slate-700'}`;
+      });
+      const lbl = document.getElementById('cr-review-rating-label');
+      if (lbl) lbl.textContent = `${selectedRating} / 5 — ${labels[selectedRating] || ''}`;
+    };
+
+    modal.querySelectorAll('.cr-star-btn').forEach(btn => {
+      btn.onclick = () => {
+        selectedRating = Number(btn.getAttribute('data-star')) || 5;
+        updateStars();
+      };
+    });
+
+    const dismissAndSnooze = () => {
+      const cur = loadState();
+      if (!cur.firstSeenAt) cur.firstSeenAt = Date.now();
+      if (!isManual) {
+        // Snooze for 45 days (1.5 months) when user rejects/dismisses auto prompt
+        cur.snoozeUntil = Date.now() + (45 * 86400000);
+        saveState(cur);
+      }
+      modal.remove();
+    };
+
+    document.getElementById('cr-review-close-x').onclick = dismissAndSnooze;
+    document.getElementById('cr-review-later-btn').onclick = dismissAndSnooze;
+    modal.onclick = (e) => { if (e.target === modal) dismissAndSnooze(); };
+
+    const submitBtn = document.getElementById('cr-review-submit-btn');
+    submitBtn.onclick = async () => {
+      const comment = (document.getElementById('cr-review-comment').value || '').trim();
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+      try {
+        await window.api.request('/api/reviews', {
+          method: 'POST',
+          body: JSON.stringify({ rating: selectedRating, comment })
+        });
+        const cur = loadState();
+        if (!cur.firstSeenAt) cur.firstSeenAt = Date.now();
+        cur.submittedAt = Date.now();
+        delete cur.snoozeUntil;
+        saveState(cur);
+        modal.remove();
+        window.showToast('Thank you for your review & suggestions! ⭐', 'success');
+      } catch (err) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '⭐ Submit Review';
+        window.showToast(err.message || 'Could not submit review', 'error');
+      }
+    };
+  };
+
+  window.maybePromptUserReview = function(user) {
+    if (!user || user.role === 'admin') return;
+    const stateKey = `campusride_review_state_${user.id}`;
+    let state = {};
+    try { state = JSON.parse(localStorage.getItem(stateKey) || '{}') || {}; } catch {}
+    if (!state.firstSeenAt) {
+      state.firstSeenAt = Date.now();
+      try { localStorage.setItem(stateKey, JSON.stringify(state)); } catch {}
+      return;
+    }
+    if (state.submittedAt) return;
+    if (state.snoozeUntil && Date.now() < state.snoozeUntil) return;
+    if (Date.now() - state.firstSeenAt < (14 * 86400000)) return;
+
+    setTimeout(() => {
+      if (document.getElementById('language-gate-modal') ||
+          document.getElementById('parent-missing-address-modal') ||
+          document.getElementById('campus-tour-overlay') ||
+          document.getElementById('cr-review-modal')) return;
+      if (window.DriverHomePage && window.DriverHomePage.journeyActive) return;
+      window.showReviewModal(user, false);
+    }, 1800);
+  };
 
   // Background helper to ensure persistent staff passes and vehicle vault survive server redeployments (§Indestructible Staff & Vehicle Vault)
   window.syncPersistentStaffRegistry = async function() {

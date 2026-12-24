@@ -600,6 +600,11 @@ function syncBackupToFirebase(backup) {
       backup.van_requests.forEach(vr => { if (vr && vr.id) vrMap[vr.id] = vr; });
       pushToFirebase('van_requests', vrMap, 'PATCH');
     }
+    if (Array.isArray(backup.app_reviews) && backup.app_reviews.length > 0) {
+      const revMap = {};
+      backup.app_reviews.forEach(r => { if (r && r.id) revMap[r.id] = r; });
+      pushToFirebase('app_reviews', revMap, 'PATCH');
+    }
     // NOTE: van_logs are synced per-event directly via pushToFirebase(`van_logs/${id}`, ...)
     // so saveBackupJson() must NOT overwrite/truncate Firebase van_logs history.
   } catch (e) {}
@@ -623,6 +628,7 @@ function saveBackupJson() {
       student_logs: db.prepare('SELECT * FROM student_transit_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       van_trip_state: db.prepare('SELECT * FROM van_trip_state').all(),
       van_requests: db.prepare('SELECT * FROM van_requests').all(),
+      app_reviews: db.prepare('SELECT * FROM app_reviews ORDER BY created_at DESC LIMIT 1000').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
     fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
@@ -749,6 +755,23 @@ function restoreBackupJson() {
             vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
             typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
             vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
+          );
+        }
+      }
+    }
+
+    // Restore app reviews
+    if (Array.isArray(data.app_reviews)) {
+      const insertRev = db.prepare(`
+        INSERT OR IGNORE INTO app_reviews (id, user_id, user_name, user_role, rating, comment, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const r of data.app_reviews) {
+        if (r && r.id && !isDeleted(r.id)) {
+          insertRev.run(
+            r.id, r.user_id || '', r.user_name || 'User', r.user_role || 'parent',
+            Math.max(1, Math.min(5, parseInt(r.rating || 5, 10) || 5)),
+            r.comment || '', r.created_at || new Date().toISOString()
           );
         }
       }
@@ -889,7 +912,7 @@ async function restoreFromFirebase() {
   }
 
   // 2. Fetch remaining collections in parallel
-  const [logsMap, studentLogsMap, pushSubsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap, vanTripStateMap, vanRequestsMap] = await Promise.all([
+  const [logsMap, studentLogsMap, pushSubsMap, usersMap, dpMap, parentsMap, childrenMap, driversMap, vanTripStateMap, vanRequestsMap, appReviewsMap] = await Promise.all([
     fetchEndpoint('van_logs'),
     fetchEndpoint('student_logs'),
     fetchEndpoint('push_subscriptions'),
@@ -899,7 +922,8 @@ async function restoreFromFirebase() {
     fetchEndpoint('children'),
     fetchEndpoint('drivers'),
     fetchEndpoint('van_trip_state'),
-    fetchEndpoint('van_requests')
+    fetchEndpoint('van_requests'),
+    fetchEndpoint('app_reviews')
   ]);
 
   if (logsMap) {
@@ -1112,6 +1136,22 @@ async function restoreFromFirebase() {
           vr.approved_van_id || null, vr.approved_van_label || null, vr.approved_driver_name || null,
           typeof vr.declined_van_ids === 'string' ? vr.declined_van_ids : '[]',
           vr.total_drivers || 0, vr.created_at || new Date().toISOString(), vr.updated_at || new Date().toISOString()
+        );
+      }
+    }
+  }
+
+  if (appReviewsMap) {
+    const insertRev = db.prepare(`
+      INSERT OR IGNORE INTO app_reviews (id, user_id, user_name, user_role, rating, comment, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of Object.values(appReviewsMap)) {
+      if (r && r.id && !isDeleted(r.id)) {
+        insertRev.run(
+          r.id, r.user_id || '', r.user_name || 'User', r.user_role || 'parent',
+          Math.max(1, Math.min(5, parseInt(r.rating || 5, 10) || 5)),
+          r.comment || '', r.created_at || new Date().toISOString()
         );
       }
     }
@@ -1407,6 +1447,16 @@ function initDatabase() {
     CREATE TABLE IF NOT EXISTS app_meta (
       key TEXT PRIMARY KEY,
       value TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS app_reviews (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_name TEXT,
+      user_role TEXT,
+      rating INTEGER NOT NULL,
+      comment TEXT,
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -5732,6 +5782,56 @@ const server = http.createServer(async (req, res) => {
         });
         res.end(lines.join('\r\n'));
         return;
+      }
+
+      // USER REVIEWS: Submit a review / suggestion (Parent, Driver, Staff)
+      if (pathname === '/api/reviews' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        const body = await readJsonBody(req);
+        const rating = parseInt(body.rating, 10);
+        if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+          return sendError(res, 400, 'Please select a star rating from 1 to 5.');
+        }
+        const comment = String(body.comment || '').trim().slice(0, 800);
+        const userRole = user.role === 'admin'
+          ? 'admin'
+          : (user.role === 'staff' ? 'staff' : (user.driverProfile ? 'driver' : 'parent'));
+        const userName = (user.display_name || user.username || 'User').trim();
+        const id = generateId('rev');
+        const now = new Date().toISOString();
+
+        db.prepare(`
+          INSERT INTO app_reviews (id, user_id, user_name, user_role, rating, comment, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(id, user.id, userName, userRole, rating, comment, now);
+
+        const review = db.prepare('SELECT * FROM app_reviews WHERE id = ?').get(id);
+        pushToFirebase(`app_reviews/${id}`, review);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true, review });
+      }
+
+      // ADMIN ONLY: List all user reviews & suggestions
+      if (pathname === '/api/admin/reviews' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        const reviews = db.prepare('SELECT * FROM app_reviews ORDER BY created_at DESC LIMIT 500').all();
+        const total = reviews.length;
+        const avgRating = total > 0
+          ? Number((reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / total).toFixed(1))
+          : 0;
+        return sendJson(res, 200, { reviews, total, avgRating });
+      }
+
+      // ADMIN ONLY: Delete a review
+      if (pathname.startsWith('/api/admin/reviews/') && req.method === 'DELETE') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        const revId = pathname.slice('/api/admin/reviews/'.length).trim();
+        if (!revId) return sendError(res, 400, 'Invalid review ID.');
+        markEntityDeleted(revId, 'app_review');
+        deleteFromFirebase(`app_reviews/${revId}`);
+        db.prepare('DELETE FROM app_reviews WHERE id = ?').run(revId);
+        saveBackupJson();
+        return sendJson(res, 200, { success: true });
       }
 
       return sendError(res, 404, 'API endpoint not found');

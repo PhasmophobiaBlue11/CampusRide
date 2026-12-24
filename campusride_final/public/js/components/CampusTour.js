@@ -125,20 +125,26 @@
           },
           {
             selector: '#driver-students-list',
-            title: 'Step 4: Joined Students List',
-            body: 'All students assigned to your van appear here with their address. You never have to mark Pick Up or Drop manually.',
+            title: 'Step 4: Joined Students & Navigation',
+            body: 'All students assigned to your van appear here with their address, 1-tap Navigate Google Maps directions, and live Absent Today badges.',
             hint: 'Use the search bar above to find any student'
           },
           {
+            selector: '#driver-open-requests-btn',
+            title: 'Step 5: Van Ride Requests & Seats',
+            body: 'Tap Requests anytime to view parent ride requests, set your max Van Seat Capacity, and Approve or Decline.',
+            hint: 'Keep your student list organized cleanly'
+          },
+          {
             selector: '#driver-show-gate-pass-btn',
-            title: 'Step 5: Open Gate Pass QR',
+            title: 'Step 6: Open Gate Pass QR',
             body: 'Tap Show Gate Pass QR to open your pass for the school gate scanner.',
             hint: 'Tap Show Gate Pass QR to preview it',
             requireClick: true
           },
           {
             selector: '#close-qr-pass-modal',
-            title: 'Step 6: Your Gate Pass QR',
+            title: 'Step 7: Your Gate Pass QR',
             body: 'Show this QR code to the gate staff scanner. Entry notifies parents "van reached campus"; Exit ends your journey and stops GPS automatically!',
             hint: 'Tap Next to close preview',
             onAfterStep: () => {
@@ -148,7 +154,7 @@
           },
           {
             selector: '#alerts-bell-btn',
-            title: 'Step 7: Notification Control',
+            title: 'Step 8: Notification Control',
             body: 'Use this bell icon anytime to turn app alerts ON or OFF.',
             hint: 'Driver tour complete!'
           }
@@ -172,8 +178,8 @@
           },
           {
             selector: '#staff-fleet-map-canvas',
-            title: 'Step 3: Street & Satellite Map',
-            body: 'Watch your van move live with 1-second updates! Use the top-right switcher for Streets or Satellite view.',
+            title: 'Step 3: Google-Style Live Map',
+            body: 'Pan and zoom freely while watching your van update every 1 second! Bhavans School is permanently pinned, and you can tap Recenter anytime.',
             hint: 'Tap Next to return to Parent Home',
             onAfterStep: () => {
               if (window.location.hash !== '#/') window.location.hash = '#/';
@@ -182,14 +188,14 @@
           {
             selector: '#add-child-modal-btn',
             title: 'Step 4: Tap + Add Student',
-            body: 'Tap + Add Student now to see how you assign your child to their school van.',
+            body: 'Tap + Add Student now to assign your child to a van—or send a ride request to all drivers if you have not decided a van yet.',
             hint: 'Tap + Add Student to open the form',
             requireClick: true
           },
           {
             selector: '#add-child-form',
-            title: 'Step 5: Enter Name & Pick Van',
-            body: 'Type your child’s full name, search and select their school van from the list below, then tap Add Student to link your account.',
+            title: 'Step 5: Pick Van or Send Request',
+            body: 'Type your child’s full name and pick a van—or tap "Not Decided Van? Send Request to All Drivers" to let drivers review your address and accept.',
             hint: 'Tap Next to close preview',
             onAfterStep: () => {
               const closeBtn = document.getElementById('close-child-modal');
@@ -197,9 +203,9 @@
             }
           },
           {
-            selector: '#pickup-drop-logs-list, #gate-logs-list',
-            title: 'Step 6: Campus Arrival & Alerts',
-            body: 'Every time the van starts a journey, reaches campus, or leaves campus, the timestamped alert appears here.',
+            selector: '#parent-board-tab-alerts, #pickup-drop-logs-list',
+            title: 'Step 6: Alerts, Requests & 600m Notice',
+            body: 'Switch cleanly between Journey & Gate Alerts and Van Requests here. You also get an automatic alert when your van is within 600m of your home, and can mark Absent Today on any child card!',
             hint: 'All alerts arrive automatically'
           },
           {
@@ -247,8 +253,8 @@
           },
           {
             selector: 'a[href="#/van-register"], a[href="#/directories"]',
-            title: 'Step 5: Registers & Directories',
-            body: 'Browse registered Parents, Drivers, Vans Inside Campus, and Daily Logs anytime from these cards.',
+            title: 'Step 5: Registers & Parent Navigation',
+            body: 'Browse Daily Logs or open Campus Directory to see live Drivers, Staff, and Parent home addresses with 1-tap Navigate directions.',
             hint: 'Everything organized in one place'
           },
           {
@@ -269,10 +275,10 @@
           hint: 'Master Administrator dashboard'
         },
         {
-          selector: '#admin-pending-list, .cr-card',
-          title: 'Step 2: Staff Approval Queue',
-          body: 'Review new Gate Staff sign-up requests here and Approve or Reject them securely.',
-          hint: 'Only approved staff can operate the Gate Desk'
+          selector: '#admin-download-logs-btn, #admin-pending-list, .cr-card',
+          title: 'Step 2: Staff Controls & Log Backup',
+          body: 'Manage the shared Gate Staff login & PIN, and tap Download Logs (CSV) anytime to save backups before the 3-month auto-cleanup.',
+          hint: 'Admin receives automatic 7-day backup reminders'
         },
         {
           selector: 'a[href="#/settings"]',

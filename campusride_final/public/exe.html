@@ -397,6 +397,57 @@
         localStorage.setItem('campusride_lang', lang);
         applyLang(lang);
       };
+
+      // Staff Desktop App Access Code Lock (BVMTRMN2026)
+      document.querySelectorAll('a[href="/downloads/CampusRide-Staff-Setup.exe"], a[href="/downloads/CampusRide-Staff-Setup.zip"]').forEach((staffLink) => {
+        staffLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          const old = document.getElementById('staff-dl-pin-modal');
+          if (old) old.remove();
+          const modal = document.createElement('div');
+          modal.id = 'staff-dl-pin-modal';
+          modal.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);';
+          modal.innerHTML = `
+            <div style="width:100%;max-width:380px;border-radius:20px;padding:22px;background:#ffffff;color:#0f172a;box-shadow:0 24px 60px rgba(0,0,0,0.4);font-family:Inter,system-ui,sans-serif;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:22px;">🔒</span>
+                  <h3 style="margin:0;font-size:16px;font-weight:900;">Staff App Access Code</h3>
+                </div>
+                <button type="button" id="staff-pin-close" style="background:none;border:none;font-size:18px;font-weight:800;cursor:pointer;color:#64748b;">✕</button>
+              </div>
+              <p style="margin:0 0 12px;font-size:12px;color:#475569;line-height:1.45;">Enter the authorized Staff Download Code to download the Gate Staff Desktop App.</p>
+              <form id="staff-pin-form" style="display:flex;flex-direction:column;gap:10px;">
+                <input type="password" id="staff-pin-input" required placeholder="Enter Staff Code" autocomplete="off" style="width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #cbd5e1;font-size:13px;font-weight:700;outline:none;" />
+                <div id="staff-pin-err" style="display:none;font-size:11px;font-weight:700;color:#dc2626;"></div>
+                <button type="submit" style="width:100%;padding:11px 14px;border-radius:12px;border:none;background:#059669;color:#ffffff;font-size:13px;font-weight:800;cursor:pointer;">🔓 Unlock &amp; Download Staff App</button>
+              </form>
+            </div>
+          `;
+          document.body.appendChild(modal);
+          const inp = modal.querySelector('#staff-pin-input');
+          const err = modal.querySelector('#staff-pin-err');
+          setTimeout(() => inp.focus(), 50);
+          modal.querySelector('#staff-pin-close').onclick = () => modal.remove();
+          modal.onclick = (ev) => { if (ev.target === modal) modal.remove(); };
+          modal.querySelector('#staff-pin-form').onsubmit = (ev) => {
+            ev.preventDefault();
+            if (inp.value.trim() === 'BVMTRMN2026') {
+              modal.remove();
+              const a = document.createElement('a');
+              a.href = staffLink.getAttribute('href');
+              a.download = staffLink.getAttribute('download') || '';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            } else {
+              err.textContent = 'Invalid Staff access code. Please try again.';
+              err.style.display = 'block';
+              inp.focus();
+            }
+          };
+        });
+      });
     })();
   </script>
 </body>

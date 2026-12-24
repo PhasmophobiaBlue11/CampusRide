@@ -186,6 +186,21 @@ class SettingsPage {
 
 
 
+        <!-- User Reviews & Suggestions (Parent, Driver, Staff) -->
+        ${user.role !== 'admin' ? `
+          <div class="cr-card p-6 border-amber-200 dark:border-amber-900/40 bg-amber-50/20 dark:bg-amber-950/10 space-y-3">
+            <h2 class="font-bold text-sm text-amber-700 dark:text-amber-400 flex items-center gap-2">
+              <span>⭐</span> Send Review & Suggestions
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Rate your CampusRide experience or suggest improvements directly to the School Administrator.
+            </p>
+            <button type="button" id="settings-send-review-btn" class="cr-btn cr-btn-primary text-xs py-2 px-4 cursor-pointer">
+              ⭐ Write a Review / Suggestion
+            </button>
+          </div>
+        ` : ''}
+
         <!-- Account Self-Deletion (§8.6 — Hidden for Admin-controlled Staff accounts) -->
         ${!isStaffAccount && user.role !== 'admin' ? `
           <div class="cr-card p-6 border-rose-300 dark:border-rose-900/40 bg-rose-50/20 dark:bg-rose-950/20 space-y-3">
@@ -466,6 +481,16 @@ class SettingsPage {
     }
 
 
+
+    // Send Review & Suggestions button
+    const sendReviewBtn = document.getElementById('settings-send-review-btn');
+    if (sendReviewBtn) {
+      sendReviewBtn.onclick = () => {
+        if (typeof window.showReviewModal === 'function') {
+          window.showReviewModal(user, true);
+        }
+      };
+    }
 
     // Self-delete
     const deleteBtn = document.getElementById('delete-my-account-btn');
