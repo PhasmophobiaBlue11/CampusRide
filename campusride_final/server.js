@@ -1827,6 +1827,78 @@ async function notifyParentsOfVanJourney({ vanId, vanLabel, driverName, phase, e
   return parentIds;
 }
 
+function checkAndNotifyNearHome({ vanId, vanLabel, lat, lng, vanTripState }) {
+  try {
+    if (!vanId || !vanTripState || !vanTripState.journey_active) return;
+    const nLat = Number(lat);
+    const nLng = Number(lng);
+    if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || (nLat === 0 && nLng === 0)) return;
+
+    const tripKey = vanTripState.journey_started_at || vanTripState.cycle_started_at || 'active';
+    const jPhase = vanTripState.journey_phase || vanTripState.current_phase || 'morning';
+    const absentSet = new Set(vanTripState.absentChildIds || []);
+    const vanLabelSafe = vanLabel || 'Van';
+
+    const linkedRows = db.prepare(`
+      SELECT c.id as child_id, p.user_id, p.address_lat, p.address_lng
+      FROM children c
+      JOIN parents p ON p.user_id = c.parent_id
+      WHERE (c.van_id = ? OR (c.van_label IS NOT NULL AND lower(trim(c.van_label)) = lower(trim(?))))
+        AND p.address_lat IS NOT NULL AND p.address_lng IS NOT NULL
+        AND NOT (p.address_lat = 0 AND p.address_lng = 0)
+    `).all(vanId, vanLabelSafe);
+
+    const parentCoords = new Map();
+    for (const row of linkedRows) {
+      if (!absentSet.has(row.child_id) && !parentCoords.has(row.user_id)) {
+        parentCoords.set(row.user_id, { lat: Number(row.address_lat), lng: Number(row.address_lng) });
+      }
+    }
+
+    const now = new Date().toISOString();
+    for (const [pUserId, pLoc] of parentCoords.entries()) {
+      const alertKey = `${vanId}:${tripKey}:${pUserId}`;
+      if (nearHomeAlertedKeys.has(alertKey)) continue;
+      const distM = haversineMetersServer(nLat, nLng, pLoc.lat, pLoc.lng);
+      if (distM <= 600) {
+        nearHomeAlertedKeys.add(alertKey);
+        const title = '🚐 Van Arriving Near Home!';
+        const bodyMsg = jPhase === 'afternoon'
+          ? `${vanLabelSafe} is within 600m of your home for drop-off.`
+          : `${vanLabelSafe} is within 600m of your home. Please be ready at your pickup point.`;
+
+        try {
+          db.prepare(`
+            INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
+            VALUES (?, ?, ?, ?, 'van_near_home', ?, ?, 0, ?)
+          `).run(generateId('notif'), pUserId, vanId, vanLabelSafe, now, bodyMsg, now);
+        } catch {}
+
+        broadcastEvent('van_near_home', {
+          vanId,
+          vanLabel: vanLabelSafe,
+          parentId: pUserId,
+          phase: jPhase,
+          tripKey,
+          distanceM: Math.round(distM),
+          title,
+          body: bodyMsg
+        });
+        dispatchWebPushToUsers([pUserId], {
+          title,
+          body: bodyMsg,
+          tag: `near-home-${vanId}-${pUserId}`,
+          eventType: 'van_near_home',
+          vanId,
+          journeyPhase: jPhase,
+          url: '/parent/mobile',
+          timestamp: now
+        }).catch(() => {});
+      }
+    }
+  } catch {}
+}
+
 function resolveStudentLocationType(vanId, action, requestedLocation, nowIso) {
   const reqLoc = String(requestedLocation || '').trim().toLowerCase();
   if (reqLoc === 'school' || reqLoc === 'home') return reqLoc;
@@ -4530,6 +4602,23 @@ const server = http.createServer(async (req, res) => {
           skipPushAwait: true
         }).catch(() => {});
 
+        // Immediate 600m near-home check on journey start
+        try {
+          let checkLat = initLat;
+          let checkLng = initLng;
+          if (!hasInitCoords) {
+            const curLoc = db.prepare('SELECT lat, lng FROM van_locations WHERE van_id = ?').get(vanId);
+            if (curLoc) { checkLat = curLoc.lat; checkLng = curLoc.lng; }
+          }
+          checkAndNotifyNearHome({
+            vanId,
+            vanLabel: van.label,
+            lat: checkLat,
+            lng: checkLng,
+            vanTripState: { ...vanTripState, journey_active: 1, journey_phase: journeyPhase, journey_started_at: now }
+          });
+        } catch {}
+
         return sendJson(res, 200, {
           success: true,
           vanId,
@@ -5037,57 +5126,13 @@ const server = http.createServer(async (req, res) => {
         };
         broadcastEvent('location_update', payload);
         pushToFirebase(`van_locations/${vanId}`, payload);
-
-        // 600m Near-Home Geofence Notification (once per parent per trip, includes <= 600m)
-        try {
-          const absentSet = new Set(vanTripState.absentChildIds || []);
-          const vanLabelSafe = (vanRow && vanRow.label) || 'Van';
-          const linkedRows = db.prepare(`
-            SELECT c.id as child_id, p.user_id, p.address_lat, p.address_lng
-            FROM children c
-            JOIN parents p ON p.user_id = c.parent_id
-            WHERE (c.van_id = ? OR (c.van_label IS NOT NULL AND lower(trim(c.van_label)) = lower(trim(?))))
-              AND p.address_lat IS NOT NULL AND p.address_lng IS NOT NULL
-              AND NOT (p.address_lat = 0 AND p.address_lng = 0)
-          `).all(vanId, vanLabelSafe);
-
-          const parentCoords = new Map();
-          for (const row of linkedRows) {
-            if (!absentSet.has(row.child_id) && !parentCoords.has(row.user_id)) {
-              parentCoords.set(row.user_id, { lat: Number(row.address_lat), lng: Number(row.address_lng) });
-            }
-          }
-
-          for (const [pUserId, pLoc] of parentCoords.entries()) {
-            const alertKey = `${vanId}:${tripKey}:${pUserId}`;
-            if (nearHomeAlertedKeys.has(alertKey)) continue;
-            const distM = haversineMetersServer(lat, lng, pLoc.lat, pLoc.lng);
-            if (distM <= 600) {
-              nearHomeAlertedKeys.add(alertKey);
-              const title = '🚐 Van Arriving Near Home!';
-              const bodyMsg = jPhase === 'afternoon'
-                ? `${vanLabelSafe} is within 600m of your home for drop-off.`
-                : `${vanLabelSafe} is within 600m of your home. Please be ready at your pickup point.`;
-              broadcastEvent('van_near_home', {
-                vanId,
-                vanLabel: vanLabelSafe,
-                parentId: pUserId,
-                phase: jPhase,
-                tripKey,
-                distanceM: Math.round(distM),
-                title,
-                body: bodyMsg
-              });
-              dispatchWebPushToUsers([pUserId], {
-                title,
-                body: bodyMsg,
-                tag: `near-home-${vanId}-${pUserId}`,
-                eventType: 'van_near_home',
-                url: '/parent.html'
-              }).catch(() => {});
-            }
-          }
-        } catch {}
+        checkAndNotifyNearHome({
+          vanId,
+          vanLabel: (vanRow && vanRow.label) || 'Van',
+          lat,
+          lng,
+          vanTripState
+        });
 
         return sendJson(res, 200, { success: true, location: payload });
       }

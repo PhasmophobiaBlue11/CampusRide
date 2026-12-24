@@ -1503,6 +1503,48 @@ class ParentHomePage {
     ParentHomePage.destroyLiveMap();
     ParentHomePage.maybeShowMissingAddressPopup(user);
 
+    // 3s backup location poll on ParentHome so 600m near-home alert fires even if SSE missed a beat
+    if (ParentHomePage._nearPollTimer) {
+      clearInterval(ParentHomePage._nearPollTimer);
+      ParentHomePage._nearPollTimer = null;
+    }
+    const pollNearHomeOnce = async () => {
+      try {
+        if (!document.getElementById('parent-manual-refresh-btn') || ParentHomePage.myVanIds.size === 0) return;
+        const pAddr = ParentHomePage.parentAddress;
+        if (!pAddr || !Number(pAddr.address_lat) || !Number(pAddr.address_lng) || !window.CampusMapUtils) return;
+        const res = await window.api.request('/api/locations');
+        const locs = Array.isArray(res && res.locations) ? res.locations : [];
+        for (const loc of locs) {
+          if (!loc || !ParentHomePage.myVanIds.has(loc.van_id)) continue;
+          if (!(loc.journey_active || loc.live) || !Number(loc.lat) || !Number(loc.lng)) continue;
+          const distM = window.CampusMapUtils.haversineKm(Number(loc.lat), Number(loc.lng), Number(pAddr.address_lat), Number(pAddr.address_lng)) * 1000;
+          if (distM <= 600) {
+            const tKey = loc.tripKey || loc.journey_started_at || 'active';
+            const nKey = `near:${loc.van_id}:${tKey}`;
+            const lsKey = `campusride_near_${loc.van_id}_${tKey}`;
+            let already = ParentHomePage.seenSseIds.has(nKey);
+            try { if (localStorage.getItem(lsKey) === '1') already = true; } catch {}
+            if (!already) {
+              ParentHomePage.seenSseIds.add(nKey);
+              try { localStorage.setItem(lsKey, '1'); } catch {}
+              if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+                const vLbl = loc.van_label || 'Van';
+                const msg = `${vLbl} is within 600m of your home!`;
+                window.showToast(`🚐 ${msg}`, 'success');
+                ParentHomePage.showNativeAndroidNotification('🚐 Van Arriving Near Home!', msg, `campusride-near-${loc.van_id}`);
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !window.CampusRideAndroid) {
+                  try { new Notification('🚐 Van Arriving Near Home!', { body: msg }); } catch {}
+                }
+              }
+            }
+          }
+        }
+      } catch {}
+    };
+    setTimeout(pollNearHomeOnce, 1200);
+    ParentHomePage._nearPollTimer = setInterval(pollNearHomeOnce, 3000);
+
     // Manual Refresh button (reloads only when user explicitly taps Refresh)
     const manualRefreshBtn = document.getElementById('parent-manual-refresh-btn');
     if (manualRefreshBtn) {
