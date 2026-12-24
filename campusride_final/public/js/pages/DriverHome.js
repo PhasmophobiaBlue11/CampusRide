@@ -293,7 +293,6 @@ class DriverHomePage {
         }
         if (!DriverHomePage.gpsFetchInFlight) {
           DriverHomePage.gpsFetchInFlight = true;
-          const useHighAcc = true;
           try {
             navigator.geolocation.getCurrentPosition(
               (pos) => {
@@ -301,10 +300,25 @@ class DriverHomePage {
                 if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true);
               },
               (err) => {
-                DriverHomePage.gpsFetchInFlight = false;
-                if (err && err.code === 1) onGeoErr(err);
+                if (err && err.code === 1) {
+                  DriverHomePage.gpsFetchInFlight = false;
+                  onGeoErr(err);
+                  return;
+                }
+                if (!DriverHomePage.lastKnownCoords) {
+                  navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                      DriverHomePage.gpsFetchInFlight = false;
+                      if (pos && pos.coords) DriverHomePage.transmitGpsCoords(pos.coords, true);
+                    },
+                    () => { DriverHomePage.gpsFetchInFlight = false; },
+                    { enableHighAccuracy: false, maximumAge: 30000, timeout: 4000 }
+                  );
+                } else {
+                  DriverHomePage.gpsFetchInFlight = false;
+                }
               },
-              { enableHighAccuracy: useHighAcc, maximumAge: 0, timeout: 6000 }
+              { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
             );
           } catch {
             DriverHomePage.gpsFetchInFlight = false;
