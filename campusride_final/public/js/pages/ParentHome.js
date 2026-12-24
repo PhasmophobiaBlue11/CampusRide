@@ -1610,15 +1610,43 @@ class ParentHomePage {
           }
           ParentHomePage.syncJourneyStatusBadge(Boolean(payload.journey_active ?? payload.live), payload.journey_phase);
           ParentHomePage.updateLiveMapTelemetryBar();
+
+          // Client-side 600m geofence backup check (once per trip, only when <= 600m)
+          const pAddr = ParentHomePage.parentAddress;
+          if ((payload.journey_active || payload.live) && pAddr && Number(pAddr.address_lat) && Number(pAddr.address_lng) &&
+              Number(payload.lat) && Number(payload.lng) && window.CampusMapUtils) {
+            const distM = window.CampusMapUtils.haversineKm(Number(payload.lat), Number(payload.lng), Number(pAddr.address_lat), Number(pAddr.address_lng)) * 1000;
+            if (distM <= 600) {
+              const tKey = payload.tripKey || payload.journey_started_at || 'active';
+              const nKey = `near:${payload.van_id}:${tKey}`;
+              const lsKey = `campusride_near_${payload.van_id}_${tKey}`;
+              let already = ParentHomePage.seenSseIds.has(nKey);
+              try { if (localStorage.getItem(lsKey) === '1') already = true; } catch {}
+              if (!already) {
+                ParentHomePage.seenSseIds.add(nKey);
+                try { localStorage.setItem(lsKey, '1'); } catch {}
+                if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
+                  const vLbl = payload.van_label || 'Van';
+                  const msg = `${vLbl} is within 600m of your home!`;
+                  window.showToast(`🚐 ${msg}`, 'success');
+                  ParentHomePage.showNativeAndroidNotification('🚐 Van Arriving Near Home!', msg, `campusride-near-${payload.van_id}`);
+                }
+              }
+            }
+          }
         } catch {}
       });
 
       window.api.on('van_near_home', (payload) => {
         try {
           if (!payload || (ParentHomePage.currentUserId && payload.parentId && payload.parentId !== ParentHomePage.currentUserId)) return;
-          const nKey = `near:${payload.vanId}:${payload.phase || ''}`;
+          const tKey = payload.tripKey || 'active';
+          const nKey = `near:${payload.vanId}:${tKey}`;
+          const lsKey = `campusride_near_${payload.vanId}_${tKey}`;
           if (ParentHomePage.seenSseIds.has(nKey)) return;
+          try { if (localStorage.getItem(lsKey) === '1') return; } catch {}
           ParentHomePage.seenSseIds.add(nKey);
+          try { localStorage.setItem(lsKey, '1'); } catch {}
           if (!window.CampusRideNotif || window.CampusRideNotif.isEnabled()) {
             window.showToast(payload.body || '🚐 Van is within 600m of your home!', 'success');
             ParentHomePage.showNativeAndroidNotification(

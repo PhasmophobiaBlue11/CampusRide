@@ -5018,6 +5018,7 @@ const server = http.createServer(async (req, res) => {
             journey_phase = excluded.journey_phase
         `).run(vanId, (vanRow && vanRow.label) || null, lat, lng, now, speed, heading, jPhase);
 
+        const tripKey = vanTripState.journey_started_at || vanTripState.cycle_started_at || 'active';
         const payload = {
           van_id: vanId,
           van_label: (vanRow && vanRow.label) || 'Van',
@@ -5030,23 +5031,25 @@ const server = http.createServer(async (req, res) => {
           live: 1,
           journey_active: Boolean(vanTripState.journey_active),
           journey_phase: jPhase,
+          journey_started_at: vanTripState.journey_started_at || null,
+          tripKey,
           updated_at: now
         };
         broadcastEvent('location_update', payload);
         pushToFirebase(`van_locations/${vanId}`, payload);
 
-        // 600m Near-Home Geofence Notification (once per parent per trip)
+        // 600m Near-Home Geofence Notification (once per parent per trip, includes <= 600m)
         try {
-          const tripKey = vanTripState.journey_started_at || vanTripState.cycle_started_at || 'active';
           const absentSet = new Set(vanTripState.absentChildIds || []);
+          const vanLabelSafe = (vanRow && vanRow.label) || 'Van';
           const linkedRows = db.prepare(`
             SELECT c.id as child_id, p.user_id, p.address_lat, p.address_lng
             FROM children c
             JOIN parents p ON p.user_id = c.parent_id
-            WHERE c.van_id = ?
+            WHERE (c.van_id = ? OR (c.van_label IS NOT NULL AND lower(trim(c.van_label)) = lower(trim(?))))
               AND p.address_lat IS NOT NULL AND p.address_lng IS NOT NULL
               AND NOT (p.address_lat = 0 AND p.address_lng = 0)
-          `).all(vanId);
+          `).all(vanId, vanLabelSafe);
 
           const parentCoords = new Map();
           for (const row of linkedRows) {
@@ -5055,7 +5058,6 @@ const server = http.createServer(async (req, res) => {
             }
           }
 
-          const vanLabelSafe = (vanRow && vanRow.label) || 'Van';
           for (const [pUserId, pLoc] of parentCoords.entries()) {
             const alertKey = `${vanId}:${tripKey}:${pUserId}`;
             if (nearHomeAlertedKeys.has(alertKey)) continue;
@@ -5071,6 +5073,7 @@ const server = http.createServer(async (req, res) => {
                 vanLabel: vanLabelSafe,
                 parentId: pUserId,
                 phase: jPhase,
+                tripKey,
                 distanceM: Math.round(distM),
                 title,
                 body: bodyMsg
