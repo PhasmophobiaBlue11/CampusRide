@@ -499,6 +499,15 @@
         window.location.hash = '#/';
         return;
       }
+      if (!window.PlateScannerPage) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = '/js/pages/PlateScanner.js?v=2026-12-25-2';
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('Failed to load PlateScanner'));
+          document.head.appendChild(s);
+        });
+      }
       pageHtml = window.PlateScannerPage.render(user);
       attachCallback = () => window.PlateScannerPage.attachEvents(user);
     } else if (path === '/info-scanner') {
