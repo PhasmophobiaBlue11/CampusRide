@@ -3991,12 +3991,13 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token, OpenRouter key, or Gemini key is configured)
+      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token, OCR.space key, or Gemini key is configured)
       if (pathname === '/api/scanner/anpr-status' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
         let geminiKey = process.env.GEMINI_API_KEY || '';
         let openrouterKey = process.env.OPENROUTER_API_KEY || '';
+        let ocrSpaceKey = process.env.OCRSPACE_API_KEY || '';
         try {
           if (!token) {
             const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4010,11 +4011,15 @@ const server = http.createServer(async (req, res) => {
             const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'openrouter_api_key'").get();
             openrouterKey = (row3 && row3.value) ? String(row3.value).trim() : '';
           }
+          if (!ocrSpaceKey) {
+            const row4 = db.prepare("SELECT value FROM app_meta WHERE key = 'ocrspace_api_key'").get();
+            ocrSpaceKey = (row4 && row4.value) ? String(row4.value).trim() : '';
+          }
         } catch {}
         return sendJson(res, 200, {
-          cloudEnabled: Boolean(token || geminiKey || openrouterKey),
-          openrouterEnabled: Boolean(openrouterKey),
-          provider: token ? 'plate_recognizer' : (openrouterKey ? 'openrouter' : (geminiKey ? 'gemini' : 'local'))
+          cloudEnabled: Boolean(token || geminiKey || openrouterKey || ocrSpaceKey),
+          ocrSpaceEnabled: Boolean(ocrSpaceKey),
+          provider: token ? 'plate_recognizer' : (ocrSpaceKey ? 'ocrspace' : (openrouterKey ? 'openrouter' : (geminiKey ? 'gemini' : 'local')))
         });
       }
 
@@ -4077,11 +4082,13 @@ const server = http.createServer(async (req, res) => {
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
         let plateDetectedButBlurry = false;
 
-        // If Cloud ANPR (Plate Recognizer, OpenRouter Free Vision, or Gemini Vision) is configured and an image frame was sent
+        // If Cloud ANPR (Plate Recognizer, Mistral Vision, OCR.space, OpenRouter, or Gemini) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
           let apiToken = process.env.PLATE_RECOGNIZER_TOKEN || '';
           let geminiKey = process.env.GEMINI_API_KEY || '';
           let openrouterKey = process.env.OPENROUTER_API_KEY || '';
+          let mistralKey = process.env.MISTRAL_API_KEY || '';
+          let ocrSpaceKey = process.env.OCRSPACE_API_KEY || '';
           try {
             if (!apiToken) {
               const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4095,17 +4102,98 @@ const server = http.createServer(async (req, res) => {
               const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'openrouter_api_key'").get();
               openrouterKey = (row3 && row3.value) ? String(row3.value).trim() : '';
             }
+            if (!mistralKey) {
+              const row4 = db.prepare("SELECT value FROM app_meta WHERE key = 'mistral_api_key'").get();
+              mistralKey = (row4 && row4.value) ? String(row4.value).trim() : '';
+            }
+            if (!ocrSpaceKey) {
+              const row5 = db.prepare("SELECT value FROM app_meta WHERE key = 'ocrspace_api_key'").get();
+              ocrSpaceKey = (row5 && row5.value) ? String(row5.value).trim() : '';
+            }
           } catch {}
 
           const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-          if (engine === 'openrouter' && !openrouterKey) {
-            return sendError(res, 400, 'OPENROUTER_API_KEY is not set in Render Environment Variables.');
-          }
-          const useOpenRouter = (engine === 'openrouter' && openrouterKey) || (!apiToken && openrouterKey);
+          const VALID_IN_STATES = new Set([
+            'AP','AR','AS','BR','CG','CH','DD','DL','DN','GA','GJ','HP','HR','JH','JK',
+            'KA','KL','LA','LD','MH','ML','MN','MP','MZ','NL','OD','OR','PB','PY','RJ',
+            'SK','TN','TR','TS','UK','UP','WB','AN'
+          ]);
+          const extractFromText = (rawTxt) => {
+            const up = String(rawTxt || '').toUpperCase().replace(/\bIND\b/g, ' ');
+            if (/\bBLURRY\b/.test(up)) return { blurry: true, plate: null };
+            if (/\bNONE\b/.test(up)) return { blurry: false, plate: null };
+            const compact = normalizePlate(up);
+            const allInMatches = compact.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}/g) || [];
+            for (const m of allInMatches) {
+              if (VALID_IN_STATES.has(m.slice(0, 2))) return { blurry: false, plate: m };
+            }
+            const bhMatch = compact.match(/[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/);
+            if (bhMatch && bhMatch[0]) return { blurry: false, plate: bhMatch[0] };
+            const looseIn = compact.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}/);
+            if (looseIn && looseIn[0]) return { blurry: false, plate: looseIn[0] };
+            return { blurry: false, plate: null };
+          };
 
-          if (useOpenRouter) {
+          const useFreeAlt = (engine === 'openrouter' || engine === 'free');
+          if (useFreeAlt && !ocrSpaceKey && !mistralKey && !openrouterKey) {
+            return sendError(res, 400, 'Add OCRSPACE_API_KEY in Render Environment.');
+          }
+
+          if (useFreeAlt && ocrSpaceKey) {
+            try {
+              const form = new FormData();
+              form.append('base64Image', `data:image/jpeg;base64,${base64Clean}`);
+              form.append('filetype', 'JPG');
+              form.append('OCREngine', '2');
+              form.append('scale', 'true');
+              form.append('detectOrientation', 'true');
+              const oRes = await fetch('https://api.ocr.space/parse/image', {
+                method: 'POST',
+                headers: { 'apikey': ocrSpaceKey },
+                body: form
+              });
+              const oText = await oRes.text();
+              let oData = {};
+              try { oData = JSON.parse(oText); } catch {}
+              if (oRes.ok && !oData.IsErroredOnProcessing) {
+                const parsedTxt = oData?.ParsedResults?.[0]?.ParsedText || '';
+                const parsed = extractFromText(parsedTxt);
+                if (parsed.plate) {
+                  resolvedPlateText = parsed.plate;
+                  recognitionSource = 'ocrspace';
+                }
+              } else {
+                const oErr = (Array.isArray(oData?.ErrorMessage) ? oData.ErrorMessage[0] : oData?.ErrorMessage) || `HTTP ${oRes.status}`;
+                console.warn('[ANPR OCR.space Error]', oErr);
+              }
+            } catch (e) { console.warn('[ANPR OCR.space Fallback]', e.message); }
+          } else if (useFreeAlt && mistralKey) {
+            try {
+              const mRes = await fetch('https://api.mistral.ai/v1/chat/completions', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${mistralKey}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: 'ministral-8b-latest',
+                  temperature: 0,
+                  max_tokens: 40,
+                  messages: [{
+                    role: 'user',
+                    content: [
+                      { type: 'text', text: 'Read the vehicle number plate in this image. Reply ONLY with the uppercase alphanumeric plate (e.g. MH12AB1234). If a plate is visible but too blurry to read, reply BLURRY. If no vehicle plate is visible, reply NONE.' },
+                      { type: 'image_url', image_url: `data:image/jpeg;base64,${base64Clean}` }
+                    ]
+                  }]
+                })
+              });
+              if (mRes.ok) {
+                const mData = await mRes.json();
+                const parsed = extractFromText(mData?.choices?.[0]?.message?.content || '');
+                if (parsed.blurry) plateDetectedButBlurry = true;
+                else if (parsed.plate) { resolvedPlateText = parsed.plate; recognitionSource = 'mistral_vision'; }
+              }
+            } catch (e) { console.warn('[ANPR Mistral Fallback]', e.message); }
+          } else if ((useFreeAlt && openrouterKey) || (!apiToken && openrouterKey)) {
             const orModels = ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free'];
-            let lastOrErr = '';
             for (const orModel of orModels) {
               try {
                 const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -4135,36 +4223,14 @@ const server = http.createServer(async (req, res) => {
                     }]
                   })
                 });
-                const orText = await orRes.text();
-                let orData = {};
-                try { orData = JSON.parse(orText); } catch {}
                 if (orRes.ok) {
-                  const rawAns = String(orData?.choices?.[0]?.message?.content || '').toUpperCase();
-                  if (/\bBLURRY\b/.test(rawAns)) {
-                    plateDetectedButBlurry = true;
-                  } else if (!/\bNONE\b/.test(rawAns)) {
-                    const compactAns = normalizePlate(rawAns);
-                    const inMatch = compactAns.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/);
-                    if (inMatch && inMatch[0]) {
-                      resolvedPlateText = inMatch[0];
-                      recognitionSource = 'openrouter_vision';
-                    } else if (compactAns.length >= 5 && compactAns.length <= 13 && /[0-9]/.test(compactAns)) {
-                      resolvedPlateText = compactAns;
-                      recognitionSource = 'openrouter_vision';
-                    }
-                  }
-                  lastOrErr = '';
+                  const orData = await orRes.json();
+                  const parsed = extractFromText(orData?.choices?.[0]?.message?.content || '');
+                  if (parsed.blurry) plateDetectedButBlurry = true;
+                  else if (parsed.plate) { resolvedPlateText = parsed.plate; recognitionSource = 'openrouter_vision'; }
                   break;
-                } else {
-                  lastOrErr = orData?.error?.message || `HTTP ${orRes.status}`;
-                  console.warn(`[ANPR OpenRouter ${orModel} Error]`, orRes.status, lastOrErr);
                 }
-              } catch (e) {
-                lastOrErr = e.message;
-              }
-            }
-            if (lastOrErr && !resolvedPlateText && !plateDetectedButBlurry) {
-              return sendError(res, 400, `OpenRouter Error: ${lastOrErr}`);
+              } catch {}
             }
           } else if (apiToken) {
             try {
