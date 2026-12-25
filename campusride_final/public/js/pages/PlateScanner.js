@@ -504,8 +504,9 @@ class PlateScannerPage {
       if (PlateScannerPage.cloudEnabled) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
-          // Don't even call API during the 2.3s grace window right after logging a plate in same mode
-          if (PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowMs - PlateScannerPage.lastLoggedAt) < 2300) {
+          // In Auto (In/Out) mode: ultra-fast 350ms gap between Entry -> Exit; in fixed Entry/Exit mode: 2.3s grace period
+          const postLogWaitMs = PlateScannerPage.currentMode === 'auto' ? 350 : 2300;
+          if (PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowMs - PlateScannerPage.lastLoggedAt) < postLogWaitMs) {
             return;
           }
           const sample = PlateScannerPage.getMotionSample(video);
