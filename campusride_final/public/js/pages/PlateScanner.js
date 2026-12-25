@@ -263,7 +263,18 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Crop to horizontal plate guide box (78% width x 38% height)
+    // Raw HD JPEG snapshot for Cloud AI (wider 90% x 60% crop at 1024px so slightly off-center plates still read!)
+    const cloudW = Math.round(vw * 0.90);
+    const cloudH = Math.round(vh * 0.60);
+    const cloudX = Math.round((vw - cloudW) / 2);
+    const cloudY = Math.round((vh - cloudH) / 2);
+    const cloudCanvas = document.createElement('canvas');
+    cloudCanvas.width = 1024;
+    cloudCanvas.height = Math.round((1024 / cloudW) * cloudH);
+    cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.85);
+
+    // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
     const cropH = Math.round(vh * 0.38);
     const cropX = Math.round((vw - cropW) / 2);
@@ -272,13 +283,11 @@ class PlateScannerPage {
     const outW = 640;
     const outH = Math.round((outW / cropW) * cropH);
 
-    // Raw JPEG snapshot for Cloud AI / Visitor log thumbnail
     const rawCanvas = document.createElement('canvas');
     rawCanvas.width = outW;
     rawCanvas.height = outH;
     const rawCtx = rawCanvas.getContext('2d');
     rawCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
-    const snapshotJpeg = rawCanvas.toDataURL('image/jpeg', 0.82);
 
     // Otsu adaptive binarization + white border padding for much cleaner local Tesseract OCR
     const pad = 20;
@@ -416,9 +425,13 @@ class PlateScannerPage {
   }
 
   static async scanFrame(isManualTrigger = false) {
-    if (PlateScannerPage.isPaused || PlateScannerPage.isScanning) return;
+    if (PlateScannerPage.isPaused) return;
+    if (!isManualTrigger && PlateScannerPage.isScanning) return;
     const video = document.getElementById('plate-scanner-video');
-    if (!video || !video.videoWidth) return;
+    if (!video || !video.videoWidth) {
+      if (isManualTrigger) window.showToast('Camera is still starting — wait 1 second and tap again.', 'info');
+      return;
+    }
 
     PlateScannerPage.isScanning = true;
     try {
@@ -427,12 +440,15 @@ class PlateScannerPage {
 
       // When Cloud AI (Plate Recognizer or Gemini) is enabled and user taps Scan Now, send directly to server!
       if (PlateScannerPage.cloudEnabled && isManualTrigger) {
-        PlateScannerPage.setLiveReadout('☁️ Reading plate with AI...');
+        const capBtn = document.getElementById('plate-capture-now-btn');
+        if (capBtn) { capBtn.disabled = true; capBtn.innerHTML = '<span>⏳</span><span>Reading Plate...</span>'; }
+        PlateScannerPage.setLiveReadout('☁️ Reading plate with Cloud AI...');
         await PlateScannerPage.submitPlate('', {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
           snapshot: roi.snapshotJpeg
         });
+        if (capBtn) { capBtn.disabled = false; capBtn.innerHTML = '<span>📸</span><span>Scan Plate Now</span>'; }
         return;
       }
 
@@ -492,7 +508,8 @@ class PlateScannerPage {
       clearTimeout(PlateScannerPage.autoTimer);
       PlateScannerPage.autoTimer = null;
     }
-    if (!PlateScannerPage.autoScanEnabled || !PlateScannerPage.stream) return;
+    // When Cloud AI is enabled, keep CPU free so "Scan Plate Now" is instant!
+    if (PlateScannerPage.cloudEnabled || !PlateScannerPage.autoScanEnabled || !PlateScannerPage.stream) return;
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
@@ -568,7 +585,17 @@ class PlateScannerPage {
       PlateScannerPage.cloudProvider = (st && st.provider) || 'local';
     } catch {}
 
-    PlateScannerPage.ensureOcrWorker().catch(() => {});
+    if (PlateScannerPage.cloudEnabled) {
+      PlateScannerPage.autoScanEnabled = false;
+      const autoBtn = document.getElementById('plate-toggle-auto-btn');
+      if (autoBtn) {
+        autoBtn.className = 'cr-btn cr-btn-secondary py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer';
+        autoBtn.innerHTML = '<span>☁️</span><span>Cloud AI Ready</span>';
+      }
+      PlateScannerPage.setLiveReadout('☁️ Point at plate & tap "Scan Plate Now"');
+    } else {
+      PlateScannerPage.ensureOcrWorker().catch(() => {});
+    }
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
 
     // Mode buttons

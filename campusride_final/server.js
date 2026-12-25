@@ -4088,7 +4088,7 @@ const server = http.createServer(async (req, res) => {
           const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
           if (apiToken) {
             try {
-              const form = new URLSearchParams();
+              const form = new FormData();
               form.append('upload', base64Clean);
               form.append('regions', 'in');
               const prRes = await fetch('https://api.platerecognizer.com/v1/plate-reader/', {
@@ -4096,13 +4096,17 @@ const server = http.createServer(async (req, res) => {
                 headers: { 'Authorization': `Token ${apiToken}` },
                 body: form
               });
+              const prText = await prRes.text();
+              let prData = {};
+              try { prData = JSON.parse(prText); } catch {}
               if (prRes.ok) {
-                const prData = await prRes.json();
                 const top = prData && Array.isArray(prData.results) && prData.results[0];
                 if (top && top.plate) {
                   resolvedPlateText = normalizePlate(top.plate);
                   recognitionSource = 'plate_recognizer';
                 }
+              } else {
+                console.warn('[ANPR Plate Recognizer Error]', prRes.status, prText.slice(0, 200));
               }
             } catch (e) {
               console.warn('[ANPR Cloud Fallback]', e.message);
