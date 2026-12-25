@@ -3991,11 +3991,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token or Gemini key is configured)
+      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token, Groq key, or Gemini key is configured)
       if (pathname === '/api/scanner/anpr-status' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
         let geminiKey = process.env.GEMINI_API_KEY || '';
+        let groqKey = process.env.GROQ_API_KEY || '';
         try {
           if (!token) {
             const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4005,10 +4006,15 @@ const server = http.createServer(async (req, res) => {
             const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
             geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
           }
+          if (!groqKey) {
+            const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'groq_api_key'").get();
+            groqKey = (row3 && row3.value) ? String(row3.value).trim() : '';
+          }
         } catch {}
         return sendJson(res, 200, {
-          cloudEnabled: Boolean(token || geminiKey),
-          provider: token ? 'plate_recognizer' : (geminiKey ? 'gemini' : 'local')
+          cloudEnabled: Boolean(token || geminiKey || groqKey),
+          groqEnabled: Boolean(groqKey),
+          provider: token ? 'plate_recognizer' : (groqKey ? 'groq' : (geminiKey ? 'gemini' : 'local'))
         });
       }
 
@@ -4052,7 +4058,7 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/scanner/plate-scan' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate scanner is restricted.');
-        const { imageBase64, detectedPlate, scanType, isManual, manualTimestamp, snapshot } = await readJsonBody(req);
+        const { imageBase64, detectedPlate, scanType, isManual, manualTimestamp, snapshot, engine } = await readJsonBody(req);
         const reqType = String(scanType || 'auto').trim().toLowerCase();
         if (!['entry', 'exit', 'auto'].includes(reqType)) {
           return sendError(res, 400, 'Invalid scanType.');
@@ -4071,10 +4077,11 @@ const server = http.createServer(async (req, res) => {
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
         let plateDetectedButBlurry = false;
 
-        // If Cloud ANPR (Plate Recognizer or Gemini Vision) is configured and an image frame was sent
+        // If Cloud ANPR (Plate Recognizer, Groq Vision, or Gemini Vision) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
           let apiToken = process.env.PLATE_RECOGNIZER_TOKEN || '';
           let geminiKey = process.env.GEMINI_API_KEY || '';
+          let groqKey = process.env.GROQ_API_KEY || '';
           try {
             if (!apiToken) {
               const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4084,10 +4091,61 @@ const server = http.createServer(async (req, res) => {
               const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
               geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
             }
+            if (!groqKey) {
+              const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'groq_api_key'").get();
+              groqKey = (row3 && row3.value) ? String(row3.value).trim() : '';
+            }
           } catch {}
 
           const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-          if (apiToken) {
+          const useGroq = (engine === 'groq' && groqKey) || (!apiToken && groqKey);
+
+          if (useGroq) {
+            try {
+              const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${groqKey}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+                  temperature: 0,
+                  max_tokens: 24,
+                  messages: [{
+                    role: 'user',
+                    content: [
+                      {
+                        type: 'text',
+                        text: 'Read the vehicle number plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a vehicle plate is visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.'
+                      },
+                      {
+                        type: 'image_url',
+                        image_url: { url: `data:image/jpeg;base64,${base64Clean}` }
+                      }
+                    ]
+                  }]
+                })
+              });
+              const groqText = await groqRes.text();
+              let groqData = {};
+              try { groqData = JSON.parse(groqText); } catch {}
+              if (groqRes.ok) {
+                const rawAns = groqData?.choices?.[0]?.message?.content || '';
+                const cleanAns = normalizePlate(rawAns);
+                if (cleanAns === 'BLURRY') {
+                  plateDetectedButBlurry = true;
+                } else if (cleanAns && cleanAns !== 'NONE' && cleanAns.length >= 5 && cleanAns.length <= 13) {
+                  resolvedPlateText = cleanAns;
+                  recognitionSource = 'groq_vision';
+                }
+              } else {
+                console.warn('[ANPR Groq Error]', groqRes.status, groqText.slice(0, 200));
+              }
+            } catch (e) {
+              console.warn('[ANPR Groq Fallback]', e.message);
+            }
+          } else if (apiToken) {
             try {
               const form = new FormData();
               form.append('upload', base64Clean);

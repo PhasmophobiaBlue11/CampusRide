@@ -2,7 +2,7 @@
 // Supports Registered Vans/Staff (matched by plate) AND Unregistered/Visitor vehicles (autos, parent cars, guests)
 class PlateScannerPage {
   static currentMode = 'entry'; // Default to Entry mode ('entry' | 'exit' | 'auto')
-  static scannerEngine = localStorage.getItem('campusride_plate_engine') || 'cloud'; // 'cloud' | 'python'
+  static scannerEngine = localStorage.getItem('campusride_plate_engine') === 'groq' ? 'groq' : 'cloud'; // 'cloud' | 'groq'
   static alarmEnabled = true;
   static preferredCameraId = null;
   static stream = null;
@@ -65,14 +65,14 @@ class PlateScannerPage {
           </div>
         </div>
 
-        <!-- Scanner Engine Selector: Cloud AI (Current) vs Python Local ANPR (Unlimited Free) -->
+        <!-- Scanner Engine Selector: Cloud AI (Current) vs Groq Free Vision AI -->
         <div class="cr-card p-1.5 bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
           <div class="grid grid-cols-2 gap-1.5">
             <button type="button" id="plate-engine-cloud-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
               <span>☁️</span><span>Cloud AI (Current)</span>
             </button>
-            <button type="button" id="plate-engine-python-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'python' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
-              <span>🐍</span><span>Python Free ANPR</span>
+            <button type="button" id="plate-engine-groq-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'groq' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+              <span>⚡</span><span>Groq Free AI</span>
             </button>
           </div>
         </div>
@@ -390,6 +390,7 @@ class PlateScannerPage {
           imageBase64,
           snapshot,
           scanType: PlateScannerPage.currentMode,
+          engine: PlateScannerPage.scannerEngine,
           isManual,
           manualTimestamp
         })
@@ -489,44 +490,10 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      // 1. Optional Local Python ANPR Engine (http://127.0.0.1:5055/read-plate) — Unlimited & Free!
-      if (PlateScannerPage.scannerEngine === 'python') {
-        const sample = PlateScannerPage.getMotionSample(video);
-        if (!sample) return;
-        const nowMs = Date.now();
-        const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-        if (!isManualTrigger && elapsed < 1200) return;
-        PlateScannerPage.lastCloudSample = sample;
-        PlateScannerPage.lastCloudCallAt = nowMs;
-
-        try {
-          const pyRes = await fetch('http://127.0.0.1:5055/read-plate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ imageBase64: roi.snapshotJpeg })
-          });
-          const pyData = await pyRes.json();
-          if (pyData && pyData.plate) {
-            if (PlateScannerPage.lastLoggedPlate === pyData.plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 8000) {
-              return;
-            }
-            await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
-          } else if (pyData && pyData.blurry && pyData.plateDetected) {
-            PlateScannerPage.triggerBlurryAlarm('Python ANPR detected a plate but it was blurry — use Manual Entry.');
-          }
-        } catch (pyErr) {
-          if (!PlateScannerPage._pyWarnShown) {
-            PlateScannerPage._pyWarnShown = true;
-            window.showToast('Python ANPR server not running on port 5055 (start anpr_local.py on this PC).', 'error');
-          }
-        }
-        return;
-      }
-
-      // 2. When Cloud AI (Plate Recognizer or Gemini) is enabled:
+      // When Cloud AI (Plate Recognizer or Groq Free AI) is enabled:
       // - Manual tap: scan immediately
-      // - Auto-Scan: checks center plate zone every 450ms; automatically fires when a plate enters OR every 3.5s while waiting
-      if (PlateScannerPage.cloudEnabled) {
+      // - Auto-Scan: checks center plate zone every 450ms; automatically fires when a plate enters OR every 5s while waiting
+      if (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'groq') {
         if (!isManualTrigger) {
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
@@ -726,21 +693,20 @@ class PlateScannerPage {
     document.getElementById('plate-mode-exit-btn').onclick = () => setMode('exit');
 
     const engCloudBtn = document.getElementById('plate-engine-cloud-btn');
-    const engPyBtn = document.getElementById('plate-engine-python-btn');
+    const engGroqBtn = document.getElementById('plate-engine-groq-btn');
     const setEngine = (eng) => {
       PlateScannerPage.scannerEngine = eng;
-      PlateScannerPage._pyWarnShown = false;
       try { localStorage.setItem('campusride_plate_engine', eng); } catch {}
       if (engCloudBtn) engCloudBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
-      if (engPyBtn) engPyBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'python' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+      if (engGroqBtn) engGroqBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'groq' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
       const stEl = document.getElementById('plate-engine-status');
       if (stEl) {
-        stEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${eng === 'python' ? 'Python Local ANPR (Free)' : (PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + OCR Ready')}</span>`;
+        stEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${eng === 'groq' ? 'HD Cam + Groq Free AI Ready' : (PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + OCR Ready')}</span>`;
       }
       PlateScannerPage.scheduleAutoLoop();
     };
     if (engCloudBtn) engCloudBtn.onclick = () => setEngine('cloud');
-    if (engPyBtn) engPyBtn.onclick = () => setEngine('python');
+    if (engGroqBtn) engGroqBtn.onclick = () => setEngine('groq');
 
     const alarmBtn = document.getElementById('plate-alarm-toggle-btn');
     if (alarmBtn) {
