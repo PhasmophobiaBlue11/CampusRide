@@ -82,10 +82,8 @@ class PlateScannerPage {
           <div class="relative rounded-2xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center" style="width:${window.CAMPUSRIDE_MOBILE_MODE ? '260px' : '300px'};height:${window.CAMPUSRIDE_MOBILE_MODE ? '260px' : '300px'};max-width:100%;">
             <video id="plate-scanner-video" class="w-full h-full object-cover transition-transform duration-200" autoplay playsinline muted></video>
 
-            <!-- Clean Horizontal License Plate Guide Box (no distracting text inside) -->
-            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div class="w-[78%] h-[46%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)]"></div>
-            </div>
+            <!-- Full-Box Active Scan Border (plate can be anywhere inside the box) -->
+            <div class="pointer-events-none absolute inset-2 border-2 border-amber-400/75 rounded-xl"></div>
 
             <!-- Paused Overlay -->
             <div id="plate-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-2 p-3">
@@ -244,20 +242,19 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Fast 540px @ 0.72 JPEG for ultra-fast Cloud ANPR (~0.2s), respecting digital zoom up to 8x
+    // Capture the ENTIRE visible square camera box (so a plate anywhere inside the box is scanned!)
     const z = Math.max(1, Math.min(8, Number(PlateScannerPage.zoomLevel) || 1));
-    const baseW = Math.round(vw * 0.90);
-    const baseH = Math.round(vh * 0.60);
-    const cloudW = Math.max(160, Math.round(baseW / z));
-    const cloudH = Math.max(90, Math.round(baseH / z));
+    const visibleSide = Math.min(vw, vh);
+    const cloudW = Math.max(160, Math.round(visibleSide / z));
+    const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetW = 540;
+    const targetSize = 640;
     const cloudCanvas = document.createElement('canvas');
-    cloudCanvas.width = targetW;
-    cloudCanvas.height = Math.round((targetW / cloudW) * cloudH);
-    cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.72);
+    cloudCanvas.width = targetSize;
+    cloudCanvas.height = targetSize;
+    cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, targetSize, targetSize);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.74);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
