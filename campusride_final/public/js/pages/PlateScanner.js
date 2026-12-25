@@ -2,6 +2,7 @@
 // Supports Registered Vans/Staff (matched by plate) AND Unregistered/Visitor vehicles (autos, parent cars, guests)
 class PlateScannerPage {
   static currentMode = 'entry'; // Default to Entry mode ('entry' | 'exit' | 'auto')
+  static scannerEngine = localStorage.getItem('campusride_plate_engine') || 'cloud'; // 'cloud' | 'python'
   static alarmEnabled = true;
   static preferredCameraId = null;
   static stream = null;
@@ -64,6 +65,18 @@ class PlateScannerPage {
           </div>
         </div>
 
+        <!-- Scanner Engine Selector: Cloud AI (Current) vs Python Local ANPR (Unlimited Free) -->
+        <div class="cr-card p-1.5 bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="plate-engine-cloud-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+              <span>☁️</span><span>Cloud AI (Current)</span>
+            </button>
+            <button type="button" id="plate-engine-python-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'python' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
+              <span>🐍</span><span>Python Free ANPR</span>
+            </button>
+          </div>
+        </div>
+
         <!-- High-Res Camera Card -->
         <div class="cr-card p-4 sm:p-5 space-y-3.5 text-center">
           <div class="flex items-center justify-between text-xs px-1 gap-2">
@@ -76,8 +89,8 @@ class PlateScannerPage {
             </span>
           </div>
 
-          <!-- Compact Rectangular Video Viewport (small like QR scanner, rectangular for plates) -->
-          <div class="relative w-full rounded-2xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center" style="height:${window.CAMPUSRIDE_MOBILE_MODE ? '155px' : '220px'};max-width:${window.CAMPUSRIDE_MOBILE_MODE ? '100%' : '460px'};">
+          <!-- Balanced Square Video Viewport (good distance & vertical framing, compact enough for mobile) -->
+          <div class="relative rounded-2xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center" style="width:${window.CAMPUSRIDE_MOBILE_MODE ? '260px' : '300px'};height:${window.CAMPUSRIDE_MOBILE_MODE ? '260px' : '300px'};max-width:100%;">
             <video id="plate-scanner-video" class="w-full h-full object-cover transition-transform duration-200" autoplay playsinline muted></video>
 
             <!-- Clean Horizontal License Plate Guide Box (no distracting text inside) -->
@@ -476,7 +489,41 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      // When Cloud AI (Plate Recognizer or Gemini) is enabled:
+      // 1. Optional Local Python ANPR Engine (http://127.0.0.1:5055/read-plate) — Unlimited & Free!
+      if (PlateScannerPage.scannerEngine === 'python') {
+        const sample = PlateScannerPage.getMotionSample(video);
+        if (!sample) return;
+        const nowMs = Date.now();
+        const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
+        if (!isManualTrigger && elapsed < 1200) return;
+        PlateScannerPage.lastCloudSample = sample;
+        PlateScannerPage.lastCloudCallAt = nowMs;
+
+        try {
+          const pyRes = await fetch('http://127.0.0.1:5055/read-plate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageBase64: roi.snapshotJpeg })
+          });
+          const pyData = await pyRes.json();
+          if (pyData && pyData.plate) {
+            if (PlateScannerPage.lastLoggedPlate === pyData.plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 8000) {
+              return;
+            }
+            await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+          } else if (pyData && pyData.blurry && pyData.plateDetected) {
+            PlateScannerPage.triggerBlurryAlarm('Python ANPR detected a plate but it was blurry — use Manual Entry.');
+          }
+        } catch (pyErr) {
+          if (!PlateScannerPage._pyWarnShown) {
+            PlateScannerPage._pyWarnShown = true;
+            window.showToast('Python ANPR server not running on port 5055 (start anpr_local.py on this PC).', 'error');
+          }
+        }
+        return;
+      }
+
+      // 2. When Cloud AI (Plate Recognizer or Gemini) is enabled:
       // - Manual tap: scan immediately
       // - Auto-Scan: checks center plate zone every 450ms; automatically fires when a plate enters OR every 3.5s while waiting
       if (PlateScannerPage.cloudEnabled) {
@@ -677,6 +724,23 @@ class PlateScannerPage {
     document.getElementById('plate-mode-auto-btn').onclick = () => setMode('auto');
     document.getElementById('plate-mode-entry-btn').onclick = () => setMode('entry');
     document.getElementById('plate-mode-exit-btn').onclick = () => setMode('exit');
+
+    const engCloudBtn = document.getElementById('plate-engine-cloud-btn');
+    const engPyBtn = document.getElementById('plate-engine-python-btn');
+    const setEngine = (eng) => {
+      PlateScannerPage.scannerEngine = eng;
+      PlateScannerPage._pyWarnShown = false;
+      try { localStorage.setItem('campusride_plate_engine', eng); } catch {}
+      if (engCloudBtn) engCloudBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+      if (engPyBtn) engPyBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'python' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
+      const stEl = document.getElementById('plate-engine-status');
+      if (stEl) {
+        stEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${eng === 'python' ? 'Python Local ANPR (Free)' : (PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + OCR Ready')}</span>`;
+      }
+      PlateScannerPage.scheduleAutoLoop();
+    };
+    if (engCloudBtn) engCloudBtn.onclick = () => setEngine('cloud');
+    if (engPyBtn) engPyBtn.onclick = () => setEngine('python');
 
     const alarmBtn = document.getElementById('plate-alarm-toggle-btn');
     if (alarmBtn) {
