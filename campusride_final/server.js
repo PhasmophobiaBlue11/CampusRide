@@ -4143,8 +4143,8 @@ const server = http.createServer(async (req, res) => {
               form.append('base64Image', `data:image/jpeg;base64,${base64Clean}`);
               form.append('filetype', 'JPG');
               form.append('OCREngine', '2');
-              form.append('scale', 'true');
-              form.append('detectOrientation', 'true');
+              form.append('scale', 'false');
+              form.append('detectOrientation', 'false');
               const oRes = await fetch('https://api.ocr.space/parse/image', {
                 method: 'POST',
                 headers: { 'apikey': ocrSpaceKey },
@@ -4290,6 +4290,28 @@ const server = http.createServer(async (req, res) => {
               console.warn('[ANPR Gemini Fallback]', e.message);
             }
           }
+        }
+
+        // Strict Full Indian Number Plate validator for automatic camera scans (rejects cut-off/incomplete reads like MH32JH024)
+        const VALID_IN_STATES_FULL = new Set([
+          'AP','AR','AS','BR','CG','CH','DD','DL','DN','GA','GJ','HP','HR','JH','JK',
+          'KA','KL','LA','LD','MH','ML','MN','MP','MZ','NL','OD','OR','PB','PY','RJ',
+          'SK','TN','TR','TS','UK','UP','WB','AN'
+        ]);
+        const isCompleteIndianPlate = (p) => {
+          const s = normalizePlate(p);
+          if (/^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}$/.test(s)) {
+            return VALID_IN_STATES_FULL.has(s.slice(0, 2));
+          }
+          if (/^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$/.test(s)) {
+            return true;
+          }
+          return false;
+        };
+
+        if (!isManual && resolvedPlateText && !isCompleteIndianPlate(resolvedPlateText)) {
+          // Incomplete / cut-off plate read (e.g. missing 4th digit) — do NOT mark Entry/Exit!
+          resolvedPlateText = '';
         }
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {

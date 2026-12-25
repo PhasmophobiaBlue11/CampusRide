@@ -258,18 +258,18 @@ class PlateScannerPage {
     const vh = videoEl.videoHeight;
 
     // Tighter, faster JPEG for Free Vision / Cloud AI:
-    // Free Vision uses 520px @ 0.68 inside the guide box (2x faster upload & fewer background misreads)
+    // Free Vision uses 380px @ 0.65 inside the guide box for fastest OCR.space upload & response
     const isFreeEngine = PlateScannerPage.scannerEngine === 'openrouter';
     const cloudW = Math.round(vw * (isFreeEngine ? 0.78 : 0.90));
     const cloudH = Math.round(vh * (isFreeEngine ? 0.46 : 0.60));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetW = isFreeEngine ? 520 : 720;
+    const targetW = isFreeEngine ? 380 : 720;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetW;
     cloudCanvas.height = Math.round((targetW / cloudW) * cloudH);
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', isFreeEngine ? 0.68 : 0.76);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', isFreeEngine ? 0.65 : 0.76);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -419,7 +419,7 @@ class PlateScannerPage {
       PlateScannerPage.lastLoggedMode = PlateScannerPage.currentMode;
       PlateScannerPage.candidateVotes = {};
       PlateScannerPage.showFeedback('success', res);
-      window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
+      // Do not pop toast notifications for normal Entry/Exit (400-500 vehicles/day) — only show errors
       return res;
     } catch (err) {
       if (window.CampusRideOffline && window.CampusRideOffline.isNetworkError(err)) {
