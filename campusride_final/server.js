@@ -4806,7 +4806,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         const toDeleteRows = db.prepare(`SELECT id FROM van_logs ${whereClause}`).all(...params);
-        db.prepare(`DELETE FROM van_logs ${whereClause}`).run(...params);
+        const delResult = db.prepare(`DELETE FROM van_logs ${whereClause}`).run(...params);
+        const exactDeleted = Number(delResult && delResult.changes) || 0;
 
         if (toDeleteRows.length > 0) {
           const nowIso = new Date().toISOString();
@@ -4850,7 +4851,7 @@ const server = http.createServer(async (req, res) => {
         }
         saveBackupJson();
         broadcastEvent('logs_cleared', { driverId, date, entityType, category, olderThanDays });
-        return sendJson(res, 200, { success: true, deletedCount: toDeleteRows.length });
+        return sendJson(res, 200, { success: true, deletedCount: exactDeleted });
       }
 
       // VAN & STAFF REGISTER: Delete a single log entry by ID

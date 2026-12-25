@@ -516,7 +516,7 @@ class VanRegisterPage {
             ? `/api/logs?entityType=${entityType}&date=${encodeURIComponent(targetDate)}`
             : `/api/logs?entityType=${entityType}`;
           const res = await window.api.request(url, { method: 'DELETE' });
-          const suffix = selectedDayOnly ? ` for ${targetDate}` : '';
+          const suffix = selectedDayOnly ? ` for ${targetDate}` : ' (across all dates)';
           window.showToast(`Deleted ${res.deletedCount ?? 0} ${entityLabel} log(s)${suffix}`, 'info');
           VanRegisterPage.loadLogs();
         } catch (err) {
