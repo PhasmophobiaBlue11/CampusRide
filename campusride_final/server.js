@@ -4098,6 +4098,9 @@ const server = http.createServer(async (req, res) => {
           } catch {}
 
           const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+          if (engine === 'groq' && !groqKey) {
+            return sendError(res, 400, 'GROQ_API_KEY is not set in Render Environment Variables.');
+          }
           const useGroq = (engine === 'groq' && groqKey) || (!apiToken && groqKey);
 
           if (useGroq) {
@@ -4111,13 +4114,13 @@ const server = http.createServer(async (req, res) => {
                 body: JSON.stringify({
                   model: 'meta-llama/llama-4-scout-17b-16e-instruct',
                   temperature: 0,
-                  max_tokens: 24,
+                  max_tokens: 40,
                   messages: [{
                     role: 'user',
                     content: [
                       {
                         type: 'text',
-                        text: 'Read the vehicle number plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a vehicle plate is visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.'
+                        text: 'Look at this camera frame. Read the vehicle license/number plate if one is visible. Reply ONLY with the uppercase alphanumeric plate (e.g. MH12AB1234). If a plate is visible but too blurry to read, reply BLURRY. If no vehicle plate is visible, reply NONE.'
                       },
                       {
                         type: 'image_url',
@@ -4131,16 +4134,24 @@ const server = http.createServer(async (req, res) => {
               let groqData = {};
               try { groqData = JSON.parse(groqText); } catch {}
               if (groqRes.ok) {
-                const rawAns = groqData?.choices?.[0]?.message?.content || '';
-                const cleanAns = normalizePlate(rawAns);
-                if (cleanAns === 'BLURRY') {
+                const rawAns = String(groqData?.choices?.[0]?.message?.content || '').toUpperCase();
+                if (/\bBLURRY\b/.test(rawAns)) {
                   plateDetectedButBlurry = true;
-                } else if (cleanAns && cleanAns !== 'NONE' && cleanAns.length >= 5 && cleanAns.length <= 13) {
-                  resolvedPlateText = cleanAns;
-                  recognitionSource = 'groq_vision';
+                } else if (!/\bNONE\b/.test(rawAns)) {
+                  const compactAns = normalizePlate(rawAns);
+                  const inMatch = compactAns.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/);
+                  if (inMatch && inMatch[0]) {
+                    resolvedPlateText = inMatch[0];
+                    recognitionSource = 'groq_vision';
+                  } else if (compactAns.length >= 5 && compactAns.length <= 13 && /[0-9]/.test(compactAns)) {
+                    resolvedPlateText = compactAns;
+                    recognitionSource = 'groq_vision';
+                  }
                 }
               } else {
-                console.warn('[ANPR Groq Error]', groqRes.status, groqText.slice(0, 200));
+                const gErr = groqData?.error?.message || `HTTP ${groqRes.status}`;
+                console.warn('[ANPR Groq Error]', groqRes.status, gErr);
+                return sendError(res, 400, `Groq Error: ${gErr}`);
               }
             } catch (e) {
               console.warn('[ANPR Groq Fallback]', e.message);

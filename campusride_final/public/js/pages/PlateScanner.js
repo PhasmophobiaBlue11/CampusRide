@@ -499,12 +499,12 @@ class PlateScannerPage {
           if (!sample) return;
           const nowMs = Date.now();
           const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-          if (elapsed < 2200) return;
+          if (elapsed < 250) return;
 
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
-            // If gate is completely static AND we already checked recently (< 5s), skip to save quota
-            if (diff < 3.5 && elapsed < 5000) {
+            // If gate is completely static AND we already checked recently (< 2.5s), skip to save quota
+            if (diff < 3.5 && elapsed < 2500) {
               return;
             }
           }
@@ -585,7 +585,7 @@ class PlateScannerPage {
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
-    }, PlateScannerPage.cloudEnabled ? 450 : 350);
+    }, (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'groq') ? 180 : 250);
   }
 
   static async startCamera(deviceId = null) {
