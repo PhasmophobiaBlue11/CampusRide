@@ -1,6 +1,6 @@
 // CampusRide — Progressive Web App Service Worker (v8.0)
 // High-Speed App Shell Caching & Instant Cold-Start Masking
-const CACHE_NAME = 'campusride-app-v11.08';
+const CACHE_NAME = 'campusride-app-v11.09';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -37,7 +37,7 @@ const PRECACHE_ASSETS = [
   '/js/jsqr.js?v=2026-12-18-1',
   '/js/sounds.js?v=2026-12-16-3',
   '/js/i18n.js?v=2026-12-21-24',
-  '/js/api.js?v=2026-12-25-2',
+  '/js/api.js?v=2026-12-25-3',
   '/js/firebase-client.js?v=6.1',
   '/js/qr.js?v=2026-12-18-1',
   '/js/components/Header.js?v=2026-12-21-5',
@@ -54,7 +54,7 @@ const PRECACHE_ASSETS = [
   '/js/pages/AdminDashboard.js?v=2026-12-16-5',
   '/js/pages/StaffHome.js?v=2026-12-21-21',
   '/js/pages/EntryExitScanner.js?v=2026-12-22-2',
-  '/js/pages/PlateScanner.js?v=2026-12-25-16',
+  '/js/pages/PlateScanner.js?v=2026-12-25-17',
   '/js/pages/RegistrationScanner.js?v=6.1',
   '/js/pages/VanRegister.js?v=2026-12-25-2',
   '/js/pages/DriversRegistry.js?v=2026-12-16-4',
@@ -112,43 +112,52 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // 2. Navigation requests (HTML pages): Network-First so new deployments always take effect immediately
+  // 2. Navigation requests (HTML pages): Network-First with 1.5s timeout fallback to cache so offline/dead Wi-Fi opens instantly
   if (req.mode === 'navigate' || req.destination === 'document') {
-    e.respondWith(
-      fetch(req)
-        .then(async (networkRes) => {
-          if (networkRes && networkRes.ok) {
-            const cache = await caches.open(CACHE_NAME);
-            cache.put(req, networkRes.clone());
-          }
-          return networkRes;
-        })
-        .catch(async () => {
-          const p = url.pathname.toLowerCase();
-          const roleMatch = ['driver', 'parent', 'staff', 'admin'].find(r => p === `/${r}` || p.startsWith(`/${r}/`));
-          const roleFallback = roleMatch
-            ? (p.includes('/mobile') ? `/${roleMatch}-mobile.html` : `/${roleMatch}.html`)
-            : null;
-          return (
-            (await caches.match(req)) ||
-            (roleFallback ? await caches.match(roleFallback) : null) ||
-            (await caches.match('/index.html'))
-          );
-        })
-    );
+    e.respondWith((async () => {
+      const p = url.pathname.toLowerCase();
+      const roleMatch = ['driver', 'parent', 'staff', 'admin'].find(r => p === `/${r}` || p.startsWith(`/${r}/`));
+      const roleFallback = roleMatch
+        ? (p.includes('/mobile') ? `/${roleMatch}-mobile.html` : `/${roleMatch}.html`)
+        : null;
+      const getCachedDoc = async () =>
+        (await caches.match(req)) ||
+        (roleFallback ? await caches.match(roleFallback) : null) ||
+        (await caches.match('/index.html'));
+
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 1500) : null;
+        const networkRes = await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
+        if (tid) clearTimeout(tid);
+        if (networkRes && networkRes.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(req, networkRes.clone());
+        }
+        return networkRes;
+      } catch {
+        return (await getCachedDoc()) || Response.error();
+      }
+    })());
     return;
   }
 
-  // 3. Scripts & Stylesheets: Network-First so new deployments take effect immediately
+  // 3. Scripts & Stylesheets: Network-First with 1.5s timeout fallback to cache
   if (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/')) {
-    e.respondWith(
-      fetch(req).then((networkRes) => {
+    e.respondWith((async () => {
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 1500) : null;
+        const networkRes = await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
+        if (tid) clearTimeout(tid);
         if (networkRes && networkRes.ok) {
           caches.open(CACHE_NAME).then((cache) => cache.put(req, networkRes.clone()));
         }
         return networkRes;
-      }).catch(() => caches.match(req))
-    );
+      } catch {
+        return (await caches.match(req)) || Response.error();
+      }
+    })());
     return;
   }
 

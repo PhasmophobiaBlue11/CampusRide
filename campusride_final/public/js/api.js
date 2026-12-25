@@ -62,11 +62,31 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
+    const method = String(options.method || 'GET').toUpperCase();
+    // Instant offline return for cached GETs so app never hangs on dead/offline connections
+    if (!navigator.onLine && method === 'GET') {
+      if (path.startsWith('/api/auth/me')) {
+        const netErr = new Error('Offline');
+        netErr.isNetworkError = true;
+        throw netErr;
+      }
+      try {
+        const cached = localStorage.getItem(`campusride_cache_${path}`);
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutMs = path.startsWith('/api/auth/me') ? 3500 : (method === 'GET' ? 5000 : 12000);
+    const timerId = controller ? setTimeout(() => { try { controller.abort(); } catch {} }, timeoutMs) : null;
+
     try {
       const res = await fetch(`${API_BASE}${path}`, {
         ...options,
-        headers
+        headers,
+        ...(controller ? { signal: controller.signal } : {})
       });
+      if (timerId) clearTimeout(timerId);
 
       const contentType = res.headers.get('content-type') || '';
       const isJson = contentType.includes('application/json');
@@ -83,7 +103,6 @@ class ApiClient {
         throw err;
       }
       // Cache read-only GET responses for offline app opening
-      const method = String(options.method || 'GET').toUpperCase();
       if (method === 'GET' && isJson && data && typeof data === 'object' && !path.startsWith('/api/auth/me') && !path.startsWith('/api/scanner/anpr-status')) {
         try {
           localStorage.setItem(`campusride_cache_${path}`, JSON.stringify(data));
@@ -91,8 +110,8 @@ class ApiClient {
       }
       return data;
     } catch (err) {
-      const method = String(options.method || 'GET').toUpperCase();
-      const isNetErr = !err.status && (!navigator.onLine || err.name === 'TypeError' || /fetch|network|load failed/i.test(String(err.message || '')));
+      if (timerId) clearTimeout(timerId);
+      const isNetErr = !err.status && (!navigator.onLine || err.name === 'AbortError' || err.name === 'TypeError' || /fetch|network|load failed|aborted/i.test(String(err.message || '')));
       if (isNetErr) {
         err.isNetworkError = true;
         if (method === 'GET') {

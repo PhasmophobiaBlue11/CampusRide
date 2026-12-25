@@ -257,16 +257,19 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Raw HD JPEG snapshot for Cloud AI (720px wide @ 0.76 quality for fast 0.2-0.5s upload & recognition)
-    const cloudW = Math.round(vw * 0.90);
-    const cloudH = Math.round(vh * 0.60);
+    // Tighter, faster JPEG for Free Vision / Cloud AI:
+    // Free Vision uses 520px @ 0.68 inside the guide box (2x faster upload & fewer background misreads)
+    const isFreeEngine = PlateScannerPage.scannerEngine === 'openrouter';
+    const cloudW = Math.round(vw * (isFreeEngine ? 0.78 : 0.90));
+    const cloudH = Math.round(vh * (isFreeEngine ? 0.46 : 0.60));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
+    const targetW = isFreeEngine ? 520 : 720;
     const cloudCanvas = document.createElement('canvas');
-    cloudCanvas.width = 720;
-    cloudCanvas.height = Math.round((720 / cloudW) * cloudH);
+    cloudCanvas.width = targetW;
+    cloudCanvas.height = Math.round((targetW / cloudW) * cloudH);
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.76);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', isFreeEngine ? 0.68 : 0.76);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
