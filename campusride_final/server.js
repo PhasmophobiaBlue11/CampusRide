@@ -4069,6 +4069,7 @@ const server = http.createServer(async (req, res) => {
 
         let resolvedPlateText = normalizePlate(detectedPlate);
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
+        let plateDetectedButBlurry = false;
 
         // If Cloud ANPR (Plate Recognizer or Gemini Vision) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
@@ -4101,9 +4102,16 @@ const server = http.createServer(async (req, res) => {
               try { prData = JSON.parse(prText); } catch {}
               if (prRes.ok) {
                 const top = prData && Array.isArray(prData.results) && prData.results[0];
-                if (top && top.plate) {
-                  resolvedPlateText = normalizePlate(top.plate);
-                  recognitionSource = 'plate_recognizer';
+                if (top) {
+                  const cand = normalizePlate(top.plate);
+                  const score = Number(top.score || 0);
+                  if (cand && cand.length >= 4 && score >= 0.40) {
+                    resolvedPlateText = cand;
+                    recognitionSource = 'plate_recognizer';
+                  } else {
+                    // A plate/vehicle box was detected, but it was too blurry or low-confidence to read
+                    plateDetectedButBlurry = true;
+                  }
                 }
               } else {
                 console.warn('[ANPR Plate Recognizer Error]', prRes.status, prText.slice(0, 200));
@@ -4143,8 +4151,11 @@ const server = http.createServer(async (req, res) => {
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
           return sendJson(res, 422, {
-            error: 'Blurry or unreadable number plate — ring alarm and use Manual Entry.',
-            blurry: true
+            error: plateDetectedButBlurry
+              ? 'Number plate detected but blurry/unreadable — ring alarm and use Manual Entry.'
+              : 'No number plate detected in frame.',
+            blurry: plateDetectedButBlurry,
+            plateDetected: plateDetectedButBlurry
           });
         }
 
@@ -4616,10 +4627,12 @@ const server = http.createServer(async (req, res) => {
         } else if (category === 'journey') {
           whereClause += " AND (event_type = 'journey_start' OR event_type = 'journey_end')";
         }
-        if (entityType === 'staff') {
+        if (entityType === 'visitor' || entityType === 'unknown') {
+          whereClause += " AND driver_id LIKE 'visitor_%'";
+        } else if (entityType === 'staff') {
           whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'staff') OR (driver_id NOT IN (SELECT id FROM drivers) AND driver_label LIKE 'Staff%'))";
         } else if (entityType === 'driver' || entityType === 'van') {
-          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR (driver_id NOT IN (SELECT id FROM drivers) AND (driver_label IS NULL OR driver_label NOT LIKE 'Staff%')))";
+          whereClause += " AND (driver_id IN (SELECT id FROM drivers WHERE type = 'van') OR (driver_id NOT IN (SELECT id FROM drivers) AND driver_id NOT LIKE 'visitor_%' AND (driver_label IS NULL OR driver_label NOT LIKE 'Staff%')))";
         }
 
         const toDeleteRows = db.prepare(`SELECT id FROM van_logs ${whereClause}`).all(...params);

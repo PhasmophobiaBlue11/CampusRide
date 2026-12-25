@@ -76,44 +76,34 @@ class PlateScannerPage {
             </span>
           </div>
 
-          <!-- Wide Video Viewport with Horizontal Plate Target Box -->
-          <div class="relative w-full rounded-2xl overflow-hidden bg-black aspect-video mx-auto shadow-inner flex items-center justify-center">
+          <!-- Compact Rectangular Video Viewport (fits cleanly on mobile without scrolling) -->
+          <div class="relative w-full rounded-2xl overflow-hidden bg-black aspect-[16/9] max-h-[205px] sm:max-h-[270px] mx-auto shadow-inner flex items-center justify-center">
             <video id="plate-scanner-video" class="w-full h-full object-cover transition-transform duration-200" autoplay playsinline muted></video>
 
             <!-- Horizontal License Plate Guide Box -->
             <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div class="w-[78%] h-[38%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)] flex items-end justify-center pb-1.5">
-                <span class="px-2 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-black tracking-wider uppercase">
+              <div class="w-[78%] h-[42%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)] flex items-end justify-center pb-1">
+                <span class="px-2 py-0.5 rounded bg-black/75 text-amber-300 text-[9px] font-black tracking-wider uppercase">
                   Place Number Plate Inside Box
                 </span>
               </div>
             </div>
 
             <!-- Live OCR Readout Overlay Pill -->
-            <div id="plate-live-readout" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex justify-center">
-              <span class="px-3 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-mono font-bold border border-white/15 shadow">
-                ⏳ Loading Plate Reader...
+            <div id="plate-live-readout" class="pointer-events-none absolute top-2 left-2 right-2 flex justify-center">
+              <span class="px-2.5 py-0.5 rounded-full bg-slate-950/80 text-white text-[10px] font-mono font-bold border border-white/15 shadow">
+                ⚡ Auto-Scanning Plates...
               </span>
             </div>
 
             <!-- Paused Overlay -->
-            <div id="plate-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-3 p-4">
-              <span class="text-4xl">⏸️</span>
-              <div class="font-bold text-sm">Camera Stream Paused</div>
-              <button type="button" id="plate-resume-btn" class="cr-btn cr-btn-primary text-xs py-2 px-4 rounded-xl font-bold cursor-pointer">
+            <div id="plate-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-2 p-4">
+              <span class="text-3xl">⏸️</span>
+              <div class="font-bold text-xs">Camera Stream Paused</div>
+              <button type="button" id="plate-resume-btn" class="cr-btn cr-btn-primary text-xs py-1.5 px-4 rounded-xl font-bold cursor-pointer">
                 ▶️ Resume Camera
               </button>
             </div>
-          </div>
-
-          <!-- Primary Capture & Auto-Scan Controls -->
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="plate-capture-now-btn" class="cr-btn cr-btn-primary py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
-              <span>📸</span><span>Scan Plate Now</span>
-            </button>
-            <button type="button" id="plate-toggle-auto-btn" class="cr-btn ${PlateScannerPage.autoScanEnabled ? 'bg-blue-600 text-white' : 'cr-btn-secondary'} py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer">
-              <span>⚡</span><span>${PlateScannerPage.autoScanEnabled ? 'Auto-Scan: ON' : 'Auto-Scan: OFF'}</span>
-            </button>
           </div>
 
           <!-- Camera Controls + Alarm On/Off Toggle -->
@@ -345,6 +335,7 @@ class PlateScannerPage {
     if (PlateScannerPage.alarmEnabled || forceRing) {
       try {
         if (window.sounds) {
+          if (typeof window.sounds.init === 'function') window.sounds.init();
           if (typeof window.sounds.playSkipAlarm === 'function') {
             window.sounds.playSkipAlarm(4500);
           } else if (typeof window.sounds.playError === 'function') {
@@ -355,7 +346,7 @@ class PlateScannerPage {
     }
     PlateScannerPage.showFeedback('blurry', {
       title: 'Blurry / Unreadable Plate — Use Manual Entry',
-      detail: reasonMsg || 'Camera could not read the plate clearly. Please type the number plate below.'
+      detail: reasonMsg || 'Number plate was detected but could not be read clearly. Please type it below.'
     });
     const manualInput = document.getElementById('plate-manual-input');
     if (manualInput) manualInput.focus();
@@ -417,10 +408,11 @@ class PlateScannerPage {
       return res;
     } catch (err) {
       if (err.blurry) {
-        if (silentOnBlurry) {
-          PlateScannerPage.setLiveReadout('👁️ Show plate clearly inside box...');
-        } else {
+        // Only ring alarm when an actual number plate was detected in frame but was blurry/unreadable!
+        if (err.plateDetected || !silentOnBlurry) {
           PlateScannerPage.triggerBlurryAlarm(err.message);
+        } else {
+          PlateScannerPage.setLiveReadout('👁️ Show plate clearly inside box...');
         }
       } else {
         if (window.sounds) window.sounds.playError();
@@ -471,39 +463,29 @@ class PlateScannerPage {
 
       // When Cloud AI (Plate Recognizer or Gemini) is enabled:
       // - Manual tap: scan immediately
-      // - Auto-Scan: smart scene-change/motion trigger so empty gate uses 0 credits, new vehicle triggers automatically!
+      // - Auto-Scan: checks center plate zone every 450ms; automatically fires when a plate enters OR every 3.5s while waiting
       if (PlateScannerPage.cloudEnabled) {
         if (!isManualTrigger) {
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
           const nowMs = Date.now();
-          if (!PlateScannerPage.lastCloudSample) {
-            PlateScannerPage.lastCloudSample = sample;
-            return;
-          }
-          const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
-          if (diff < 11) {
-            // Scene settled ~550ms after motion — fire 1 automatic Cloud AI scan!
-            if (PlateScannerPage.motionPendingAt && (nowMs - PlateScannerPage.motionPendingAt) >= 550 && (nowMs - PlateScannerPage.lastCloudCallAt) >= 3500) {
-              PlateScannerPage.motionPendingAt = 0;
-              PlateScannerPage.lastCloudSample = sample;
-              PlateScannerPage.lastCloudCallAt = nowMs;
-            } else {
+          const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
+          if (elapsed < 2200) return;
+
+          if (PlateScannerPage.lastCloudSample) {
+            const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
+            // If gate is completely static AND we already checked recently (< 5s), skip to save quota
+            if (diff < 3.5 && elapsed < 5000) {
               return;
             }
-          } else {
-            // Scene changed (vehicle/plate entered frame)
-            if (!PlateScannerPage.motionPendingAt) {
-              PlateScannerPage.motionPendingAt = nowMs;
-              PlateScannerPage.setLiveReadout('🚗 Vehicle detected — reading plate...');
-            }
-            return;
           }
+          PlateScannerPage.lastCloudSample = sample;
+          PlateScannerPage.lastCloudCallAt = nowMs;
         }
 
         const capBtn = document.getElementById('plate-capture-now-btn');
         if (isManualTrigger && capBtn) { capBtn.disabled = true; capBtn.innerHTML = '<span>⏳</span><span>Reading Plate...</span>'; }
-        PlateScannerPage.setLiveReadout('☁️ Reading plate with Cloud AI...');
+        PlateScannerPage.setLiveReadout('☁️ Auto-reading plate...');
         await PlateScannerPage.submitPlate('', {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
@@ -648,13 +630,14 @@ class PlateScannerPage {
       PlateScannerPage.cloudProvider = (st && st.provider) || 'local';
     } catch {}
 
+    // Unlock WebAudio on any tap/click so alarm sound always rings reliably on mobile & PC
+    const unlockAudio = () => {
+      try { if (window.sounds && typeof window.sounds.init === 'function') window.sounds.init(); } catch {}
+    };
+    document.addEventListener('pointerdown', unlockAudio, { once: true });
+
     if (PlateScannerPage.cloudEnabled) {
       PlateScannerPage.autoScanEnabled = true;
-      const autoBtn = document.getElementById('plate-toggle-auto-btn');
-      if (autoBtn) {
-        autoBtn.className = 'cr-btn bg-blue-600 text-white py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer';
-        autoBtn.innerHTML = '<span>⚡</span><span>Auto-Scan: ON</span>';
-      }
       PlateScannerPage.setLiveReadout('⚡ Auto-Read Active — show vehicle plate');
     } else {
       PlateScannerPage.ensureOcrWorker().catch(() => {});
@@ -679,15 +662,6 @@ class PlateScannerPage {
     document.getElementById('plate-mode-auto-btn').onclick = () => setMode('auto');
     document.getElementById('plate-mode-entry-btn').onclick = () => setMode('entry');
     document.getElementById('plate-mode-exit-btn').onclick = () => setMode('exit');
-
-    document.getElementById('plate-capture-now-btn').onclick = () => PlateScannerPage.scanFrame(true);
-    document.getElementById('plate-toggle-auto-btn').onclick = () => {
-      PlateScannerPage.autoScanEnabled = !PlateScannerPage.autoScanEnabled;
-      const btn = document.getElementById('plate-toggle-auto-btn');
-      btn.className = `cr-btn ${PlateScannerPage.autoScanEnabled ? 'bg-blue-600 text-white' : 'cr-btn-secondary'} py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer`;
-      btn.innerHTML = `<span>⚡</span><span>${PlateScannerPage.autoScanEnabled ? 'Auto-Scan: ON' : 'Auto-Scan: OFF'}</span>`;
-      PlateScannerPage.scheduleAutoLoop();
-    };
 
     const alarmBtn = document.getElementById('plate-alarm-toggle-btn');
     if (alarmBtn) {

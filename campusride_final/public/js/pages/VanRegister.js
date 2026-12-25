@@ -44,27 +44,34 @@ class VanRegisterPage {
     if (window.CAMPUSRIDE_MOBILE_MODE) {
       return `
         <div class="space-y-2.5 animate-fade-in-up">
-          <!-- Compact Entity & Category Switcher -->
-          <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" id="entity-tab-driver" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
-              <span class="text-base">🚌</span>
-              <div class="min-w-0">
-                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Drivers</div>
-                <div id="tab-driver-total-badge" class="text-[9px] font-bold text-slate-500">${driverList.length} Vans</div>
-              </div>
-            </button>
+          <!-- Compact Entity Switcher: 1. Staff | 2. Driver | 3. Unknown | 4. All -->
+          <div class="grid grid-cols-2 gap-1.5">
             <button type="button" id="entity-tab-staff" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
               <span class="text-base">👔</span>
               <div class="min-w-0">
-                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Staff</div>
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Staff Logs</div>
                 <div id="tab-staff-total-badge" class="text-[9px] font-bold text-slate-500">${staffList.length} Staff</div>
+              </div>
+            </button>
+            <button type="button" id="entity-tab-driver" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-base">🚌</span>
+              <div class="min-w-0">
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Driver Logs</div>
+                <div id="tab-driver-total-badge" class="text-[9px] font-bold text-slate-500">${driverList.length} Vans</div>
               </div>
             </button>
             <button type="button" id="entity-tab-visitor" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
               <span class="text-base">🚗</span>
               <div class="min-w-0">
-                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Visitors</div>
-                <div class="text-[9px] font-bold text-slate-500">Plates</div>
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Unknown</div>
+                <div class="text-[9px] font-bold text-slate-500">Visitors</div>
+              </div>
+            </button>
+            <button type="button" id="entity-tab-all" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'all' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-base">📋</span>
+              <div class="min-w-0">
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">All Logs</div>
+                <div class="text-[9px] font-bold text-slate-500">Combined</div>
               </div>
             </button>
           </div>
@@ -97,19 +104,11 @@ class VanRegisterPage {
               <button id="clear-day-logs-btn" class="w-10 h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0 flex items-center justify-center" title="Clear Selected Date Logs">🧹</button>
             </div>
             <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-              <button type="button" id="delete-day-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
-                <span>📅</span><span>Delete Day Driver Logs</span>
+              <button type="button" id="delete-day-active-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
+                <span>📅</span><span id="delete-day-active-label">Delete Day Logs</span>
               </button>
-              <button type="button" id="delete-day-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
-                <span>📅</span><span>Delete Day Staff Logs</span>
-              </button>
-            </div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button type="button" id="delete-all-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-black flex items-center justify-center gap-1">
-                <span>🗑️</span><span>Delete All Driver Logs</span>
-              </button>
-              <button type="button" id="delete-all-staff-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black flex items-center justify-center gap-1">
-                <span>🗑️</span><span>Delete All Staff Logs</span>
+              <button type="button" id="delete-all-active-logs-btn" class="py-2 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-black flex items-center justify-center gap-1">
+                <span>🗑️</span><span id="delete-all-active-label">Delete All Logs</span>
               </button>
             </div>
           </div>
@@ -137,17 +136,11 @@ class VanRegisterPage {
             <button id="clear-day-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition border border-slate-200 dark:border-slate-700 cursor-pointer">
               <span>🧹</span> <span>Clear View Logs</span>
             </button>
-            <button id="delete-day-driver-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition border border-amber-200 dark:border-amber-800/60 cursor-pointer">
-              <span>📅</span> <span>Delete Day Driver Logs</span>
+            <button id="delete-day-active-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
+              <span>📅</span> <span id="delete-day-active-label">Delete Day Logs</span>
             </button>
-            <button id="delete-day-staff-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
-              <span>📅</span> <span>Delete Day Staff Logs</span>
-            </button>
-            <button id="delete-all-driver-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-xs font-bold transition border border-amber-200 dark:border-amber-800/60 cursor-pointer">
-              <span>🗑️</span> <span>Delete All Driver Logs</span>
-            </button>
-            <button id="delete-all-staff-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
-              <span>🗑️</span> <span>Delete All Staff Logs</span>
+            <button id="delete-all-active-logs-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition border border-rose-200 dark:border-rose-900/50 cursor-pointer">
+              <span>🗑️</span> <span id="delete-all-active-label">Delete All Logs</span>
             </button>
           </div>
         </div>
@@ -158,76 +151,90 @@ class VanRegisterPage {
             <span>📋</span> <span>Daily Log Register</span>
           </h1>
           <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Dedicated audit registers for Drivers & Staff. Choose an entity and view Entry/Exit and Journey records separately.
+            Dedicated audit registers for Staff, Drivers, Unknown Vehicles, or All Combined.
           </p>
         </div>
 
-        <!-- PRIMARY ENTITY SELECTOR: DRIVER vs STAFF vs VISITORS -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-          <!-- Driver Tab Button -->
-          <button type="button" id="entity-tab-driver" class="p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl ${entity === 'driver' ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-xl shrink-0">
-                🚌
-              </div>
-              <div>
-                <div class="text-sm sm:text-base font-black ${entity === 'driver' ? 'text-amber-900 dark:text-amber-300' : 'text-slate-900 dark:text-white'}">
-                  Driver Logs
-                </div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                  Van fleet & transport routes
-                </div>
-              </div>
-            </div>
-            <div class="text-right">
-              <span id="tab-driver-total-badge" class="px-2.5 py-1 rounded-full text-xs font-bold ${entity === 'driver' ? 'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
-                ${driverList.length} Vans
-              </span>
-            </div>
-          </button>
-
+        <!-- PRIMARY ENTITY SELECTOR: 1. STAFF | 2. DRIVER | 3. UNKNOWN | 4. ALL -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <!-- Staff Tab Button -->
-          <button type="button" id="entity-tab-staff" class="p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl ${entity === 'staff' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-xl shrink-0">
+          <button type="button" id="entity-tab-staff" class="p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl ${entity === 'staff' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-lg shrink-0">
                 👔
               </div>
-              <div>
-                <div class="text-sm sm:text-base font-black ${entity === 'staff' ? 'text-emerald-900 dark:text-emerald-300' : 'text-slate-900 dark:text-white'}">
+              <div class="min-w-0">
+                <div class="text-sm font-black truncate ${entity === 'staff' ? 'text-emerald-900 dark:text-emerald-300' : 'text-slate-900 dark:text-white'}">
                   Staff Logs
                 </div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                  Gate security & employee passes
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Gate &amp; staff passes
                 </div>
               </div>
             </div>
-            <div class="text-right">
-              <span id="tab-staff-total-badge" class="px-2.5 py-1 rounded-full text-xs font-bold ${entity === 'staff' ? 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
-                ${staffList.length} Staff
-              </span>
-            </div>
+            <span id="tab-staff-total-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${entity === 'staff' ? 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+              ${staffList.length}
+            </span>
           </button>
 
-          <!-- Visitors Tab Button -->
-          <button type="button" id="entity-tab-visitor" class="p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl ${entity === 'visitor' ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-xl shrink-0">
+          <!-- Driver Tab Button -->
+          <button type="button" id="entity-tab-driver" class="p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl ${entity === 'driver' ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-lg shrink-0">
+                🚌
+              </div>
+              <div class="min-w-0">
+                <div class="text-sm font-black truncate ${entity === 'driver' ? 'text-amber-900 dark:text-amber-300' : 'text-slate-900 dark:text-white'}">
+                  Driver Logs
+                </div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Van fleet &amp; routes
+                </div>
+              </div>
+            </div>
+            <span id="tab-driver-total-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${entity === 'driver' ? 'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+              ${driverList.length}
+            </span>
+          </button>
+
+          <!-- Unknown / Visitors Tab Button -->
+          <button type="button" id="entity-tab-visitor" class="p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl ${entity === 'visitor' ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-lg shrink-0">
                 🚗
               </div>
-              <div>
-                <div class="text-sm sm:text-base font-black ${entity === 'visitor' ? 'text-blue-900 dark:text-blue-300' : 'text-slate-900 dark:text-white'}">
-                  Visitor Vehicles
+              <div class="min-w-0">
+                <div class="text-sm font-black truncate ${entity === 'visitor' ? 'text-blue-900 dark:text-blue-300' : 'text-slate-900 dark:text-white'}">
+                  Unknown
                 </div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                  Autos, parent cars &amp; guests
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Autos, cars &amp; guests
                 </div>
               </div>
             </div>
-            <div class="text-right">
-              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${entity === 'visitor' ? 'bg-blue-200 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
-                ANPR
-              </span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${entity === 'visitor' ? 'bg-blue-200 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+              ANPR
+            </span>
+          </button>
+
+          <!-- All Combined Tab Button -->
+          <button type="button" id="entity-tab-all" class="p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'all' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl ${entity === 'all' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-lg shrink-0">
+                📋
+              </div>
+              <div class="min-w-0">
+                <div class="text-sm font-black truncate ${entity === 'all' ? 'text-indigo-900 dark:text-indigo-300' : 'text-slate-900 dark:text-white'}">
+                  All Logs
+                </div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Staff + Driver + Unknown
+                </div>
+              </div>
             </div>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${entity === 'all' ? 'bg-indigo-200 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+              ALL
+            </span>
           </button>
         </div>
 
@@ -366,6 +373,7 @@ class VanRegisterPage {
     const driverTab = document.getElementById('entity-tab-driver');
     const staffTab = document.getElementById('entity-tab-staff');
     const visitorTab = document.getElementById('entity-tab-visitor');
+    const allTab = document.getElementById('entity-tab-all');
 
     const catEntryExit = document.getElementById('cat-tab-entry-exit');
     const catJourney = document.getElementById('cat-tab-journey');
@@ -378,32 +386,15 @@ class VanRegisterPage {
     const clearBtn = document.getElementById('clear-day-logs-btn');
     const printBtn = document.getElementById('print-register-btn');
 
-    // Switch Entity: Driver
-    if (driverTab) {
-      driverTab.onclick = () => {
-        VanRegisterPage.activeEntity = 'driver';
-        VanRegisterPage.updateEntityUi();
-        VanRegisterPage.loadLogs();
-      };
-    }
-
-    // Switch Entity: Staff
-    if (staffTab) {
-      staffTab.onclick = () => {
-        VanRegisterPage.activeEntity = 'staff';
-        VanRegisterPage.updateEntityUi();
-        VanRegisterPage.loadLogs();
-      };
-    }
-
-    // Switch Entity: Visitor
-    if (visitorTab) {
-      visitorTab.onclick = () => {
-        VanRegisterPage.activeEntity = 'visitor';
-        VanRegisterPage.updateEntityUi();
-        VanRegisterPage.loadLogs();
-      };
-    }
+    const switchEntity = (next) => {
+      VanRegisterPage.activeEntity = next;
+      VanRegisterPage.updateEntityUi();
+      VanRegisterPage.loadLogs();
+    };
+    if (driverTab) driverTab.onclick = () => switchEntity('driver');
+    if (staffTab) staffTab.onclick = () => switchEntity('staff');
+    if (visitorTab) visitorTab.onclick = () => switchEntity('visitor');
+    if (allTab) allTab.onclick = () => switchEntity('all');
 
     // Switch Category: Gate Entry / Exit
     if (catEntryExit) {
@@ -493,26 +484,31 @@ class VanRegisterPage {
       };
     }
 
-    // Separate Selected-Day & All-Dates Delete Driver/Staff Logs buttons
-    const bindDeleteEntityLogs = (btnId, entityType, entityLabel, selectedDayOnly = false) => {
+    // Scoped Delete Day / Delete All Logs buttons for ONLY the currently selected tab
+    const bindScopedDelete = (btnId, selectedDayOnly) => {
       const btn = document.getElementById(btnId);
       if (!btn) return;
       btn.onclick = async () => {
-        const otherLabel = entityType === 'driver' ? 'Staff' : 'Driver';
+        const entityType = VanRegisterPage.activeEntity || 'driver';
+        const entityLabel = entityType === 'driver' ? 'Driver' : entityType === 'staff' ? 'Staff' : entityType === 'visitor' ? 'Unknown' : 'All';
         const targetDate = dateInput?.value || new Date().toISOString().slice(0, 10);
         const promptTitle = selectedDayOnly
           ? `Delete ${entityLabel} Logs (${targetDate})?`
           : `Delete ALL ${entityLabel} Logs?`;
-        const promptMsg = selectedDayOnly
-          ? `Other dates and ${otherLabel} logs will remain untouched. This action cannot be undone.`
-          : `All ${entityLabel} logs across ALL dates will be erased while ${otherLabel} logs remain untouched. This action cannot be undone.`;
+        const promptMsg = entityType === 'all'
+          ? (selectedDayOnly
+              ? `All Staff, Driver, and Unknown logs for ${targetDate} will be erased. This action cannot be undone.`
+              : `ALL Staff, Driver, and Unknown logs across ALL dates will be erased. This action cannot be undone.`)
+          : (selectedDayOnly
+              ? `Only ${entityLabel} logs for ${targetDate} will be erased; other tabs and dates remain untouched.`
+              : `All ${entityLabel} logs across ALL dates will be erased; other tabs remain untouched.`);
         const ok = await window.crConfirm({
           title: promptTitle,
           message: promptMsg,
-          confirmText: selectedDayOnly ? 'Delete Day Logs' : 'Delete All Logs',
+          confirmText: selectedDayOnly ? `Delete Day ${entityLabel} Logs` : `Delete All ${entityLabel} Logs`,
           tone: 'danger',
           icon: '🧹',
-          badge: 'Log Cleanup'
+          badge: `${entityLabel} Cleanup`
         });
         if (!ok) return;
         try {
@@ -528,10 +524,9 @@ class VanRegisterPage {
         }
       };
     };
-    bindDeleteEntityLogs('delete-day-driver-logs-btn', 'driver', 'Driver', true);
-    bindDeleteEntityLogs('delete-day-staff-logs-btn', 'staff', 'Staff', true);
-    bindDeleteEntityLogs('delete-all-driver-logs-btn', 'driver', 'Driver', false);
-    bindDeleteEntityLogs('delete-all-staff-logs-btn', 'staff', 'Staff', false);
+    bindScopedDelete('delete-day-active-logs-btn', true);
+    bindScopedDelete('delete-all-active-logs-btn', false);
+    VanRegisterPage.updateEntityUi();
 
     // Delegated single-log delete handler
     const tbody = document.getElementById('logs-table-body');
@@ -572,6 +567,7 @@ class VanRegisterPage {
     const driverTab = document.getElementById('entity-tab-driver');
     const staffTab = document.getElementById('entity-tab-staff');
     const visitorTab = document.getElementById('entity-tab-visitor');
+    const allTab = document.getElementById('entity-tab-all');
     const personSelect = document.getElementById('filter-person-select');
     const filterLabel = document.getElementById('dropdown-filter-label');
     const modeText = document.getElementById('mode-text-bold');
@@ -581,15 +577,24 @@ class VanRegisterPage {
         driverTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
         staffTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
         if (visitorTab) visitorTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
+        if (allTab) allTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'all' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
       } else {
-        driverTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
-        staffTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
-        if (visitorTab) visitorTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        staffTab.className = `p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        driverTab.className = `p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        if (visitorTab) visitorTab.className = `p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        if (allTab) allTab.className = `p-3.5 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'all' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
       }
     }
 
+    // Update Scoped Delete Button Labels for the active tab
+    const entityLabel = entity === 'driver' ? 'Driver' : entity === 'staff' ? 'Staff' : entity === 'visitor' ? 'Unknown' : 'All';
+    const dayLbl = document.getElementById('delete-day-active-label');
+    const allLbl = document.getElementById('delete-all-active-label');
+    if (dayLbl) dayLbl.textContent = `Delete Day ${entityLabel} Logs`;
+    if (allLbl) allLbl.textContent = entity === 'all' ? 'Delete All Logs' : `Delete All ${entityLabel} Logs`;
+
     if (filterLabel) {
-      filterLabel.textContent = `Filter ${entity === 'driver' ? 'Driver / Van' : entity === 'staff' ? 'Staff Member' : 'Visitor Plate'}`;
+      filterLabel.textContent = `Filter ${entity === 'driver' ? 'Driver / Van' : entity === 'staff' ? 'Staff Member' : entity === 'visitor' ? 'Unknown Plate' : 'Any Person / Van'}`;
     }
 
     // Reset searchable person picker for newly selected entity
@@ -598,7 +603,7 @@ class VanRegisterPage {
     const pClear = document.getElementById('filter-person-clear');
     if (pSearch) {
       pSearch.value = '';
-      pSearch.placeholder = entity === 'driver' ? 'Search driver, van or plate...' : entity === 'staff' ? 'Search staff name or pass...' : 'Search visitor plate...';
+      pSearch.placeholder = entity === 'driver' ? 'Search driver, van or plate...' : entity === 'staff' ? 'Search staff name or pass...' : entity === 'visitor' ? 'Search unknown plate...' : 'Search driver, staff or plate...';
     }
     if (pClear) pClear.classList.add('hidden');
     VanRegisterPage.renderPersonPickerList('');
@@ -606,7 +611,8 @@ class VanRegisterPage {
     if (modeText) {
       const cat = VanRegisterPage.activeCategory;
       const catStr = cat === 'entry_exit' ? 'Gate Entry/Exit' : cat === 'journey' ? 'Journeys' : 'All Logs';
-      modeText.textContent = `${entity === 'driver' ? '🚌 Drivers' : entity === 'staff' ? '👔 Staff' : '🚗 Visitors'} — ${catStr}`;
+      const eText = entity === 'driver' ? '🚌 Drivers' : entity === 'staff' ? '👔 Staff' : entity === 'visitor' ? '🚗 Unknown' : '📋 All';
+      modeText.textContent = `${eText} — ${catStr}`;
     }
   }
 
@@ -639,7 +645,9 @@ class VanRegisterPage {
     const listEl = document.getElementById('filter-person-list');
     if (!listEl) return;
     const entity = VanRegisterPage.activeEntity;
-    const allForEntity = (VanRegisterPage.allDrivers || []).filter(d => entity === 'driver' ? d.type === 'van' : d.type === 'staff');
+    const allForEntity = (VanRegisterPage.allDrivers || []).filter(d =>
+      entity === 'all' ? true : (entity === 'driver' ? d.type === 'van' : entity === 'staff' ? d.type === 'staff' : false)
+    );
     const q = (query || '').trim().toLowerCase();
     const matches = q
       ? allForEntity.filter(d =>
