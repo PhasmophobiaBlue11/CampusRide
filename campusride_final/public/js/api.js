@@ -75,6 +75,11 @@ class ApiClient {
       if (!res.ok) {
         const err = new Error(data && data.error ? data.error : `Request failed with status ${res.status}`);
         err.status = res.status;
+        err.data = data;
+        if (data && typeof data === 'object') {
+          if (data.blurry !== undefined) err.blurry = data.blurry;
+          if (data.plateDetected !== undefined) err.plateDetected = data.plateDetected;
+        }
         throw err;
       }
       return data;

@@ -76,29 +76,18 @@ class PlateScannerPage {
             </span>
           </div>
 
-          <!-- Compact Rectangular Video Viewport (fits cleanly on mobile without scrolling) -->
-          <div class="relative w-full rounded-2xl overflow-hidden bg-black aspect-[16/9] max-h-[205px] sm:max-h-[270px] mx-auto shadow-inner flex items-center justify-center">
+          <!-- Compact Rectangular Video Viewport (small like QR scanner, rectangular for plates) -->
+          <div class="relative w-full rounded-2xl overflow-hidden bg-black mx-auto shadow-inner flex items-center justify-center" style="height:${window.CAMPUSRIDE_MOBILE_MODE ? '155px' : '220px'};max-width:${window.CAMPUSRIDE_MOBILE_MODE ? '100%' : '460px'};">
             <video id="plate-scanner-video" class="w-full h-full object-cover transition-transform duration-200" autoplay playsinline muted></video>
 
-            <!-- Horizontal License Plate Guide Box -->
+            <!-- Clean Horizontal License Plate Guide Box (no distracting text inside) -->
             <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div class="w-[78%] h-[42%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)] flex items-end justify-center pb-1">
-                <span class="px-2 py-0.5 rounded bg-black/75 text-amber-300 text-[9px] font-black tracking-wider uppercase">
-                  Place Number Plate Inside Box
-                </span>
-              </div>
-            </div>
-
-            <!-- Live OCR Readout Overlay Pill -->
-            <div id="plate-live-readout" class="pointer-events-none absolute top-2 left-2 right-2 flex justify-center">
-              <span class="px-2.5 py-0.5 rounded-full bg-slate-950/80 text-white text-[10px] font-mono font-bold border border-white/15 shadow">
-                ⚡ Auto-Scanning Plates...
-              </span>
+              <div class="w-[78%] h-[46%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)]"></div>
             </div>
 
             <!-- Paused Overlay -->
-            <div id="plate-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-2 p-4">
-              <span class="text-3xl">⏸️</span>
+            <div id="plate-paused-overlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-white space-y-2 p-3">
+              <span class="text-2xl">⏸️</span>
               <div class="font-bold text-xs">Camera Stream Paused</div>
               <button type="button" id="plate-resume-btn" class="cr-btn cr-btn-primary text-xs py-1.5 px-4 rounded-xl font-bold cursor-pointer">
                 ▶️ Resume Camera
@@ -177,11 +166,8 @@ class PlateScannerPage {
     `;
   }
 
-  static setLiveReadout(text) {
-    const el = document.getElementById('plate-live-readout');
-    if (el) {
-      el.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-mono font-bold border border-white/15 shadow">${text}</span>`;
-    }
+  static setLiveReadout() {
+    // Removed overlay text inside camera box per user preference
   }
 
   static normalizePlate(str) {
@@ -382,7 +368,7 @@ class PlateScannerPage {
     }
   }
 
-  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null, silentOnBlurry = false } = {}) {
+  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null } = {}) {
     try {
       const res = await window.api.request('/api/scanner/plate-scan', {
         method: 'POST',
@@ -395,27 +381,29 @@ class PlateScannerPage {
           manualTimestamp
         })
       });
+      // Empty frame / no plate in camera view: stay completely silent!
+      if (res && res.noPlate) {
+        return null;
+      }
       if (window.sounds) {
+        if (typeof window.sounds.init === 'function') window.sounds.init();
         if (res.event_type === 'entry') window.sounds.playEntry();
         else window.sounds.playExit();
       }
       PlateScannerPage.lastLoggedPlate = res.plate;
       PlateScannerPage.lastLoggedAt = Date.now();
       PlateScannerPage.candidateVotes = {};
-      PlateScannerPage.setLiveReadout(`✅ Logged: ${res.plate} (${res.event_type.toUpperCase()})`);
       PlateScannerPage.showFeedback('success', res);
       window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
       return res;
     } catch (err) {
-      if (err.blurry) {
-        // Only ring alarm when an actual number plate was detected in frame but was blurry/unreadable!
-        if (err.plateDetected || !silentOnBlurry) {
-          PlateScannerPage.triggerBlurryAlarm(err.message);
-        } else {
-          PlateScannerPage.setLiveReadout('👁️ Show plate clearly inside box...');
-        }
+      if (err.blurry || err.plateDetected) {
+        PlateScannerPage.triggerBlurryAlarm(err.message);
       } else {
-        if (window.sounds) window.sounds.playError();
+        if (window.sounds) {
+          if (typeof window.sounds.init === 'function') window.sounds.init();
+          window.sounds.playError();
+        }
         PlateScannerPage.showFeedback('error', { title: 'Scan Notice', detail: err.message });
         window.showToast(err.message, 'error');
       }

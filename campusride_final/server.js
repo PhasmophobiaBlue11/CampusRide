@@ -4105,7 +4105,7 @@ const server = http.createServer(async (req, res) => {
                 if (top) {
                   const cand = normalizePlate(top.plate);
                   const score = Number(top.score || 0);
-                  if (cand && cand.length >= 4 && score >= 0.40) {
+                  if (cand && cand.length >= 4 && score >= 0.45) {
                     resolvedPlateText = cand;
                     recognitionSource = 'plate_recognizer';
                   } else {
@@ -4150,12 +4150,17 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
-          return sendJson(res, 422, {
-            error: plateDetectedButBlurry
-              ? 'Number plate detected but blurry/unreadable — ring alarm and use Manual Entry.'
-              : 'No number plate detected in frame.',
-            blurry: plateDetectedButBlurry,
-            plateDetected: plateDetectedButBlurry
+          if (plateDetectedButBlurry) {
+            return sendJson(res, 422, {
+              error: 'Number plate detected but blurry/unreadable — use Manual Entry.',
+              blurry: true,
+              plateDetected: true
+            });
+          }
+          // Empty frame / no plate in view: return 200 quiet response so UI stays completely silent
+          return sendJson(res, 200, {
+            success: false,
+            noPlate: true
           });
         }
 
