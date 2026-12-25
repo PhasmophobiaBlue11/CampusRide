@@ -3991,41 +3991,61 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token is configured)
+      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token or Gemini key is configured)
       if (pathname === '/api/scanner/anpr-status' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
-        if (!token) {
-          try {
+        let geminiKey = process.env.GEMINI_API_KEY || '';
+        try {
+          if (!token) {
             const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
             token = (row && row.value) ? String(row.value).trim() : '';
-          } catch {}
-        }
-        return sendJson(res, 200, { cloudEnabled: Boolean(token) });
+          }
+          if (!geminiKey) {
+            const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
+            geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
+          }
+        } catch {}
+        return sendJson(res, 200, {
+          cloudEnabled: Boolean(token || geminiKey),
+          provider: token ? 'plate_recognizer' : (geminiKey ? 'gemini' : 'local')
+        });
       }
 
-      // ADMIN ONLY: Configure optional Cloud ANPR API token (e.g. Plate Recognizer)
+      // ADMIN ONLY: Configure optional Cloud ANPR API token or free Gemini Vision key
       if (pathname === '/api/admin/anpr-config' && req.method === 'GET') {
         if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
         let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
-        if (!token) {
-          try {
+        let geminiKey = process.env.GEMINI_API_KEY || '';
+        try {
+          if (!token) {
             const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
             token = (row && row.value) ? String(row.value).trim() : '';
-          } catch {}
-        }
+          }
+          if (!geminiKey) {
+            const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
+            geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
+          }
+        } catch {}
         return sendJson(res, 200, {
-          cloudEnabled: Boolean(token),
-          maskedToken: token ? `${token.slice(0, 4)}••••${token.slice(-4)}` : ''
+          cloudEnabled: Boolean(token || geminiKey),
+          maskedToken: token ? `${token.slice(0, 4)}••••${token.slice(-4)}` : '',
+          maskedGeminiKey: geminiKey ? `${geminiKey.slice(0, 4)}••••${geminiKey.slice(-4)}` : ''
         });
       }
 
       if (pathname === '/api/admin/anpr-config' && req.method === 'POST') {
         if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
         const body = await readJsonBody(req);
-        const token = String(body.token || '').trim();
-        db.prepare("INSERT INTO app_meta (key, value) VALUES ('plate_recognizer_token', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(token);
-        return sendJson(res, 200, { success: true, cloudEnabled: Boolean(token) });
+        if (body.token !== undefined) {
+          const token = String(body.token || '').trim();
+          db.prepare("INSERT INTO app_meta (key, value) VALUES ('plate_recognizer_token', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(token);
+        }
+        if (body.geminiKey !== undefined) {
+          const gKey = String(body.geminiKey || '').trim();
+          db.prepare("INSERT INTO app_meta (key, value) VALUES ('gemini_anpr_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(gKey);
+        }
+        return sendJson(res, 200, { success: true });
       }
 
       // NUMBER PLATE SCANNER (ANPR): Scan registered OR unregistered/visitor vehicle plate
@@ -4050,18 +4070,24 @@ const server = http.createServer(async (req, res) => {
         let resolvedPlateText = normalizePlate(detectedPlate);
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
 
-        // If Cloud ANPR token is configured and an image frame was sent, prefer high-accuracy Cloud ANPR
+        // If Cloud ANPR (Plate Recognizer or Gemini Vision) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
           let apiToken = process.env.PLATE_RECOGNIZER_TOKEN || '';
-          if (!apiToken) {
-            try {
+          let geminiKey = process.env.GEMINI_API_KEY || '';
+          try {
+            if (!apiToken) {
               const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
               apiToken = (row && row.value) ? String(row.value).trim() : '';
-            } catch {}
-          }
+            }
+            if (!geminiKey) {
+              const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
+              geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
+            }
+          } catch {}
+
+          const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
           if (apiToken) {
             try {
-              const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
               const form = new URLSearchParams();
               form.append('upload', base64Clean);
               form.append('regions', 'in');
@@ -4080,6 +4106,33 @@ const server = http.createServer(async (req, res) => {
               }
             } catch (e) {
               console.warn('[ANPR Cloud Fallback]', e.message);
+            }
+          } else if (geminiKey) {
+            try {
+              const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [
+                      { text: 'Read the vehicle number plate / license plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If there is no clear vehicle number plate visible, reply ONLY with NONE.' },
+                      { inline_data: { mime_type: 'image/jpeg', data: base64Clean } }
+                    ]
+                  }],
+                  generationConfig: { temperature: 0, maxOutputTokens: 24 }
+                })
+              });
+              if (gemRes.ok) {
+                const gemData = await gemRes.json();
+                const txt = gemData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                const cleanGem = normalizePlate(txt);
+                if (cleanGem && cleanGem !== 'NONE' && cleanGem.length >= 6 && cleanGem.length <= 13) {
+                  resolvedPlateText = cleanGem;
+                  recognitionSource = 'gemini_vision';
+                }
+              }
+            } catch (e) {
+              console.warn('[ANPR Gemini Fallback]', e.message);
             }
           }
         }

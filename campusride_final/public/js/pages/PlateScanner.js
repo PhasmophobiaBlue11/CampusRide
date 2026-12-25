@@ -10,6 +10,7 @@ class PlateScannerPage {
   static isPaused = false;
   static isScanning = false;
   static cloudEnabled = false;
+  static cloudProvider = 'local';
   static zoomLevel = 1.0;
   static torchOn = false;
   static ocrWorker = null;
@@ -18,6 +19,13 @@ class PlateScannerPage {
   static candidateVotes = {}; // { plate: { count, firstAt } }
   static lastLoggedPlate = null;
   static lastLoggedAt = 0;
+
+  // Official Indian RTO State / UT codes (prevents random background text from ever matching)
+  static VALID_IN_STATES = new Set([
+    'AP','AR','AS','BR','CG','CH','DD','DL','DN','GA','GJ','HP','HR','JH','JK',
+    'KA','KL','LA','LD','MH','ML','MN','MP','MZ','NL','OD','OR','PB','PY','RJ',
+    'SK','TN','TR','TS','UK','UP','WB','AN'
+  ]);
 
   static render() {
     const m = PlateScannerPage.currentMode;
@@ -71,7 +79,7 @@ class PlateScannerPage {
 
             <!-- Horizontal License Plate Guide Box -->
             <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div class="w-[82%] h-[42%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.35)] flex items-end justify-center pb-1.5">
+              <div class="w-[78%] h-[38%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)] flex items-end justify-center pb-1.5">
                 <span class="px-2 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-black tracking-wider uppercase">
                   Place Number Plate Inside Box
                 </span>
@@ -193,49 +201,22 @@ class PlateScannerPage {
       .replace(/\bIND\b/g, ' ')
       .replace(/[^A-Z0-9\s]/g, ' ');
     const compact = cleaned.replace(/\s+/g, '');
-    if (!compact || compact.length < 5) return { plate: null, strict: false, raw: compact };
+    if (!compact || compact.length < 7) return { plate: null, valid: false, raw: compact };
 
-    // 1. Strict Indian HSRP / 2-line / BH series patterns
-    const strictPatterns = [
-      /[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}/g,
-      /[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/g
-    ];
-    for (const rx of strictPatterns) {
-      const m = compact.match(rx);
-      if (m && m[0]) return { plate: m[0], strict: true, raw: compact };
-    }
-
-    // 2. Positional OCR character repair (e.g. MH12A81234 -> MH12AB1234, MHI2AB1234 -> MH12AB1234)
-    const toLetter = (c) => ({ '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '6': 'G', '8': 'B' }[c] || c);
-    const toDigit = (c) => ({ O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' }[c] || c);
-    if (compact.length >= 8 && compact.length <= 13) {
-      // Slide a 9-10 char window in case stray border chars exist
-      for (let start = 0; start <= Math.max(0, compact.length - 8); start++) {
-        for (const len of [10, 9, 8]) {
-          if (start + len > compact.length) continue;
-          const sub = compact.slice(start, start + len).split('');
-          sub[0] = toLetter(sub[0]);
-          sub[1] = toLetter(sub[1]);
-          sub[2] = toDigit(sub[2]);
-          sub[3] = toDigit(sub[3]);
-          for (let i = sub.length - 4; i < sub.length; i++) sub[i] = toDigit(sub[i]);
-          for (let i = 4; i < sub.length - 4; i++) sub[i] = toLetter(sub[i]);
-          const repaired = sub.join('');
-          if (/^[A-Z]{2}[0-9]{2}[A-Z]{1,2}[0-9]{4}$/.test(repaired)) {
-            return { plate: repaired, strict: true, raw: compact };
-          }
-        }
+    // Strict Indian HSRP / 2-line / BH series patterns with REAL Indian State Code check
+    const matches = compact.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}/g) || [];
+    for (const m of matches) {
+      if (PlateScannerPage.VALID_IN_STATES.has(m.slice(0, 2))) {
+        return { plate: m, valid: true, raw: compact };
       }
     }
 
-    // 3. Fallback: any 6-11 char alphanumeric token containing both letters and digits
-    const tokens = cleaned.split(/\s+/).filter(t => t.length >= 4);
-    const joined2 = tokens.join('');
-    if (/^[A-Z0-9]{6,11}$/.test(joined2) && /[A-Z]/.test(joined2) && /[0-9]{3,}/.test(joined2)) {
-      return { plate: joined2, strict: false, raw: compact };
+    const bhMatches = compact.match(/[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/g) || [];
+    if (bhMatches.length > 0) {
+      return { plate: bhMatches[0], valid: true, raw: compact };
     }
 
-    return { plate: null, strict: false, raw: compact };
+    return { plate: null, valid: false, raw: compact };
   }
 
   static async ensureOcrWorker() {
@@ -243,13 +224,13 @@ class PlateScannerPage {
     if (PlateScannerPage.ocrLoadingPromise) return PlateScannerPage.ocrLoadingPromise;
 
     PlateScannerPage.ocrLoadingPromise = (async () => {
-      PlateScannerPage.setLiveReadout('⏳ Downloading OCR engine...');
+      PlateScannerPage.setLiveReadout('⏳ Loading Plate OCR...');
       if (!window.Tesseract) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
           s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
           s.onload = resolve;
-          s.onerror = () => reject(new Error('Could not load Tesseract OCR script (check internet).'));
+          s.onerror = () => reject(new Error('Could not load Tesseract OCR script.'));
           document.head.appendChild(s);
         });
       }
@@ -262,10 +243,11 @@ class PlateScannerPage {
       });
       PlateScannerPage.ocrWorker = worker;
       PlateScannerPage.ocrReady = true;
-      PlateScannerPage.setLiveReadout('👁️ Scanning for Number Plate...');
+      PlateScannerPage.setLiveReadout('👁️ Hold plate steady inside box...');
       const statusEl = document.getElementById('plate-engine-status');
       if (statusEl) {
-        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud ANPR Ready' : 'HD Cam + Fast OCR Ready'}</span>`;
+        const modeText = PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + Strict OCR Ready';
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${modeText}</span>`;
       }
       return worker;
     })().catch((err) => {
@@ -281,39 +263,70 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Crop to horizontal plate guide box (82% width x 42% height)
-    const cropW = Math.round(vw * 0.82);
-    const cropH = Math.round(vh * 0.42);
+    // Crop to horizontal plate guide box (78% width x 38% height)
+    const cropW = Math.round(vw * 0.78);
+    const cropH = Math.round(vh * 0.38);
     const cropX = Math.round((vw - cropW) / 2);
     const cropY = Math.round((vh - cropH) / 2);
 
-    // Fast 640px wide canvas for snappy OCR (<400ms)
     const outW = 640;
     const outH = Math.round((outW / cropW) * cropH);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+    // Raw JPEG snapshot for Cloud AI / Visitor log thumbnail
+    const rawCanvas = document.createElement('canvas');
+    rawCanvas.width = outW;
+    rawCanvas.height = outH;
+    const rawCtx = rawCanvas.getContext('2d');
+    rawCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+    const snapshotJpeg = rawCanvas.toDataURL('image/jpeg', 0.82);
 
-    const snapshotJpeg = canvas.toDataURL('image/jpeg', 0.75);
+    // Otsu adaptive binarization + white border padding for much cleaner local Tesseract OCR
+    const pad = 20;
+    const ocrCanvas = document.createElement('canvas');
+    ocrCanvas.width = outW + pad * 2;
+    ocrCanvas.height = outH + pad * 2;
+    const ctx = ocrCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, ocrCanvas.width, ocrCanvas.height);
+    ctx.drawImage(rawCanvas, pad, pad);
 
-    // Mild grayscale + contrast stretch for crisp plate characters
     try {
-      const imgData = ctx.getImageData(0, 0, outW, outH);
+      const imgData = ctx.getImageData(pad, pad, outW, outH);
       const d = imgData.data;
-      const contrast = 1.35;
-      const factor = (259 * (contrast * 100 + 255)) / (255 * (259 - contrast * 100));
-      for (let i = 0; i < d.length; i += 4) {
-        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        const c = Math.max(0, Math.min(255, factor * (gray - 128) + 128));
-        d[i] = d[i + 1] = d[i + 2] = c;
+      const hist = new Array(256).fill(0);
+      const grays = new Uint8Array(outW * outH);
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        grays[p] = g;
+        hist[g]++;
       }
-      ctx.putImageData(imgData, 0, 0);
+      // Compute Otsu threshold
+      const total = outW * outH;
+      let sum = 0;
+      for (let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, maxVar = 0, threshold = 128;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sum - sumB) / wF;
+        const v = wB * wF * (mB - mF) * (mB - mF);
+        if (v > maxVar) {
+          maxVar = v;
+          threshold = t;
+        }
+      }
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+        const val = grays[p] > threshold ? 255 : 0;
+        d[i] = d[i + 1] = d[i + 2] = val;
+      }
+      ctx.putImageData(imgData, pad, pad);
     } catch {}
 
-    return { ocrCanvas: canvas, snapshotJpeg };
+    return { ocrCanvas, snapshotJpeg };
   }
 
   static triggerBlurryAlarm(reasonMsg, forceRing = false) {
@@ -412,8 +425,9 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
+      // When Cloud AI (Plate Recognizer or Gemini) is enabled and user taps Scan Now, send directly to server!
       if (PlateScannerPage.cloudEnabled && isManualTrigger) {
-        PlateScannerPage.setLiveReadout('☁️ Reading plate with Cloud ANPR...');
+        PlateScannerPage.setLiveReadout('☁️ Reading plate with AI...');
         await PlateScannerPage.submitPlate('', {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
@@ -428,37 +442,38 @@ class PlateScannerPage {
       const conf = result && result.data ? (Number(result.data.confidence) || 0) : 0;
       const parsed = PlateScannerPage.extractIndianPlateCandidate(rawText);
 
-      if (!parsed.plate || conf < 18) {
-        PlateScannerPage.setLiveReadout(parsed.raw ? `👁️ Reading: ${parsed.raw.slice(0, 12)}...` : '👁️ Align plate inside yellow box...');
+      // Strict filter: must match a valid Indian State Code + Plate format AND confidence >= 52
+      if (!parsed.valid || !parsed.plate || conf < 52) {
+        PlateScannerPage.setLiveReadout('👁️ Hold plate steady inside box...');
         if (isManualTrigger) {
           if (PlateScannerPage.cloudEnabled) {
             await PlateScannerPage.submitPlate('', { imageBase64: roi.snapshotJpeg, snapshot: roi.snapshotJpeg });
           } else {
-            PlateScannerPage.triggerBlurryAlarm('Could not read a clear plate from this frame. Use Manual Entry below.');
+            // Pre-fill manual input if we saw any partial alphanumeric text so guard can fix 1 char instead of retyping all
+            const manualInput = document.getElementById('plate-manual-input');
+            if (manualInput && parsed.plate) manualInput.value = parsed.plate;
+            PlateScannerPage.triggerBlurryAlarm('Could not confirm plate clearly. Please verify or enter manually below.');
           }
         }
         return;
       }
 
       const plate = parsed.plate;
-      PlateScannerPage.setLiveReadout(`🔍 Detected: ${plate}`);
-
-      // Prevent duplicate immediate firing for the same plate within 6s
-      if (PlateScannerPage.lastLoggedPlate === plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 6000) {
+      if (PlateScannerPage.lastLoggedPlate === plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 8000) {
         return;
       }
 
-      // Instant log if manual tap OR strict Indian plate match!
-      if (isManualTrigger || parsed.strict) {
+      if (isManualTrigger) {
         await PlateScannerPage.submitPlate(plate, { snapshot: roi.snapshotJpeg });
         return;
       }
 
-      // Non-strict alphanumeric token: require 2 matching reads within 3s
+      // Auto-Scan consensus: MUST match the exact same valid Indian plate 2 times within 3.5s
       const nowMs = Date.now();
       const prev = PlateScannerPage.candidateVotes[plate];
-      if (!prev || (nowMs - prev.firstAt) > 3000) {
+      if (!prev || (nowMs - prev.firstAt) > 3500) {
         PlateScannerPage.candidateVotes[plate] = { count: 1, firstAt: nowMs };
+        PlateScannerPage.setLiveReadout(`🔍 Confirming: ${plate}...`);
       } else {
         prev.count += 1;
         if (prev.count >= 2) {
@@ -515,7 +530,8 @@ class PlateScannerPage {
       }
 
       if (statusEl) {
-        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.ocrReady ? 'HD Cam + OCR Ready' : 'HD Cam On — Loading OCR...'}</span>`;
+        const label = PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : (PlateScannerPage.ocrReady ? 'HD Cam + Strict OCR Ready' : 'HD Cam On — Loading OCR...');
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${label}</span>`;
       }
       PlateScannerPage.scheduleAutoLoop();
     } catch (err) {
@@ -547,8 +563,9 @@ class PlateScannerPage {
   static async attachEvents() {
     PlateScannerPage.cleanup();
     try {
-      const st = await window.api.request('/api/scanner/anpr-status').catch(() => ({ cloudEnabled: false }));
+      const st = await window.api.request('/api/scanner/anpr-status').catch(() => ({ cloudEnabled: false, provider: 'local' }));
       PlateScannerPage.cloudEnabled = Boolean(st && st.cloudEnabled);
+      PlateScannerPage.cloudProvider = (st && st.provider) || 'local';
     } catch {}
 
     PlateScannerPage.ensureOcrWorker().catch(() => {});
