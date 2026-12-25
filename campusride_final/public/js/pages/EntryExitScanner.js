@@ -570,7 +570,7 @@ class EntryExitScannerPage {
       }
 
       const autoDropNote = res.autoDroppedCount > 0 ? ` • 🏫 ${res.autoDroppedCount} student(s) auto-dropped at School` : '';
-      // Do not pop toast notifications for normal Entry/Exit (400-500 vehicles/day) — only show errors
+      window.showToast(`✅ ${recordedType.toUpperCase()} recorded: ${res.driver.label} (${res.driver.name})${autoDropNote}`, 'success');
 
       if (feedbackBox) {
         const isEntryRecorded = recordedType === 'entry';

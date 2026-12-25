@@ -2,7 +2,6 @@
 // Supports Registered Vans/Staff (matched by plate) AND Unregistered/Visitor vehicles (autos, parent cars, guests)
 class PlateScannerPage {
   static currentMode = 'entry'; // Default to Entry mode ('entry' | 'exit' | 'auto')
-  static scannerEngine = localStorage.getItem('campusride_plate_engine') === 'openrouter' ? 'openrouter' : 'cloud'; // 'cloud' | 'openrouter'
   static alarmEnabled = true;
   static preferredCameraId = null;
   static stream = null;
@@ -63,18 +62,6 @@ class PlateScannerPage {
             </button>
             <button type="button" id="plate-mode-exit-btn" class="py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(!isAuto && !isEntry) ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
               <span>🔴</span><span>Exit</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Scanner Engine Selector: Cloud AI (Current) vs Free Vision AI (OpenRouter) -->
-        <div class="cr-card p-1.5 bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" id="plate-engine-cloud-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
-              <span>☁️</span><span>Cloud AI (Current)</span>
-            </button>
-            <button type="button" id="plate-engine-or-btn" class="py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'openrouter' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
-              <span>⚡</span><span>Free Vision AI</span>
             </button>
           </div>
         </div>
@@ -257,19 +244,20 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Tighter, faster JPEG for Free Vision / Cloud AI:
-    // Free Vision uses 380px @ 0.65 inside the guide box for fastest OCR.space upload & response
-    const isFreeEngine = PlateScannerPage.scannerEngine === 'openrouter';
-    const cloudW = Math.round(vw * (isFreeEngine ? 0.78 : 0.90));
-    const cloudH = Math.round(vh * (isFreeEngine ? 0.46 : 0.60));
+    // Fast 540px @ 0.72 JPEG for ultra-fast Cloud ANPR (~0.2s), respecting digital zoom up to 8x
+    const z = Math.max(1, Math.min(8, Number(PlateScannerPage.zoomLevel) || 1));
+    const baseW = Math.round(vw * 0.90);
+    const baseH = Math.round(vh * 0.60);
+    const cloudW = Math.max(160, Math.round(baseW / z));
+    const cloudH = Math.max(90, Math.round(baseH / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetW = isFreeEngine ? 380 : 720;
+    const targetW = 540;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetW;
     cloudCanvas.height = Math.round((targetW / cloudW) * cloudH);
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', isFreeEngine ? 0.65 : 0.76);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.72);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -395,7 +383,7 @@ class PlateScannerPage {
           imageBase64,
           snapshot,
           scanType: PlateScannerPage.currentMode,
-          engine: PlateScannerPage.scannerEngine,
+          engine: 'cloud',
           isManual,
           manualTimestamp
         })
@@ -419,7 +407,7 @@ class PlateScannerPage {
       PlateScannerPage.lastLoggedMode = PlateScannerPage.currentMode;
       PlateScannerPage.candidateVotes = {};
       PlateScannerPage.showFeedback('success', res);
-      // Do not pop toast notifications for normal Entry/Exit (400-500 vehicles/day) — only show errors
+      window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
       return res;
     } catch (err) {
       if (window.CampusRideOffline && window.CampusRideOffline.isNetworkError(err)) {
@@ -513,7 +501,7 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      if (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'openrouter') {
+      if (PlateScannerPage.cloudEnabled) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
           // Don't even call API during the 2.3s grace window right after logging a plate in same mode
@@ -523,7 +511,7 @@ class PlateScannerPage {
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
           const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-          if (elapsed < 200) return;
+          if (elapsed < 150) return;
 
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
@@ -609,7 +597,7 @@ class PlateScannerPage {
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
-    }, (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'openrouter') ? 120 : 250);
+    }, PlateScannerPage.cloudEnabled ? 100 : 250);
   }
 
   static async startCamera(deviceId = null) {
@@ -716,22 +704,6 @@ class PlateScannerPage {
     document.getElementById('plate-mode-entry-btn').onclick = () => setMode('entry');
     document.getElementById('plate-mode-exit-btn').onclick = () => setMode('exit');
 
-    const engCloudBtn = document.getElementById('plate-engine-cloud-btn');
-    const engOrBtn = document.getElementById('plate-engine-or-btn');
-    const setEngine = (eng) => {
-      PlateScannerPage.scannerEngine = eng;
-      try { localStorage.setItem('campusride_plate_engine', eng); } catch {}
-      if (engCloudBtn) engCloudBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
-      if (engOrBtn) engOrBtn.className = `py-2 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'openrouter' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
-      const stEl = document.getElementById('plate-engine-status');
-      if (stEl) {
-        stEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${eng === 'openrouter' ? 'HD Cam + Free Vision AI Ready' : (PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + OCR Ready')}</span>`;
-      }
-      PlateScannerPage.scheduleAutoLoop();
-    };
-    if (engCloudBtn) engCloudBtn.onclick = () => setEngine('cloud');
-    if (engOrBtn) engOrBtn.onclick = () => setEngine('openrouter');
-
     const alarmBtn = document.getElementById('plate-alarm-toggle-btn');
     if (alarmBtn) {
       alarmBtn.onclick = () => {
@@ -760,7 +732,7 @@ class PlateScannerPage {
     };
 
     document.getElementById('plate-zoom-btn').onclick = () => {
-      const levels = [1.0, 1.8, 2.4];
+      const levels = [1.0, 2.0, 4.0, 6.0, 8.0];
       const idx = (levels.indexOf(PlateScannerPage.zoomLevel) + 1) % levels.length;
       PlateScannerPage.zoomLevel = levels[idx];
       const v = document.getElementById('plate-scanner-video');
