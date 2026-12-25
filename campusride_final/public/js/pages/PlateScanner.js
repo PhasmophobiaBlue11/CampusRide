@@ -19,6 +19,9 @@ class PlateScannerPage {
   static candidateVotes = {}; // { plate: { count, firstAt } }
   static lastLoggedPlate = null;
   static lastLoggedAt = 0;
+  static lastCloudSample = null;
+  static lastCloudCallAt = 0;
+  static motionPendingAt = 0;
 
   // Official Indian RTO State / UT codes (prevents random background text from ever matching)
   static VALID_IN_STATES = new Set([
@@ -388,7 +391,7 @@ class PlateScannerPage {
     }
   }
 
-  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null } = {}) {
+  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null, silentOnBlurry = false } = {}) {
     try {
       const res = await window.api.request('/api/scanner/plate-scan', {
         method: 'POST',
@@ -414,7 +417,11 @@ class PlateScannerPage {
       return res;
     } catch (err) {
       if (err.blurry) {
-        PlateScannerPage.triggerBlurryAlarm(err.message);
+        if (silentOnBlurry) {
+          PlateScannerPage.setLiveReadout('👁️ Show plate clearly inside box...');
+        } else {
+          PlateScannerPage.triggerBlurryAlarm(err.message);
+        }
       } else {
         if (window.sounds) window.sounds.playError();
         PlateScannerPage.showFeedback('error', { title: 'Scan Notice', detail: err.message });
@@ -422,6 +429,30 @@ class PlateScannerPage {
       }
       return null;
     }
+  }
+
+  static getMotionSample(videoEl) {
+    if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) return null;
+    const w = 64, h = 36;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(videoEl, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const gray = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      gray[p] = (data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10;
+    }
+    return gray;
+  }
+
+  static computeFrameDiff(a, b) {
+    if (!a || !b || a.length !== b.length) return 999;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      sum += Math.abs(a[i] - b[i]);
+    }
+    return sum / a.length;
   }
 
   static async scanFrame(isManualTrigger = false) {
@@ -438,17 +469,48 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      // When Cloud AI (Plate Recognizer or Gemini) is enabled and user taps Scan Now, send directly to server!
-      if (PlateScannerPage.cloudEnabled && isManualTrigger) {
+      // When Cloud AI (Plate Recognizer or Gemini) is enabled:
+      // - Manual tap: scan immediately
+      // - Auto-Scan: smart scene-change/motion trigger so empty gate uses 0 credits, new vehicle triggers automatically!
+      if (PlateScannerPage.cloudEnabled) {
+        if (!isManualTrigger) {
+          const sample = PlateScannerPage.getMotionSample(video);
+          if (!sample) return;
+          const nowMs = Date.now();
+          if (!PlateScannerPage.lastCloudSample) {
+            PlateScannerPage.lastCloudSample = sample;
+            return;
+          }
+          const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
+          if (diff < 11) {
+            // Scene settled ~550ms after motion — fire 1 automatic Cloud AI scan!
+            if (PlateScannerPage.motionPendingAt && (nowMs - PlateScannerPage.motionPendingAt) >= 550 && (nowMs - PlateScannerPage.lastCloudCallAt) >= 3500) {
+              PlateScannerPage.motionPendingAt = 0;
+              PlateScannerPage.lastCloudSample = sample;
+              PlateScannerPage.lastCloudCallAt = nowMs;
+            } else {
+              return;
+            }
+          } else {
+            // Scene changed (vehicle/plate entered frame)
+            if (!PlateScannerPage.motionPendingAt) {
+              PlateScannerPage.motionPendingAt = nowMs;
+              PlateScannerPage.setLiveReadout('🚗 Vehicle detected — reading plate...');
+            }
+            return;
+          }
+        }
+
         const capBtn = document.getElementById('plate-capture-now-btn');
-        if (capBtn) { capBtn.disabled = true; capBtn.innerHTML = '<span>⏳</span><span>Reading Plate...</span>'; }
+        if (isManualTrigger && capBtn) { capBtn.disabled = true; capBtn.innerHTML = '<span>⏳</span><span>Reading Plate...</span>'; }
         PlateScannerPage.setLiveReadout('☁️ Reading plate with Cloud AI...');
         await PlateScannerPage.submitPlate('', {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
-          snapshot: roi.snapshotJpeg
+          snapshot: roi.snapshotJpeg,
+          silentOnBlurry: !isManualTrigger
         });
-        if (capBtn) { capBtn.disabled = false; capBtn.innerHTML = '<span>📸</span><span>Scan Plate Now</span>'; }
+        if (isManualTrigger && capBtn) { capBtn.disabled = false; capBtn.innerHTML = '<span>📸</span><span>Scan Plate Now</span>'; }
         return;
       }
 
@@ -508,12 +570,11 @@ class PlateScannerPage {
       clearTimeout(PlateScannerPage.autoTimer);
       PlateScannerPage.autoTimer = null;
     }
-    // When Cloud AI is enabled, keep CPU free so "Scan Plate Now" is instant!
-    if (PlateScannerPage.cloudEnabled || !PlateScannerPage.autoScanEnabled || !PlateScannerPage.stream) return;
+    if (!PlateScannerPage.autoScanEnabled || !PlateScannerPage.stream) return;
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
-    }, 350);
+    }, PlateScannerPage.cloudEnabled ? 450 : 350);
   }
 
   static async startCamera(deviceId = null) {
@@ -575,6 +636,8 @@ class PlateScannerPage {
     PlateScannerPage.isPaused = false;
     PlateScannerPage.isScanning = false;
     PlateScannerPage.candidateVotes = {};
+    PlateScannerPage.lastCloudSample = null;
+    PlateScannerPage.motionPendingAt = 0;
   }
 
   static async attachEvents() {
@@ -586,13 +649,13 @@ class PlateScannerPage {
     } catch {}
 
     if (PlateScannerPage.cloudEnabled) {
-      PlateScannerPage.autoScanEnabled = false;
+      PlateScannerPage.autoScanEnabled = true;
       const autoBtn = document.getElementById('plate-toggle-auto-btn');
       if (autoBtn) {
-        autoBtn.className = 'cr-btn cr-btn-secondary py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer';
-        autoBtn.innerHTML = '<span>☁️</span><span>Cloud AI Ready</span>';
+        autoBtn.className = 'cr-btn bg-blue-600 text-white py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer';
+        autoBtn.innerHTML = '<span>⚡</span><span>Auto-Scan: ON</span>';
       }
-      PlateScannerPage.setLiveReadout('☁️ Point at plate & tap "Scan Plate Now"');
+      PlateScannerPage.setLiveReadout('⚡ Auto-Read Active — show vehicle plate');
     } else {
       PlateScannerPage.ensureOcrWorker().catch(() => {});
     }
