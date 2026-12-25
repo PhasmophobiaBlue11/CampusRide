@@ -3991,12 +3991,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token, Groq key, or Gemini key is configured)
+      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token, OpenRouter key, or Gemini key is configured)
       if (pathname === '/api/scanner/anpr-status' && req.method === 'GET') {
         if (!user) return sendError(res, 401, 'Unauthorized');
         let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
         let geminiKey = process.env.GEMINI_API_KEY || '';
-        let groqKey = process.env.GROQ_API_KEY || '';
+        let openrouterKey = process.env.OPENROUTER_API_KEY || '';
         try {
           if (!token) {
             const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4006,15 +4006,15 @@ const server = http.createServer(async (req, res) => {
             const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
             geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
           }
-          if (!groqKey) {
-            const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'groq_api_key'").get();
-            groqKey = (row3 && row3.value) ? String(row3.value).trim() : '';
+          if (!openrouterKey) {
+            const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'openrouter_api_key'").get();
+            openrouterKey = (row3 && row3.value) ? String(row3.value).trim() : '';
           }
         } catch {}
         return sendJson(res, 200, {
-          cloudEnabled: Boolean(token || geminiKey || groqKey),
-          groqEnabled: Boolean(groqKey),
-          provider: token ? 'plate_recognizer' : (groqKey ? 'groq' : (geminiKey ? 'gemini' : 'local'))
+          cloudEnabled: Boolean(token || geminiKey || openrouterKey),
+          openrouterEnabled: Boolean(openrouterKey),
+          provider: token ? 'plate_recognizer' : (openrouterKey ? 'openrouter' : (geminiKey ? 'gemini' : 'local'))
         });
       }
 
@@ -4077,11 +4077,11 @@ const server = http.createServer(async (req, res) => {
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
         let plateDetectedButBlurry = false;
 
-        // If Cloud ANPR (Plate Recognizer, Groq Vision, or Gemini Vision) is configured and an image frame was sent
+        // If Cloud ANPR (Plate Recognizer, OpenRouter Free Vision, or Gemini Vision) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
           let apiToken = process.env.PLATE_RECOGNIZER_TOKEN || '';
           let geminiKey = process.env.GEMINI_API_KEY || '';
-          let groqKey = process.env.GROQ_API_KEY || '';
+          let openrouterKey = process.env.OPENROUTER_API_KEY || '';
           try {
             if (!apiToken) {
               const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
@@ -4091,70 +4091,80 @@ const server = http.createServer(async (req, res) => {
               const row2 = db.prepare("SELECT value FROM app_meta WHERE key = 'gemini_anpr_key'").get();
               geminiKey = (row2 && row2.value) ? String(row2.value).trim() : '';
             }
-            if (!groqKey) {
-              const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'groq_api_key'").get();
-              groqKey = (row3 && row3.value) ? String(row3.value).trim() : '';
+            if (!openrouterKey) {
+              const row3 = db.prepare("SELECT value FROM app_meta WHERE key = 'openrouter_api_key'").get();
+              openrouterKey = (row3 && row3.value) ? String(row3.value).trim() : '';
             }
           } catch {}
 
           const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-          if (engine === 'groq' && !groqKey) {
-            return sendError(res, 400, 'GROQ_API_KEY is not set in Render Environment Variables.');
+          if (engine === 'openrouter' && !openrouterKey) {
+            return sendError(res, 400, 'OPENROUTER_API_KEY is not set in Render Environment Variables.');
           }
-          const useGroq = (engine === 'groq' && groqKey) || (!apiToken && groqKey);
+          const useOpenRouter = (engine === 'openrouter' && openrouterKey) || (!apiToken && openrouterKey);
 
-          if (useGroq) {
-            try {
-              const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${groqKey}`,
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-                  temperature: 0,
-                  max_tokens: 40,
-                  messages: [{
-                    role: 'user',
-                    content: [
-                      {
-                        type: 'text',
-                        text: 'Look at this camera frame. Read the vehicle license/number plate if one is visible. Reply ONLY with the uppercase alphanumeric plate (e.g. MH12AB1234). If a plate is visible but too blurry to read, reply BLURRY. If no vehicle plate is visible, reply NONE.'
-                      },
-                      {
-                        type: 'image_url',
-                        image_url: { url: `data:image/jpeg;base64,${base64Clean}` }
-                      }
-                    ]
-                  }]
-                })
-              });
-              const groqText = await groqRes.text();
-              let groqData = {};
-              try { groqData = JSON.parse(groqText); } catch {}
-              if (groqRes.ok) {
-                const rawAns = String(groqData?.choices?.[0]?.message?.content || '').toUpperCase();
-                if (/\bBLURRY\b/.test(rawAns)) {
-                  plateDetectedButBlurry = true;
-                } else if (!/\bNONE\b/.test(rawAns)) {
-                  const compactAns = normalizePlate(rawAns);
-                  const inMatch = compactAns.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/);
-                  if (inMatch && inMatch[0]) {
-                    resolvedPlateText = inMatch[0];
-                    recognitionSource = 'groq_vision';
-                  } else if (compactAns.length >= 5 && compactAns.length <= 13 && /[0-9]/.test(compactAns)) {
-                    resolvedPlateText = compactAns;
-                    recognitionSource = 'groq_vision';
+          if (useOpenRouter) {
+            const orModels = ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free'];
+            let lastOrErr = '';
+            for (const orModel of orModels) {
+              try {
+                const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                  method: 'POST',
+                  headers: {
+                    'Authorization': `Bearer ${openrouterKey}`,
+                    'Content-Type': 'application/json',
+                    'HTTP-Referer': 'https://campusride.app',
+                    'X-Title': 'CampusRide ANPR'
+                  },
+                  body: JSON.stringify({
+                    model: orModel,
+                    temperature: 0,
+                    max_tokens: 40,
+                    messages: [{
+                      role: 'user',
+                      content: [
+                        {
+                          type: 'text',
+                          text: 'Look at this camera frame. Read the vehicle license/number plate if one is visible. Reply ONLY with the uppercase alphanumeric plate (e.g. MH12AB1234). If a plate is visible but too blurry to read, reply BLURRY. If no vehicle plate is visible, reply NONE.'
+                        },
+                        {
+                          type: 'image_url',
+                          image_url: { url: `data:image/jpeg;base64,${base64Clean}` }
+                        }
+                      ]
+                    }]
+                  })
+                });
+                const orText = await orRes.text();
+                let orData = {};
+                try { orData = JSON.parse(orText); } catch {}
+                if (orRes.ok) {
+                  const rawAns = String(orData?.choices?.[0]?.message?.content || '').toUpperCase();
+                  if (/\bBLURRY\b/.test(rawAns)) {
+                    plateDetectedButBlurry = true;
+                  } else if (!/\bNONE\b/.test(rawAns)) {
+                    const compactAns = normalizePlate(rawAns);
+                    const inMatch = compactAns.match(/[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/);
+                    if (inMatch && inMatch[0]) {
+                      resolvedPlateText = inMatch[0];
+                      recognitionSource = 'openrouter_vision';
+                    } else if (compactAns.length >= 5 && compactAns.length <= 13 && /[0-9]/.test(compactAns)) {
+                      resolvedPlateText = compactAns;
+                      recognitionSource = 'openrouter_vision';
+                    }
                   }
+                  lastOrErr = '';
+                  break;
+                } else {
+                  lastOrErr = orData?.error?.message || `HTTP ${orRes.status}`;
+                  console.warn(`[ANPR OpenRouter ${orModel} Error]`, orRes.status, lastOrErr);
                 }
-              } else {
-                const gErr = groqData?.error?.message || `HTTP ${groqRes.status}`;
-                console.warn('[ANPR Groq Error]', groqRes.status, gErr);
-                return sendError(res, 400, `Groq Error: ${gErr}`);
+              } catch (e) {
+                lastOrErr = e.message;
               }
-            } catch (e) {
-              console.warn('[ANPR Groq Fallback]', e.message);
+            }
+            if (lastOrErr && !resolvedPlateText && !plateDetectedButBlurry) {
+              return sendError(res, 400, `OpenRouter Error: ${lastOrErr}`);
             }
           } else if (apiToken) {
             try {
