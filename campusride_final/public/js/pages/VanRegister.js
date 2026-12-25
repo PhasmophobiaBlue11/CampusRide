@@ -45,19 +45,26 @@ class VanRegisterPage {
       return `
         <div class="space-y-2.5 animate-fade-in-up">
           <!-- Compact Entity & Category Switcher -->
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="entity-tab-driver" class="p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
-              <span class="text-lg">🚌</span>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" id="entity-tab-driver" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-base">🚌</span>
               <div class="min-w-0">
-                <div class="text-xs font-black text-slate-900 dark:text-white truncate">Drivers</div>
-                <div id="tab-driver-total-badge" class="text-[10px] font-bold text-slate-500">${driverList.length} Vans</div>
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Drivers</div>
+                <div id="tab-driver-total-badge" class="text-[9px] font-bold text-slate-500">${driverList.length} Vans</div>
               </div>
             </button>
-            <button type="button" id="entity-tab-staff" class="p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
-              <span class="text-lg">👔</span>
+            <button type="button" id="entity-tab-staff" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-base">👔</span>
               <div class="min-w-0">
-                <div class="text-xs font-black text-slate-900 dark:text-white truncate">Staff</div>
-                <div id="tab-staff-total-badge" class="text-[10px] font-bold text-slate-500">${staffList.length} Staff</div>
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Staff</div>
+                <div id="tab-staff-total-badge" class="text-[9px] font-bold text-slate-500">${staffList.length} Staff</div>
+              </div>
+            </button>
+            <button type="button" id="entity-tab-visitor" class="p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <span class="text-base">🚗</span>
+              <div class="min-w-0">
+                <div class="text-[11px] font-black text-slate-900 dark:text-white truncate">Visitors</div>
+                <div class="text-[9px] font-bold text-slate-500">Plates</div>
               </div>
             </button>
           </div>
@@ -155,8 +162,8 @@ class VanRegisterPage {
           </p>
         </div>
 
-        <!-- PRIMARY ENTITY SELECTOR: DRIVER vs STAFF -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-4">
+        <!-- PRIMARY ENTITY SELECTOR: DRIVER vs STAFF vs VISITORS -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <!-- Driver Tab Button -->
           <button type="button" id="entity-tab-driver" class="p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
             <div class="flex items-center gap-3">
@@ -197,6 +204,28 @@ class VanRegisterPage {
             <div class="text-right">
               <span id="tab-staff-total-badge" class="px-2.5 py-1 rounded-full text-xs font-bold ${entity === 'staff' ? 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
                 ${staffList.length} Staff
+              </span>
+            </div>
+          </button>
+
+          <!-- Visitors Tab Button -->
+          <button type="button" id="entity-tab-visitor" class="p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl ${entity === 'visitor' ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center text-xl shrink-0">
+                🚗
+              </div>
+              <div>
+                <div class="text-sm sm:text-base font-black ${entity === 'visitor' ? 'text-blue-900 dark:text-blue-300' : 'text-slate-900 dark:text-white'}">
+                  Visitor Vehicles
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Autos, parent cars &amp; guests
+                </div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${entity === 'visitor' ? 'bg-blue-200 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}">
+                ANPR
               </span>
             </div>
           </button>
@@ -336,6 +365,7 @@ class VanRegisterPage {
   static attachEvents(user) {
     const driverTab = document.getElementById('entity-tab-driver');
     const staffTab = document.getElementById('entity-tab-staff');
+    const visitorTab = document.getElementById('entity-tab-visitor');
 
     const catEntryExit = document.getElementById('cat-tab-entry-exit');
     const catJourney = document.getElementById('cat-tab-journey');
@@ -361,6 +391,15 @@ class VanRegisterPage {
     if (staffTab) {
       staffTab.onclick = () => {
         VanRegisterPage.activeEntity = 'staff';
+        VanRegisterPage.updateEntityUi();
+        VanRegisterPage.loadLogs();
+      };
+    }
+
+    // Switch Entity: Visitor
+    if (visitorTab) {
+      visitorTab.onclick = () => {
+        VanRegisterPage.activeEntity = 'visitor';
         VanRegisterPage.updateEntityUi();
         VanRegisterPage.loadLogs();
       };
@@ -532,30 +571,25 @@ class VanRegisterPage {
     const entity = VanRegisterPage.activeEntity;
     const driverTab = document.getElementById('entity-tab-driver');
     const staffTab = document.getElementById('entity-tab-staff');
+    const visitorTab = document.getElementById('entity-tab-visitor');
     const personSelect = document.getElementById('filter-person-select');
     const filterLabel = document.getElementById('dropdown-filter-label');
     const modeText = document.getElementById('mode-text-bold');
 
     if (driverTab && staffTab) {
       if (window.CAMPUSRIDE_MOBILE_MODE) {
-        if (entity === 'driver') {
-          driverTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-amber-500 bg-amber-50/70 dark:bg-amber-950/40';
-          staffTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
-        } else {
-          staffTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40';
-          driverTab.className = 'p-2.5 rounded-2xl border-2 text-left flex items-center gap-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
-        }
-      } else if (entity === 'driver') {
-        driverTab.className = 'p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20';
-        staffTab.className = 'p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300';
+        driverTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
+        staffTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
+        if (visitorTab) visitorTab.className = `p-2 rounded-2xl border-2 text-left flex items-center gap-1.5 ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}`;
       } else {
-        staffTab.className = 'p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20';
-        driverTab.className = 'p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300';
+        driverTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'driver' ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-amber-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        staffTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'staff' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
+        if (visitorTab) visitorTab.className = `p-3.5 sm:p-4 rounded-2xl border-2 transition text-left cursor-pointer flex items-center justify-between shadow-sm ${entity === 'visitor' ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'}`;
       }
     }
 
     if (filterLabel) {
-      filterLabel.textContent = `Filter ${entity === 'driver' ? 'Driver / Van' : 'Staff Member'}`;
+      filterLabel.textContent = `Filter ${entity === 'driver' ? 'Driver / Van' : entity === 'staff' ? 'Staff Member' : 'Visitor Plate'}`;
     }
 
     // Reset searchable person picker for newly selected entity
@@ -564,7 +598,7 @@ class VanRegisterPage {
     const pClear = document.getElementById('filter-person-clear');
     if (pSearch) {
       pSearch.value = '';
-      pSearch.placeholder = entity === 'driver' ? 'Search driver, van or plate...' : 'Search staff name or pass...';
+      pSearch.placeholder = entity === 'driver' ? 'Search driver, van or plate...' : entity === 'staff' ? 'Search staff name or pass...' : 'Search visitor plate...';
     }
     if (pClear) pClear.classList.add('hidden');
     VanRegisterPage.renderPersonPickerList('');
@@ -572,7 +606,7 @@ class VanRegisterPage {
     if (modeText) {
       const cat = VanRegisterPage.activeCategory;
       const catStr = cat === 'entry_exit' ? 'Gate Entry/Exit' : cat === 'journey' ? 'Journeys' : 'All Logs';
-      modeText.textContent = `${entity === 'driver' ? '🚌 Drivers' : '👔 Staff'} — ${catStr}`;
+      modeText.textContent = `${entity === 'driver' ? '🚌 Drivers' : entity === 'staff' ? '👔 Staff' : '🚗 Visitors'} — ${catStr}`;
     }
   }
 

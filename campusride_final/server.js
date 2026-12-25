@@ -1513,6 +1513,7 @@ function initDatabase() {
   // Ensure username, pin, journey, and telemetry columns exist
   try { db.exec(`ALTER TABLE users ADD COLUMN username TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE users ADD COLUMN pin TEXT;`); } catch (e) {}
+  try { db.exec(`ALTER TABLE van_logs ADD COLUMN snapshot TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN location_type TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE student_transit_logs ADD COLUMN trip_period TEXT;`); } catch (e) {}
   try { db.exec(`ALTER TABLE drivers ADD COLUMN seat_capacity INTEGER DEFAULT 0;`); } catch (e) {}
@@ -3990,6 +3991,286 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // NUMBER PLATE SCANNER (ANPR): Status check (tells UI if Cloud ANPR token is configured)
+      if (pathname === '/api/scanner/anpr-status' && req.method === 'GET') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
+        if (!token) {
+          try {
+            const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
+            token = (row && row.value) ? String(row.value).trim() : '';
+          } catch {}
+        }
+        return sendJson(res, 200, { cloudEnabled: Boolean(token) });
+      }
+
+      // ADMIN ONLY: Configure optional Cloud ANPR API token (e.g. Plate Recognizer)
+      if (pathname === '/api/admin/anpr-config' && req.method === 'GET') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        let token = process.env.PLATE_RECOGNIZER_TOKEN || '';
+        if (!token) {
+          try {
+            const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
+            token = (row && row.value) ? String(row.value).trim() : '';
+          } catch {}
+        }
+        return sendJson(res, 200, {
+          cloudEnabled: Boolean(token),
+          maskedToken: token ? `${token.slice(0, 4)}••••${token.slice(-4)}` : ''
+        });
+      }
+
+      if (pathname === '/api/admin/anpr-config' && req.method === 'POST') {
+        if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
+        const body = await readJsonBody(req);
+        const token = String(body.token || '').trim();
+        db.prepare("INSERT INTO app_meta (key, value) VALUES ('plate_recognizer_token', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(token);
+        return sendJson(res, 200, { success: true, cloudEnabled: Boolean(token) });
+      }
+
+      // NUMBER PLATE SCANNER (ANPR): Scan registered OR unregistered/visitor vehicle plate
+      if (pathname === '/api/scanner/plate-scan' && req.method === 'POST') {
+        if (!user) return sendError(res, 401, 'Unauthorized');
+        if (user.role === 'admin') return sendError(res, 403, 'Administrator access to gate scanner is restricted.');
+        const { imageBase64, detectedPlate, scanType, isManual, manualTimestamp, snapshot } = await readJsonBody(req);
+        const reqType = String(scanType || 'auto').trim().toLowerCase();
+        if (!['entry', 'exit', 'auto'].includes(reqType)) {
+          return sendError(res, 400, 'Invalid scanType.');
+        }
+
+        const normalizePlate = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const fuzzySkeleton = (s) => normalizePlate(s)
+          .replace(/0/g, 'O')
+          .replace(/1/g, 'I')
+          .replace(/8/g, 'B')
+          .replace(/5/g, 'S')
+          .replace(/2/g, 'Z')
+          .replace(/6/g, 'G');
+
+        let resolvedPlateText = normalizePlate(detectedPlate);
+        let recognitionSource = isManual ? 'manual' : 'camera_ocr';
+
+        // If Cloud ANPR token is configured and an image frame was sent, prefer high-accuracy Cloud ANPR
+        if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
+          let apiToken = process.env.PLATE_RECOGNIZER_TOKEN || '';
+          if (!apiToken) {
+            try {
+              const row = db.prepare("SELECT value FROM app_meta WHERE key = 'plate_recognizer_token'").get();
+              apiToken = (row && row.value) ? String(row.value).trim() : '';
+            } catch {}
+          }
+          if (apiToken) {
+            try {
+              const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+              const form = new URLSearchParams();
+              form.append('upload', base64Clean);
+              form.append('regions', 'in');
+              const prRes = await fetch('https://api.platerecognizer.com/v1/plate-reader/', {
+                method: 'POST',
+                headers: { 'Authorization': `Token ${apiToken}` },
+                body: form
+              });
+              if (prRes.ok) {
+                const prData = await prRes.json();
+                const top = prData && Array.isArray(prData.results) && prData.results[0];
+                if (top && top.plate) {
+                  resolvedPlateText = normalizePlate(top.plate);
+                  recognitionSource = 'plate_recognizer';
+                }
+              }
+            } catch (e) {
+              console.warn('[ANPR Cloud Fallback]', e.message);
+            }
+          }
+        }
+
+        if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
+          return sendJson(res, 422, {
+            error: 'Blurry or unreadable number plate — ring alarm and use Manual Entry.',
+            blurry: true
+          });
+        }
+
+        // Match against registered Vans / Staff vehicles (exact normalized first, then OCR fuzzy match)
+        const allDrivers = db.prepare("SELECT * FROM drivers WHERE van_no IS NOT NULL AND trim(van_no) != ''").all();
+        let driver = allDrivers.find(d => normalizePlate(d.van_no) === resolvedPlateText) || null;
+        if (!driver) {
+          const targetFuzzy = fuzzySkeleton(resolvedPlateText);
+          driver = allDrivers.find(d => fuzzySkeleton(d.van_no) === targetFuzzy) || null;
+        }
+
+        const parsedManualTs = (isManual && manualTimestamp) ? Date.parse(manualTimestamp) : NaN;
+        const now = Number.isFinite(parsedManualTs) ? new Date(parsedManualTs).toISOString() : new Date().toISOString();
+        const logId = generateId('log');
+        const scannedBy = user.display_name || user.email || 'Gate Staff';
+
+        if (driver) {
+          // REGISTERED VEHICLE: Use exact same Entry/Exit alternation + Parent notification flow
+          const lastLog = db.prepare(`
+            SELECT event_type FROM van_logs
+            WHERE (driver_id = ? OR driver_label = ?) AND (event_type = 'entry' OR event_type = 'exit')
+            ORDER BY timestamp DESC LIMIT 1
+          `).get(driver.id, driver.label);
+
+          const lastState = lastLog ? lastLog.event_type : 'exit';
+          const resolvedType = reqType === 'auto' ? (lastState === 'entry' ? 'exit' : 'entry') : reqType;
+
+          if (reqType === 'entry' && lastState === 'entry') {
+            return sendError(res, 400, `${driver.label} (${driver.van_no}) is already inside campus — scan Exit first.`);
+          }
+          if (reqType === 'exit' && lastState !== 'entry') {
+            return sendError(res, 400, `${driver.label} (${driver.van_no}) has no active entry — scan Entry first.`);
+          }
+
+          const trackingChildren = driver.type === 'van'
+            ? db.prepare('SELECT parent_id, name FROM children WHERE van_id = ?').all(driver.id)
+            : [];
+          const trackingParents = driver.type === 'van'
+            ? db.prepare('SELECT user_id AS parent_id FROM parents WHERE selected_van_id = ?').all(driver.id)
+            : [];
+          const formattedTime = new Date(now).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+          const parentIdsForPush = [...new Set([
+            ...trackingChildren.map(c => c.parent_id),
+            ...trackingParents.map(p => p.parent_id)
+          ].filter(Boolean))];
+          const notifMsg = resolvedType === 'entry'
+            ? `${driver.label} (${driver.van_no}) has reached the campus at ${formattedTime}.`
+            : `${driver.label} (${driver.van_no}) has left the campus at ${formattedTime}.`;
+
+          const qrId = `PLATE:${normalizePlate(driver.van_no || resolvedPlateText)}`;
+          db.exec('BEGIN IMMEDIATE');
+          try {
+            db.prepare(`
+              INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(logId, qrId, driver.id, driver.driver_name, driver.label, resolvedType, scannedBy, now);
+            const insertNotifStmt = db.prepare(`
+              INSERT INTO parent_notifications (id, parent_id, van_id, van_label, event_type, event_time, message, read, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+            `);
+            for (const parentId of parentIdsForPush) {
+              insertNotifStmt.run(generateId('notif'), parentId, driver.id, driver.label, resolvedType, now, notifMsg, now);
+            }
+            db.exec('COMMIT');
+          } catch (txErr) {
+            try { db.exec('ROLLBACK'); } catch {}
+            throw txErr;
+          }
+
+          if (driver.type === 'van' && resolvedType === 'exit') {
+            const vanTripState = getOrInitVanTripState(driver.id, now);
+            const endedPhase = vanTripState.journey_active ? (vanTripState.journey_phase || vanTripState.current_phase || 'morning') : null;
+            const nextPhase = vanTripState.current_phase === 'morning' ? 'afternoon' : 'morning';
+            const nextCycleStart = nextPhase === 'morning'
+              ? new Date(Math.max(Date.now(), Date.parse(now) || Date.now()) + 10).toISOString()
+              : vanTripState.cycle_started_at;
+            db.prepare(`
+              UPDATE van_trip_state
+              SET current_phase = ?, cycle_started_at = ?, phase_changed_at = ?, absent_child_ids = '[]',
+                  journey_active = 0, journey_phase = NULL, journey_ended_at = COALESCE(?, journey_ended_at), updated_at = ?
+              WHERE van_id = ?
+            `).run(nextPhase, nextCycleStart, now, endedPhase ? now : null, now, driver.id);
+            try {
+              db.prepare('UPDATE van_locations SET live = 0, journey_phase = NULL, updated_at = ? WHERE van_id = ?').run(now, driver.id);
+            } catch {}
+            if (endedPhase) {
+              broadcastEvent('journey_ended', { vanId: driver.id, vanLabel: driver.label || 'Van', phase: endedPhase, journeyActive: false, timestamp: now });
+            }
+          }
+
+          const scanResult = {
+            success: true,
+            registered: true,
+            source: recognitionSource,
+            plate: normalizePlate(driver.van_no || resolvedPlateText),
+            event_type: resolvedType,
+            driver: {
+              id: driver.id,
+              label: driver.label,
+              name: driver.driver_name,
+              van_no: driver.van_no,
+              vehicle_type: driver.vehicle_type,
+              type: driver.type
+            },
+            timestamp: now
+          };
+          sendJson(res, 200, scanResult);
+          setImmediate(() => {
+            pushToFirebase(`van_logs/${logId}`, {
+              id: logId, qr_identifier: qrId, driver_id: driver.id, driver_name: driver.driver_name,
+              driver_label: driver.label, event_type: resolvedType, scanned_by: scannedBy, timestamp: now
+            });
+            if (parentIdsForPush.length > 0) {
+              const isEntryScan = resolvedType === 'entry';
+              dispatchWebPushToUsers(parentIdsForPush, {
+                title: isEntryScan ? `🏫 ${driver.label} Reached Campus` : `🏁 ${driver.label} Left Campus`,
+                body: `${driver.label} (${driver.van_no || 'Campus Transit'}) ${isEntryScan ? 'has reached the campus' : 'has left the campus'} at ${formattedTime}.`,
+                tag: `campusride-gate-${driver.id}-${resolvedType}`,
+                url: '/parent/mobile',
+                eventType: resolvedType,
+                timestamp: now
+              }).catch(() => {});
+            }
+            broadcastEvent('scan_recorded', scanResult);
+            saveBackupJson();
+          });
+          return;
+        }
+
+        // UNREGISTERED / VISITOR VEHICLE (Auto, Parent Car, Delivery, Guest)
+        const visitorId = `visitor_${resolvedPlateText}`;
+        const lastLog = db.prepare(`
+          SELECT event_type FROM van_logs
+          WHERE driver_id = ? AND (event_type = 'entry' OR event_type = 'exit')
+          ORDER BY timestamp DESC LIMIT 1
+        `).get(visitorId);
+        const lastState = lastLog ? lastLog.event_type : 'exit';
+        const resolvedType = reqType === 'auto' ? (lastState === 'entry' ? 'exit' : 'entry') : reqType;
+
+        if (reqType === 'entry' && lastState === 'entry') {
+          return sendError(res, 400, `Visitor vehicle ${resolvedPlateText} is already inside campus — mark Exit first.`);
+        }
+        if (reqType === 'exit' && lastState !== 'entry') {
+          return sendError(res, 400, `Visitor vehicle ${resolvedPlateText} has no active entry — mark Entry first.`);
+        }
+
+        const cleanSnapshot = (typeof snapshot === 'string' && snapshot.startsWith('data:image/') && snapshot.length <= 160000)
+          ? snapshot
+          : null;
+        const qrId = `PLATE:${resolvedPlateText}`;
+
+        db.prepare(`
+          INSERT INTO van_logs (id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp, snapshot)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(logId, qrId, visitorId, 'Visitor / Unregistered Vehicle', resolvedPlateText, resolvedType, scannedBy, now, cleanSnapshot);
+
+        const scanResult = {
+          success: true,
+          registered: false,
+          source: recognitionSource,
+          plate: resolvedPlateText,
+          event_type: resolvedType,
+          driver: {
+            id: visitorId,
+            label: resolvedPlateText,
+            name: 'Visitor / Unregistered Vehicle',
+            van_no: resolvedPlateText,
+            type: 'visitor'
+          },
+          timestamp: now
+        };
+        sendJson(res, 200, scanResult);
+        setImmediate(() => {
+          pushToFirebase(`van_logs/${logId}`, {
+            id: logId, qr_identifier: qrId, driver_id: visitorId, driver_name: 'Visitor / Unregistered Vehicle',
+            driver_label: resolvedPlateText, event_type: resolvedType, scanned_by: scannedBy, timestamp: now
+          });
+          broadcastEvent('scan_recorded', scanResult);
+          saveBackupJson();
+        });
+        return;
+      }
+
       // REGISTRATION SCANNER: Register vehicle from plain-text QR (§7.5)
       if (pathname === '/api/scanner/register-qr' && req.method === 'POST') {
         if (!user) return sendError(res, 401, 'Unauthorized');
@@ -4117,8 +4398,9 @@ const server = http.createServer(async (req, res) => {
             vl.event_type,
             vl.scanned_by,
             vl.timestamp,
-            COALESCE(d.type, CASE WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type,
-            COALESCE(d.van_no, '') as van_no,
+            vl.snapshot,
+            COALESCE(d.type, CASE WHEN vl.driver_id LIKE 'visitor_%' THEN 'visitor' WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type,
+            COALESCE(d.van_no, CASE WHEN vl.driver_id LIKE 'visitor_%' THEN vl.driver_label ELSE '' END) as van_no,
             COALESCE(d.phone, '') as phone,
             COALESCE(d.vehicle_type, '') as vehicle_type
           FROM van_logs vl
@@ -4127,11 +4409,13 @@ const server = http.createServer(async (req, res) => {
         `;
         const params = [];
 
-        // Filter by Entity Type (driver/van vs staff)
-        if (entityType === 'staff') {
+        // Filter by Entity Type (driver/van vs staff vs visitor)
+        if (entityType === 'visitor') {
+          query += " AND d.type IS NULL AND vl.driver_id LIKE 'visitor_%'";
+        } else if (entityType === 'staff') {
           query += " AND (d.type = 'staff' OR (d.type IS NULL AND vl.driver_label LIKE 'Staff%'))";
         } else if (entityType === 'driver' || entityType === 'van') {
-          query += " AND (d.type = 'van' OR (d.type IS NULL AND vl.driver_label NOT LIKE 'Staff%'))";
+          query += " AND (d.type = 'van' OR (d.type IS NULL AND vl.driver_id NOT LIKE 'visitor_%' AND vl.driver_label NOT LIKE 'Staff%'))";
         }
 
         // Filter by Log Category (entry_exit vs journey)
@@ -4165,13 +4449,14 @@ const server = http.createServer(async (req, res) => {
           vehicle_type: l.vehicle_type,
           event_type: l.event_type,
           scanned_by: l.scanned_by || 'Gate Staff',
-          timestamp: l.timestamp
+          timestamp: l.timestamp,
+          snapshot: l.snapshot || null
         }));
 
         // Detailed stats broken down by entity and event type
         let statsSql = `
           SELECT 
-            COALESCE(d.type, CASE WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type,
+            COALESCE(d.type, CASE WHEN vl.driver_id LIKE 'visitor_%' THEN 'visitor' WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type,
             vl.event_type,
             count(*) as count
           FROM van_logs vl
@@ -4211,11 +4496,17 @@ const server = http.createServer(async (req, res) => {
             journey_end: 0,
             total: 0,
             inside: 0
+          },
+          visitor: {
+            entry: 0,
+            exit: 0,
+            total: 0,
+            inside: 0
           }
         };
 
         for (const row of statsRows) {
-          const eType = row.entity_type === 'staff' ? 'staff' : 'driver';
+          const eType = row.entity_type === 'staff' ? 'staff' : (row.entity_type === 'visitor' ? 'visitor' : 'driver');
           const ev = row.event_type;
           const count = Number(row.count) || 0;
 
@@ -4230,6 +4521,7 @@ const server = http.createServer(async (req, res) => {
 
         stats.driver.inside = Math.max(0, stats.driver.entry - stats.driver.exit);
         stats.staff.inside = Math.max(0, stats.staff.entry - stats.staff.exit);
+        stats.visitor.inside = Math.max(0, stats.visitor.entry - stats.visitor.exit);
         stats.inside = Math.max(0, stats.entry - stats.exit);
 
         return sendJson(res, 200, { logs: safeLogs, stats });

@@ -494,6 +494,13 @@
     } else if (path === '/entry-exit-scanner') {
       pageHtml = window.EntryExitScannerPage.render(user);
       attachCallback = () => window.EntryExitScannerPage.attachEvents(user);
+    } else if (path === '/plate-scanner') {
+      if (user.role === 'admin') {
+        window.location.hash = '#/';
+        return;
+      }
+      pageHtml = window.PlateScannerPage.render(user);
+      attachCallback = () => window.PlateScannerPage.attachEvents(user);
     } else if (path === '/info-scanner') {
       pageHtml = window.InfoScannerPage.render(user);
       attachCallback = () => window.InfoScannerPage.attachEvents(user);

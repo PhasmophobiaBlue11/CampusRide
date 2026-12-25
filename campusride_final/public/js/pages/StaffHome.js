@@ -108,6 +108,20 @@ class StaffHomePage {
             </div>
           </a>
 
+          <!-- Number Plate Scanner CTA (All Vehicles: Registered & Visitors) -->
+          <a href="#/plate-scanner" class="block no-underline rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white p-4 shadow-lg shadow-amber-500/25 active:scale-[0.98] transition">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🚘</div>
+                <div>
+                  <div class="font-black text-base leading-tight">Number Plate Scanner</div>
+                  <div class="text-[11px] text-amber-50 mt-0.5">Scan Vans, Autos, Parent Cars & Visitors</div>
+                </div>
+              </div>
+              <span class="text-xl font-black">→</span>
+            </div>
+          </a>
+
           <!-- Primary Live Map CTA (Prominent on Mobile Top — high-contrast gradient) -->
           <a href="#/live-map" style="background:linear-gradient(135deg,#1d4ed8 0%,#0f766e 100%);color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-radius:16px;text-decoration:none;box-shadow:0 10px 24px rgba(29,78,216,0.25);" class="active:scale-[0.98] transition">
             <div class="flex items-center gap-3 min-w-0">
@@ -259,14 +273,22 @@ class StaffHomePage {
           </a>
         </div>
 
-        <!-- Quick Access Feature Grid (4 Core Cards: Pass Scanner, Info QR Scanner, Live Driver Fleet Map, Daily Log Register) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Quick Access Feature Grid (Pass Scanner, Number Plate Scanner, Info QR Scanner, Live Driver Fleet Map, Daily Log Register) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <a href="#/entry-exit-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-emerald-500 transition">
             <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
               📷
             </div>
             <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Pass Scanner</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400">Scan driver and staff pass QRs with auto-alternation check.</p>
+          </a>
+
+          <a href="#/plate-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-amber-500 transition">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl mb-3 group-hover:scale-110 transition">
+              🚘
+            </div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Number Plate Scanner</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">HD plate OCR for registered vans, autos, parent cars & visitors.</p>
           </a>
 
           <a href="#/info-scanner" class="cr-card p-5 no-underline text-inherit group hover:border-indigo-500 transition">
@@ -316,6 +338,9 @@ class StaffHomePage {
               <button type="button" id="dash-filter-staff" class="px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 transition">
                 👔 Staff
               </button>
+              <button type="button" id="dash-filter-visitor" class="px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 transition">
+                🚗 Visitors
+              </button>
             </div>
 
             <a href="#/van-register" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
@@ -347,9 +372,11 @@ class StaffHomePage {
   static renderDashboardRows(logs, filter) {
     let filtered = logs;
     if (filter === 'driver') {
-      filtered = logs.filter(l => l.entity_type === 'van' || (l.driver_label && !l.driver_label.startsWith('Staff')));
+      filtered = logs.filter(l => l.entity_type === 'van' || (l.entity_type !== 'visitor' && l.driver_label && !l.driver_label.startsWith('Staff')));
     } else if (filter === 'staff') {
       filtered = logs.filter(l => l.entity_type === 'staff' || (l.driver_label && l.driver_label.startsWith('Staff')));
+    } else if (filter === 'visitor') {
+      filtered = logs.filter(l => l.entity_type === 'visitor' || (l.driver_id && String(l.driver_id).startsWith('visitor_')));
     }
 
     if (!filtered || filtered.length === 0) {
@@ -428,11 +455,12 @@ class StaffHomePage {
     const btnAll = document.getElementById('dash-filter-all');
     const btnDriver = document.getElementById('dash-filter-driver');
     const btnStaff = document.getElementById('dash-filter-staff');
+    const btnVisitor = document.getElementById('dash-filter-visitor');
     const tbody = document.getElementById('dash-recent-tbody');
 
     const updateBtns = (active) => {
       const clsBase = window.CAMPUSRIDE_MOBILE_MODE ? 'py-1.5 rounded-lg' : 'px-2.5 py-1 rounded-lg';
-      [btnAll, btnDriver, btnStaff].forEach(b => {
+      [btnAll, btnDriver, btnStaff, btnVisitor].forEach(b => {
         if (b) b.className = `${clsBase} text-slate-600 dark:text-slate-400 hover:text-slate-900 transition`;
       });
       if (active) active.className = `${clsBase} bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition font-bold`;
@@ -456,6 +484,13 @@ class StaffHomePage {
       btnStaff.onclick = () => {
         updateBtns(btnStaff);
         if (tbody) tbody.innerHTML = StaffHomePage.renderDashboardRows(StaffHomePage.dashboardLogs, 'staff');
+      };
+    }
+
+    if (btnVisitor) {
+      btnVisitor.onclick = () => {
+        updateBtns(btnVisitor);
+        if (tbody) tbody.innerHTML = StaffHomePage.renderDashboardRows(StaffHomePage.dashboardLogs, 'visitor');
       };
     }
   }

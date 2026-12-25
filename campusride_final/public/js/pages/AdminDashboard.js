@@ -240,10 +240,11 @@ class AdminDashboardPage {
                 <input type="text" id="admin-log-search-input" class="cr-input pl-8 pr-8 w-full text-xs" placeholder="Search driver, staff name, or plate..." value="${AdminDashboardPage.searchQuery || ''}" autocomplete="off" />
                 <button type="button" id="admin-log-search-clear" class="${AdminDashboardPage.searchQuery ? '' : 'hidden '}absolute right-2 p-1 text-xs font-bold text-slate-400 hover:text-rose-500">✕</button>
               </div>
-              <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs font-bold">
+              <div class="grid grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[11px] font-bold">
                 <button type="button" id="admin-log-filter-all" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">All (${logs.length})</button>
                 <button type="button" id="admin-log-filter-driver" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'driver' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚌 Vans</button>
                 <button type="button" id="admin-log-filter-staff" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">👔 Staff</button>
+                <button type="button" id="admin-log-filter-visitor" class="py-1.5 rounded-lg ${AdminDashboardPage.activeFilter === 'visitor' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">🚗 Visitors</button>
               </div>
               <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <button type="button" id="admin-delete-day-driver-logs-btn" class="py-2 px-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center justify-center gap-1">
@@ -514,6 +515,9 @@ class AdminDashboardPage {
                 <button type="button" id="admin-log-filter-staff" class="px-2.5 py-1 rounded-lg ${AdminDashboardPage.activeFilter === 'staff' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'}">
                   👔 Staff
                 </button>
+                <button type="button" id="admin-log-filter-visitor" class="px-2.5 py-1 rounded-lg ${AdminDashboardPage.activeFilter === 'visitor' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'}">
+                  🚗 Visitors
+                </button>
               </div>
               <button type="button" id="admin-download-logs-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer transition flex items-center gap-1 shadow-sm">
                 <span>📥</span><span>Download Logs</span>
@@ -583,6 +587,8 @@ class AdminDashboardPage {
       filtered = filtered.filter(l => l.entity_type === 'van' || (l.driver_label && !l.driver_label.startsWith('Staff')));
     } else if (filter === 'staff') {
       filtered = filtered.filter(l => l.entity_type === 'staff' || (l.driver_label && l.driver_label.startsWith('Staff')));
+    } else if (filter === 'visitor') {
+      filtered = filtered.filter(l => l.entity_type === 'visitor' || (l.driver_id && String(l.driver_id).startsWith('visitor_')));
     }
 
     const q = (searchQuery || '').trim().toLowerCase();
@@ -1071,6 +1077,7 @@ class AdminDashboardPage {
     const filterAllBtn = document.getElementById('admin-log-filter-all');
     const filterDriverBtn = document.getElementById('admin-log-filter-driver');
     const filterStaffBtn = document.getElementById('admin-log-filter-staff');
+    const filterVisitorBtn = document.getElementById('admin-log-filter-visitor');
     const tbody = document.getElementById('admin-logs-tbody');
 
     const updateFilterUi = (active) => {
@@ -1079,7 +1086,8 @@ class AdminDashboardPage {
       const buttons = [
         { el: filterAllBtn, key: 'all' },
         { el: filterDriverBtn, key: 'driver' },
-        { el: filterStaffBtn, key: 'staff' }
+        { el: filterStaffBtn, key: 'staff' },
+        { el: filterVisitorBtn, key: 'visitor' }
       ];
       buttons.forEach(b => {
         if (!b.el) return;
@@ -1099,6 +1107,7 @@ class AdminDashboardPage {
     if (filterAllBtn) filterAllBtn.onclick = () => updateFilterUi('all');
     if (filterDriverBtn) filterDriverBtn.onclick = () => updateFilterUi('driver');
     if (filterStaffBtn) filterStaffBtn.onclick = () => updateFilterUi('staff');
+    if (filterVisitorBtn) filterVisitorBtn.onclick = () => updateFilterUi('visitor');
 
     // Delegated single-log delete handler
     if (tbody) {
