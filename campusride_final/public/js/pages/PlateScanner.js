@@ -397,6 +397,33 @@ class PlateScannerPage {
       window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
       return res;
     } catch (err) {
+      if (window.CampusRideOffline && window.CampusRideOffline.isNetworkError(err)) {
+        if (isManual && plateText) {
+          const mode = PlateScannerPage.currentMode === 'exit' ? 'exit' : 'entry';
+          const offlineIso = manualTimestamp || new Date().toISOString();
+          window.CampusRideOffline.enqueueScan('/api/scanner/plate-scan', {
+            detectedPlate: plateText,
+            scanType: mode,
+            isManual: true,
+            manualTimestamp: offlineIso
+          }, { plate: plateText });
+          if (window.sounds) {
+            if (typeof window.sounds.init === 'function') window.sounds.init();
+            if (mode === 'entry') window.sounds.playEntry();
+            else window.sounds.playExit();
+          }
+          PlateScannerPage.showFeedback('success', {
+            event_type: mode,
+            registered: false,
+            plate: plateText,
+            driver: { label: plateText, name: 'Saved Offline (Will Auto-Sync)' },
+            timestamp: offlineIso,
+            source: 'Offline Queue'
+          });
+          window.showToast(`📴 ${plateText} saved offline — will sync when online`, 'success');
+        }
+        return null;
+      }
       if (err.blurry || err.plateDetected) {
         PlateScannerPage.triggerBlurryAlarm(err.message);
       } else {

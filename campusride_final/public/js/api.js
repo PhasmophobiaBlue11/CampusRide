@@ -82,8 +82,26 @@ class ApiClient {
         }
         throw err;
       }
+      // Cache read-only GET responses for offline app opening
+      const method = String(options.method || 'GET').toUpperCase();
+      if (method === 'GET' && isJson && data && typeof data === 'object' && !path.startsWith('/api/auth/me') && !path.startsWith('/api/scanner/anpr-status')) {
+        try {
+          localStorage.setItem(`campusride_cache_${path}`, JSON.stringify(data));
+        } catch {}
+      }
       return data;
     } catch (err) {
+      const method = String(options.method || 'GET').toUpperCase();
+      const isNetErr = !err.status && (!navigator.onLine || err.name === 'TypeError' || /fetch|network|load failed/i.test(String(err.message || '')));
+      if (isNetErr) {
+        err.isNetworkError = true;
+        if (method === 'GET') {
+          try {
+            const cached = localStorage.getItem(`campusride_cache_${path}`);
+            if (cached) return JSON.parse(cached);
+          } catch {}
+        }
+      }
       console.warn(`[API] Error on ${path}:`, err.message);
       throw err;
     }
@@ -173,10 +191,17 @@ class ApiClient {
     try {
       const res = await this.request('/api/auth/me');
       this.user = res.user;
+      if (res.user) {
+        try {
+          const r = res.user.role === 'admin' ? 'admin' : res.user.driverProfile ? 'driver' : res.user.parentProfile ? 'parent' : 'staff';
+          localStorage.setItem('campusride_cached_user', JSON.stringify(res.user));
+          localStorage.setItem(`campusride_cached_user_${r}`, JSON.stringify(res.user));
+        } catch {}
+      }
       return res.user;
     } catch (err) {
       // Only clear token if server explicitly rejected it with 401 Unauthorized
-      // NEVER clear on network failure, 502/503/504 Render cold starts, or timeout
+      // NEVER clear on network failure, offline mode, 502/503/504 Render cold starts, or timeout
       if (err && err.status === 401) {
         console.warn('[Auth] Session invalidated by server.');
         this.setToken(null);
@@ -184,9 +209,24 @@ class ApiClient {
         for (const r of ['driver', 'parent', 'staff', 'admin']) {
           localStorage.removeItem(`campusride_${r}_token`);
           localStorage.removeItem(`campusride_saved_account_${r}`);
+          localStorage.removeItem(`campusride_cached_user_${r}`);
           sessionStorage.removeItem(`campusride_pin_unlocked_${r}`);
         }
+        localStorage.removeItem('campusride_cached_user');
         return null;
+      }
+      // If device is offline or network failed, boot immediately from cached user profile!
+      if (!navigator.onLine || (err && err.isNetworkError)) {
+        try {
+          const activeRole = localStorage.getItem('campusride_app_role') || '';
+          const raw = (activeRole && localStorage.getItem(`campusride_cached_user_${activeRole}`)) || localStorage.getItem('campusride_cached_user');
+          if (raw) {
+            const cachedUser = JSON.parse(raw);
+            cachedUser._offline = true;
+            this.user = cachedUser;
+            return cachedUser;
+          }
+        } catch {}
       }
       console.warn('[Auth] Server is warming up or connection pending. Retaining session token.');
       return null;
@@ -259,3 +299,124 @@ window.showToast = function(message, type = 'info') {
     setTimeout(() => toast.remove(), 300);
   }, 4000);
 };
+
+// Offline Scan Queue & Auto-Sync Engine (works when gate loses internet temporarily)
+window.CampusRideOffline = {
+  QUEUE_KEY: 'campusride_offline_scan_queue',
+  syncing: false,
+
+  isNetworkError(err) {
+    if (!navigator.onLine) return true;
+    if (!err) return false;
+    if (err.isNetworkError) return true;
+    return !err.status && (err.name === 'TypeError' || /fetch|network|load failed/i.test(String(err.message || '')));
+  },
+
+  getQueue() {
+    try {
+      const q = JSON.parse(localStorage.getItem(this.QUEUE_KEY) || '[]');
+      return Array.isArray(q) ? q : [];
+    } catch {
+      return [];
+    }
+  },
+
+  saveQueue(q) {
+    try {
+      localStorage.setItem(this.QUEUE_KEY, JSON.stringify(q));
+    } catch {}
+    this.updateBanner();
+  },
+
+  enqueueScan(endpoint, body, meta = {}) {
+    const q = this.getQueue();
+    q.push({
+      id: `off_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      endpoint,
+      body,
+      meta,
+      queuedAt: new Date().toISOString()
+    });
+    this.saveQueue(q);
+  },
+
+  async syncQueue() {
+    if (this.syncing || !navigator.onLine) return 0;
+    const q = this.getQueue();
+    if (q.length === 0) {
+      this.updateBanner();
+      return 0;
+    }
+    this.syncing = true;
+    let syncedCount = 0;
+    const remaining = [];
+    for (let i = 0; i < q.length; i++) {
+      const item = q[i];
+      try {
+        await window.api.request(item.endpoint, {
+          method: 'POST',
+          body: JSON.stringify(item.body)
+        });
+        syncedCount += 1;
+      } catch (err) {
+        if (this.isNetworkError(err)) {
+          remaining.push(...q.slice(i));
+          break;
+        }
+        // Server validation error (e.g. already inside/outside): drop so queue doesn't block
+      }
+    }
+    this.syncing = false;
+    this.saveQueue(remaining);
+    if (syncedCount > 0 && typeof window.showToast === 'function') {
+      window.showToast(`Synced ${syncedCount} offline scan(s) to server!`, 'success');
+    }
+    return syncedCount;
+  },
+
+  updateBanner() {
+    try {
+      const qLen = this.getQueue().length;
+      const isOff = !navigator.onLine;
+      let bar = document.getElementById('cr-offline-status-bar');
+      if (!isOff && qLen === 0) {
+        if (bar) bar.remove();
+        return;
+      }
+      if (!bar && document.body) {
+        bar = document.createElement('div');
+        bar.id = 'cr-offline-status-bar';
+        bar.style.cssText = 'position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99990;padding:7px 14px;border-radius:999px;font-size:11px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,0.28);display:flex;align-items:center;gap:8px;backdrop-filter:blur(8px);pointer-events:auto;';
+        document.body.appendChild(bar);
+      }
+      if (bar) {
+        if (isOff) {
+          bar.style.background = 'rgba(180, 83, 9, 0.94)';
+          bar.style.color = '#ffffff';
+          bar.innerHTML = `<span>📴 Offline Mode</span>${qLen > 0 ? `<span style="background:rgba(0,0,0,0.25);padding:2px 8px;border-radius:999px;">${qLen} queued</span>` : '<span>• Scans saved locally</span>'}`;
+        } else {
+          bar.style.background = 'rgba(29, 78, 216, 0.94)';
+          bar.style.color = '#ffffff';
+          bar.innerHTML = `<span>🔄 Syncing ${qLen} offline scan(s)...</span>`;
+        }
+      }
+    } catch {}
+  }
+};
+
+window.addEventListener('online', () => {
+  window.CampusRideOffline.updateBanner();
+  window.CampusRideOffline.syncQueue();
+});
+window.addEventListener('offline', () => {
+  window.CampusRideOffline.updateBanner();
+});
+setInterval(() => {
+  if (navigator.onLine && window.CampusRideOffline.getQueue().length > 0) {
+    window.CampusRideOffline.syncQueue();
+  }
+}, 15000);
+setTimeout(() => {
+  window.CampusRideOffline.updateBanner();
+  if (navigator.onLine) window.CampusRideOffline.syncQueue();
+}, 2500);

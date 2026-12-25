@@ -600,6 +600,67 @@ class EntryExitScannerPage {
         try { feedbackBox.scrollIntoView({ behavior: 'auto', block: 'nearest' }); } catch {}
       }
     } catch (err) {
+      // Offline fallback: save QR scan into offline queue and enforce local alternation!
+      if (window.CampusRideOffline && window.CampusRideOffline.isNetworkError(err)) {
+        const cleanQr = String(qrPayload || '').trim();
+        let lookupId = cleanQr;
+        if (/^CAMPUSRIDE:DRIVER:/i.test(cleanQr)) lookupId = cleanQr.slice('CAMPUSRIDE:DRIVER:'.length).trim();
+        else if (/^CR:/i.test(cleanQr)) {
+          const tok = cleanQr.slice(3).trim();
+          lookupId = /^[0-9a-f]{12,24}$/i.test(tok) ? `drv_${tok.toLowerCase()}` : tok;
+        }
+        const matched = (EntryExitScannerPage.allPasses || []).find(d =>
+          d.id === lookupId ||
+          String(d.id || '').toLowerCase() === lookupId.toLowerCase() ||
+          String(d.label || '').toLowerCase() === lookupId.toLowerCase() ||
+          String(d.label || '').replace(/\s+/g, '').toLowerCase() === lookupId.replace(/\s+/g, '').toLowerCase()
+        );
+        if (matched) {
+          const stateKey = `campusride_offline_last_state_${matched.id}`;
+          const lastState = localStorage.getItem(stateKey) || 'exit';
+          const resolvedType = mode === 'auto' ? (lastState === 'entry' ? 'exit' : 'entry') : mode;
+          if (mode === 'entry' && lastState === 'entry') {
+            if (window.sounds) window.sounds.playError();
+            window.showToast(`${matched.label} is already inside campus (offline) — scan Exit first.`, 'error');
+            return;
+          }
+          if (mode === 'exit' && lastState !== 'entry') {
+            if (window.sounds) window.sounds.playError();
+            window.showToast(`${matched.label} has no active entry (offline) — scan Entry first.`, 'error');
+            return;
+          }
+          localStorage.setItem(stateKey, resolvedType);
+          const offlineIso = (opts && opts.manualTimestamp) ? opts.manualTimestamp : new Date().toISOString();
+          window.CampusRideOffline.enqueueScan('/api/scanner/scan', {
+            qrPayload,
+            scanType: resolvedType,
+            isManual: true,
+            manualTimestamp: offlineIso
+          }, { label: matched.label, name: matched.driver_name });
+
+          EntryExitScannerPage.lockedKey = scanKey;
+          EntryExitScannerPage.lockedAt = Date.now();
+          if (window.sounds) {
+            if (resolvedType === 'entry') window.sounds.playEntry();
+            else window.sounds.playExit();
+          }
+          window.showToast(`📴 Saved Offline (${resolvedType.toUpperCase()}): ${matched.label} — will sync automatically`, 'success');
+          if (feedbackBox) {
+            const isEntryRec = resolvedType === 'entry';
+            feedbackBox.className = `p-4 rounded-2xl border text-left text-xs space-y-1 block ${isEntryRec ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100' : 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100'}`;
+            feedbackBox.innerHTML = `
+              <div class="font-bold text-sm flex items-center justify-between">
+                <span>${isEntryRec ? '🟢' : '🔴'} Offline ${isEntryRec ? 'Entry' : 'Exit'} Queued</span>
+                <span class="text-[10px] font-mono">Will Auto-Sync</span>
+              </div>
+              <div class="font-bold text-base text-slate-900 dark:text-white pt-1">${matched.label} — ${matched.van_no || ''}</div>
+              <div class="text-xs">Operator: <b>${matched.driver_name || ''}</b></div>
+            `;
+          }
+          return;
+        }
+      }
+
       // Suppress repeat error-spam while same QR stays held in the same mode!
       EntryExitScannerPage.lockedKey = scanKey;
       EntryExitScannerPage.lockedAt = Date.now();
