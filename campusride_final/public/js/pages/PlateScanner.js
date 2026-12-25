@@ -1,7 +1,8 @@
 // CampusRide — High-Resolution Number Plate Scanner (ANPR)
 // Supports Registered Vans/Staff (matched by plate) AND Unregistered/Visitor vehicles (autos, parent cars, guests)
 class PlateScannerPage {
-  static currentMode = 'auto'; // 'auto' | 'entry' | 'exit'
+  static currentMode = 'entry'; // Default to Entry mode ('entry' | 'exit' | 'auto')
+  static alarmEnabled = true;
   static preferredCameraId = null;
   static stream = null;
   static autoScanEnabled = true;
@@ -13,10 +14,10 @@ class PlateScannerPage {
   static torchOn = false;
   static ocrWorker = null;
   static ocrLoadingPromise = null;
+  static ocrReady = false;
   static candidateVotes = {}; // { plate: { count, firstAt } }
   static lastLoggedPlate = null;
   static lastLoggedAt = 0;
-  static consecutiveUnreadable = 0;
 
   static render() {
     const m = PlateScannerPage.currentMode;
@@ -56,11 +57,11 @@ class PlateScannerPage {
         <div class="cr-card p-4 sm:p-5 space-y-3.5 text-center">
           <div class="flex items-center justify-between text-xs px-1 gap-2">
             <span id="plate-current-badge" class="font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${isAuto ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' : isEntry ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}">
-              <span>${isAuto ? '⚡ Auto Entry ↔ Exit' : isEntry ? '📥 Campus Entry' : '📤 Campus Exit'}</span>
+              <span>${isAuto ? '⚡ Auto Entry ↔ Exit' : isEntry ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>
             </span>
             <span id="plate-engine-status" class="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              <span>Initializing HD Cam...</span>
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+              <span>Starting Camera & OCR...</span>
             </span>
           </div>
 
@@ -70,11 +71,18 @@ class PlateScannerPage {
 
             <!-- Horizontal License Plate Guide Box -->
             <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div class="w-[74%] h-[34%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.38)] flex items-end justify-center pb-1.5">
-                <span class="px-2 py-0.5 rounded bg-black/70 text-amber-300 text-[10px] font-black tracking-wider uppercase">
-                  Align Number Plate Here
+              <div class="w-[82%] h-[42%] border-2 border-amber-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.35)] flex items-end justify-center pb-1.5">
+                <span class="px-2 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-black tracking-wider uppercase">
+                  Place Number Plate Inside Box
                 </span>
               </div>
+            </div>
+
+            <!-- Live OCR Readout Overlay Pill -->
+            <div id="plate-live-readout" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex justify-center">
+              <span class="px-3 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-mono font-bold border border-white/15 shadow">
+                ⏳ Loading Plate Reader...
+              </span>
             </div>
 
             <!-- Paused Overlay -->
@@ -97,20 +105,23 @@ class PlateScannerPage {
             </button>
           </div>
 
-          <!-- Camera Controls -->
+          <!-- Camera Controls + Alarm On/Off Toggle -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" id="plate-switch-cam-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer">
+              <button type="button" id="plate-switch-cam-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-2.5 rounded-xl font-semibold cursor-pointer">
                 🔄 Switch Cam
               </button>
-              <button type="button" id="plate-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer">
+              <button type="button" id="plate-zoom-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-2.5 rounded-xl font-semibold cursor-pointer">
                 🔍 1.0x
               </button>
-              <button type="button" id="plate-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer">
+              <button type="button" id="plate-torch-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-2.5 rounded-xl font-semibold cursor-pointer">
                 🔦 Auto
               </button>
+              <button type="button" id="plate-alarm-toggle-btn" class="cr-btn ${PlateScannerPage.alarmEnabled ? 'bg-rose-600 text-white font-bold shadow-sm' : 'cr-btn-secondary font-semibold'} text-xs py-1.5 px-2.5 rounded-xl cursor-pointer" title="Toggle blurry-plate alarm sound">
+                ${PlateScannerPage.alarmEnabled ? '🚨 Alarm: ON' : '🔕 Alarm: OFF'}
+              </button>
             </div>
-            <button type="button" id="plate-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-3 rounded-xl font-semibold cursor-pointer">
+            <button type="button" id="plate-pause-btn" class="cr-btn cr-btn-secondary text-xs py-1.5 px-2.5 rounded-xl font-semibold cursor-pointer">
               ⏹️ Pause
             </button>
           </div>
@@ -165,6 +176,13 @@ class PlateScannerPage {
     `;
   }
 
+  static setLiveReadout(text) {
+    const el = document.getElementById('plate-live-readout');
+    if (el) {
+      el.innerHTML = `<span class="px-3 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-mono font-bold border border-white/15 shadow">${text}</span>`;
+    }
+  }
+
   static normalizePlate(str) {
     return String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
@@ -175,38 +193,49 @@ class PlateScannerPage {
       .replace(/\bIND\b/g, ' ')
       .replace(/[^A-Z0-9\s]/g, ' ');
     const compact = cleaned.replace(/\s+/g, '');
+    if (!compact || compact.length < 5) return { plate: null, strict: false, raw: compact };
 
-    // Standard Indian HSRP & older plates: MH12AB1234, MH12A1234, DL3CAF1234, 22BH1234AB
-    const patterns = [
+    // 1. Strict Indian HSRP / 2-line / BH series patterns
+    const strictPatterns = [
       /[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{3,4}/g,
-      /[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/g,
-      /[A-Z]{2}[0-9]{2}[0-9]{4}/g
+      /[0-9]{2}BH[0-9]{4}[A-Z]{1,2}/g
     ];
-    for (const rx of patterns) {
+    for (const rx of strictPatterns) {
       const m = compact.match(rx);
-      if (m && m[0]) return m[0];
+      if (m && m[0]) return { plate: m[0], strict: true, raw: compact };
     }
 
-    // Try fixing common OCR mistakes in positionally structured tokens
-    if (compact.length >= 8 && compact.length <= 12) {
-      const toLetter = (c) => ({ '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '6': 'G', '8': 'B' }[c] || c);
-      const toDigit = (c) => ({ O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' }[c] || c);
-      const chars = compact.split('');
-      if (chars.length >= 9) {
-        chars[0] = toLetter(chars[0]);
-        chars[1] = toLetter(chars[1]);
-        chars[2] = toDigit(chars[2]);
-        chars[3] = toDigit(chars[3]);
-        for (let i = chars.length - 4; i < chars.length; i++) {
-          chars[i] = toDigit(chars[i]);
-        }
-        const repaired = chars.join('');
-        if (/^[A-Z]{2}[0-9]{2}[A-Z]{1,3}[0-9]{4}$/.test(repaired)) {
-          return repaired;
+    // 2. Positional OCR character repair (e.g. MH12A81234 -> MH12AB1234, MHI2AB1234 -> MH12AB1234)
+    const toLetter = (c) => ({ '0': 'O', '1': 'I', '2': 'Z', '5': 'S', '6': 'G', '8': 'B' }[c] || c);
+    const toDigit = (c) => ({ O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', G: '6', B: '8' }[c] || c);
+    if (compact.length >= 8 && compact.length <= 13) {
+      // Slide a 9-10 char window in case stray border chars exist
+      for (let start = 0; start <= Math.max(0, compact.length - 8); start++) {
+        for (const len of [10, 9, 8]) {
+          if (start + len > compact.length) continue;
+          const sub = compact.slice(start, start + len).split('');
+          sub[0] = toLetter(sub[0]);
+          sub[1] = toLetter(sub[1]);
+          sub[2] = toDigit(sub[2]);
+          sub[3] = toDigit(sub[3]);
+          for (let i = sub.length - 4; i < sub.length; i++) sub[i] = toDigit(sub[i]);
+          for (let i = 4; i < sub.length - 4; i++) sub[i] = toLetter(sub[i]);
+          const repaired = sub.join('');
+          if (/^[A-Z]{2}[0-9]{2}[A-Z]{1,2}[0-9]{4}$/.test(repaired)) {
+            return { plate: repaired, strict: true, raw: compact };
+          }
         }
       }
     }
-    return null;
+
+    // 3. Fallback: any 6-11 char alphanumeric token containing both letters and digits
+    const tokens = cleaned.split(/\s+/).filter(t => t.length >= 4);
+    const joined2 = tokens.join('');
+    if (/^[A-Z0-9]{6,11}$/.test(joined2) && /[A-Z]/.test(joined2) && /[0-9]{3,}/.test(joined2)) {
+      return { plate: joined2, strict: false, raw: compact };
+    }
+
+    return { plate: null, strict: false, raw: compact };
   }
 
   static async ensureOcrWorker() {
@@ -214,23 +243,36 @@ class PlateScannerPage {
     if (PlateScannerPage.ocrLoadingPromise) return PlateScannerPage.ocrLoadingPromise;
 
     PlateScannerPage.ocrLoadingPromise = (async () => {
+      PlateScannerPage.setLiveReadout('⏳ Downloading OCR engine...');
       if (!window.Tesseract) {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
           s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
           s.onload = resolve;
-          s.onerror = () => reject(new Error('Failed to load OCR engine'));
+          s.onerror = () => reject(new Error('Could not load Tesseract OCR script (check internet).'));
           document.head.appendChild(s);
         });
       }
-      const worker = await window.Tesseract.createWorker('eng');
+      const worker = await window.Tesseract.createWorker('eng', 1, {
+        logger: () => {}
+      });
       await worker.setParameters({
-        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-        tessedit_pageseg_mode: '7'
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 \n',
+        tessedit_pageseg_mode: '6'
       });
       PlateScannerPage.ocrWorker = worker;
+      PlateScannerPage.ocrReady = true;
+      PlateScannerPage.setLiveReadout('👁️ Scanning for Number Plate...');
+      const statusEl = document.getElementById('plate-engine-status');
+      if (statusEl) {
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud ANPR Ready' : 'HD Cam + Fast OCR Ready'}</span>`;
+      }
       return worker;
-    })();
+    })().catch((err) => {
+      PlateScannerPage.ocrLoadingPromise = null;
+      PlateScannerPage.setLiveReadout('⚠️ OCR offline — use Scan Now / Manual');
+      throw err;
+    });
     return PlateScannerPage.ocrLoadingPromise;
   }
 
@@ -239,13 +281,14 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Crop to central plate guide box (74% width x 34% height)
-    const cropW = Math.round(vw * 0.74);
-    const cropH = Math.round(vh * 0.34);
+    // Crop to horizontal plate guide box (82% width x 42% height)
+    const cropW = Math.round(vw * 0.82);
+    const cropH = Math.round(vh * 0.42);
     const cropX = Math.round((vw - cropW) / 2);
     const cropY = Math.round((vh - cropH) / 2);
 
-    const outW = Math.min(960, Math.max(480, cropW));
+    // Fast 640px wide canvas for snappy OCR (<400ms)
+    const outW = 640;
     const outH = Math.round((outW / cropW) * cropH);
 
     const canvas = document.createElement('canvas');
@@ -254,14 +297,13 @@ class PlateScannerPage {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
-    // Compact JPEG snapshot for visitor proof & Cloud ANPR
-    const snapshotJpeg = canvas.toDataURL('image/jpeg', 0.72);
+    const snapshotJpeg = canvas.toDataURL('image/jpeg', 0.75);
 
-    // Enhance contrast & grayscale for local OCR
+    // Mild grayscale + contrast stretch for crisp plate characters
     try {
       const imgData = ctx.getImageData(0, 0, outW, outH);
       const d = imgData.data;
-      const contrast = 1.65;
+      const contrast = 1.35;
       const factor = (259 * (contrast * 100 + 255)) / (255 * (259 - contrast * 100));
       for (let i = 0; i < d.length; i += 4) {
         const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
@@ -271,22 +313,21 @@ class PlateScannerPage {
       ctx.putImageData(imgData, 0, 0);
     } catch {}
 
-    return {
-      ocrCanvas: canvas,
-      snapshotJpeg
-    };
+    return { ocrCanvas: canvas, snapshotJpeg };
   }
 
-  static triggerBlurryAlarm(reasonMsg) {
-    try {
-      if (window.sounds) {
-        if (typeof window.sounds.playSkipAlarm === 'function') {
-          window.sounds.playSkipAlarm(4500);
-        } else if (typeof window.sounds.playError === 'function') {
-          window.sounds.playError();
+  static triggerBlurryAlarm(reasonMsg, forceRing = false) {
+    if (PlateScannerPage.alarmEnabled || forceRing) {
+      try {
+        if (window.sounds) {
+          if (typeof window.sounds.playSkipAlarm === 'function') {
+            window.sounds.playSkipAlarm(4500);
+          } else if (typeof window.sounds.playError === 'function') {
+            window.sounds.playError();
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
     PlateScannerPage.showFeedback('blurry', {
       title: 'Blurry / Unreadable Plate — Use Manual Entry',
       detail: reasonMsg || 'Camera could not read the plate clearly. Please type the number plate below.'
@@ -345,7 +386,7 @@ class PlateScannerPage {
       PlateScannerPage.lastLoggedPlate = res.plate;
       PlateScannerPage.lastLoggedAt = Date.now();
       PlateScannerPage.candidateVotes = {};
-      PlateScannerPage.consecutiveUnreadable = 0;
+      PlateScannerPage.setLiveReadout(`✅ Logged: ${res.plate} (${res.event_type.toUpperCase()})`);
       PlateScannerPage.showFeedback('success', res);
       window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
       return res;
@@ -371,8 +412,8 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      // If Cloud ANPR is enabled and user clicked Scan Now, let server read the HD frame directly
       if (PlateScannerPage.cloudEnabled && isManualTrigger) {
+        PlateScannerPage.setLiveReadout('☁️ Reading plate with Cloud ANPR...');
         await PlateScannerPage.submitPlate('', {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
@@ -385,9 +426,10 @@ class PlateScannerPage {
       const result = await worker.recognize(roi.ocrCanvas);
       const rawText = result && result.data ? result.data.text : '';
       const conf = result && result.data ? (Number(result.data.confidence) || 0) : 0;
-      const plate = PlateScannerPage.extractIndianPlateCandidate(rawText);
+      const parsed = PlateScannerPage.extractIndianPlateCandidate(rawText);
 
-      if (!plate || conf < 40) {
+      if (!parsed.plate || conf < 18) {
+        PlateScannerPage.setLiveReadout(parsed.raw ? `👁️ Reading: ${parsed.raw.slice(0, 12)}...` : '👁️ Align plate inside yellow box...');
         if (isManualTrigger) {
           if (PlateScannerPage.cloudEnabled) {
             await PlateScannerPage.submitPlate('', { imageBase64: roi.snapshotJpeg, snapshot: roi.snapshotJpeg });
@@ -398,25 +440,25 @@ class PlateScannerPage {
         return;
       }
 
+      const plate = parsed.plate;
+      PlateScannerPage.setLiveReadout(`🔍 Detected: ${plate}`);
+
       // Prevent duplicate immediate firing for the same plate within 6s
       if (PlateScannerPage.lastLoggedPlate === plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 6000) {
         return;
       }
 
-      if (isManualTrigger) {
+      // Instant log if manual tap OR strict Indian plate match!
+      if (isManualTrigger || parsed.strict) {
         await PlateScannerPage.submitPlate(plate, { snapshot: roi.snapshotJpeg });
         return;
       }
 
-      // Multi-frame consensus in Auto-Scan: require 2 matching reads within 2.8 seconds
+      // Non-strict alphanumeric token: require 2 matching reads within 3s
       const nowMs = Date.now();
       const prev = PlateScannerPage.candidateVotes[plate];
-      if (!prev || (nowMs - prev.firstAt) > 2800) {
+      if (!prev || (nowMs - prev.firstAt) > 3000) {
         PlateScannerPage.candidateVotes[plate] = { count: 1, firstAt: nowMs };
-        const statusEl = document.getElementById('plate-engine-status');
-        if (statusEl) {
-          statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Verifying ${plate}...</span>`;
-        }
       } else {
         prev.count += 1;
         if (prev.count >= 2) {
@@ -428,6 +470,18 @@ class PlateScannerPage {
     } finally {
       PlateScannerPage.isScanning = false;
     }
+  }
+
+  static scheduleAutoLoop() {
+    if (PlateScannerPage.autoTimer) {
+      clearTimeout(PlateScannerPage.autoTimer);
+      PlateScannerPage.autoTimer = null;
+    }
+    if (!PlateScannerPage.autoScanEnabled || !PlateScannerPage.stream) return;
+    PlateScannerPage.autoTimer = setTimeout(async () => {
+      await PlateScannerPage.scanFrame(false);
+      PlateScannerPage.scheduleAutoLoop();
+    }, 350);
   }
 
   static async startCamera(deviceId = null) {
@@ -461,18 +515,20 @@ class PlateScannerPage {
       }
 
       if (statusEl) {
-        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud ANPR Ready' : 'HD Cam + OCR Ready'}</span>`;
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.ocrReady ? 'HD Cam + OCR Ready' : 'HD Cam On — Loading OCR...'}</span>`;
       }
+      PlateScannerPage.scheduleAutoLoop();
     } catch (err) {
       if (statusEl) {
         statusEl.innerHTML = `<span class="text-rose-500">Camera unavailable — use Manual Entry</span>`;
       }
+      PlateScannerPage.setLiveReadout('⚠️ Camera unavailable — use Manual Entry below');
     }
   }
 
   static stopCamera() {
     if (PlateScannerPage.autoTimer) {
-      clearInterval(PlateScannerPage.autoTimer);
+      clearTimeout(PlateScannerPage.autoTimer);
       PlateScannerPage.autoTimer = null;
     }
     if (PlateScannerPage.stream) {
@@ -495,18 +551,8 @@ class PlateScannerPage {
       PlateScannerPage.cloudEnabled = Boolean(st && st.cloudEnabled);
     } catch {}
 
-    await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
     PlateScannerPage.ensureOcrWorker().catch(() => {});
-
-    const startAutoLoop = () => {
-      if (PlateScannerPage.autoTimer) clearInterval(PlateScannerPage.autoTimer);
-      if (PlateScannerPage.autoScanEnabled) {
-        PlateScannerPage.autoTimer = setInterval(() => {
-          PlateScannerPage.scanFrame(false);
-        }, 1200);
-      }
-    };
-    startAutoLoop();
+    await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
 
     // Mode buttons
     const setMode = (mode) => {
@@ -520,7 +566,7 @@ class PlateScannerPage {
       if (exitBtn) exitBtn.className = `py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${mode === 'exit' ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}`;
       if (badge) {
         badge.className = `font-bold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${mode === 'auto' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300' : mode === 'entry' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300'}`;
-        badge.innerHTML = `<span>${mode === 'auto' ? '⚡ Auto Entry ↔ Exit' : mode === 'entry' ? '📥 Campus Entry' : '📤 Campus Exit'}</span>`;
+        badge.innerHTML = `<span>${mode === 'auto' ? '⚡ Auto Entry ↔ Exit' : mode === 'entry' ? '📥 Mode: Campus Entry' : '📤 Mode: Campus Exit'}</span>`;
       }
     };
     document.getElementById('plate-mode-auto-btn').onclick = () => setMode('auto');
@@ -533,8 +579,20 @@ class PlateScannerPage {
       const btn = document.getElementById('plate-toggle-auto-btn');
       btn.className = `cr-btn ${PlateScannerPage.autoScanEnabled ? 'bg-blue-600 text-white' : 'cr-btn-secondary'} py-2.5 px-3 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer`;
       btn.innerHTML = `<span>⚡</span><span>${PlateScannerPage.autoScanEnabled ? 'Auto-Scan: ON' : 'Auto-Scan: OFF'}</span>`;
-      startAutoLoop();
+      PlateScannerPage.scheduleAutoLoop();
     };
+
+    const alarmBtn = document.getElementById('plate-alarm-toggle-btn');
+    if (alarmBtn) {
+      alarmBtn.onclick = () => {
+        PlateScannerPage.alarmEnabled = !PlateScannerPage.alarmEnabled;
+        alarmBtn.className = `cr-btn ${PlateScannerPage.alarmEnabled ? 'bg-rose-600 text-white font-bold shadow-sm' : 'cr-btn-secondary font-semibold'} text-xs py-1.5 px-2.5 rounded-xl cursor-pointer`;
+        alarmBtn.textContent = PlateScannerPage.alarmEnabled ? '🚨 Alarm: ON' : '🔕 Alarm: OFF';
+        if (!PlateScannerPage.alarmEnabled && window.sounds && typeof window.sounds.stopSkipAlarm === 'function') {
+          window.sounds.stopSkipAlarm();
+        }
+      };
+    }
 
     const camSelect = document.getElementById('plate-camera-select');
     if (camSelect) {
@@ -579,7 +637,7 @@ class PlateScannerPage {
     document.getElementById('plate-pause-btn').onclick = () => togglePause(!PlateScannerPage.isPaused);
     document.getElementById('plate-resume-btn').onclick = () => togglePause(false);
 
-    document.getElementById('plate-ring-alarm-btn').onclick = () => PlateScannerPage.triggerBlurryAlarm('Guard triggered manual blurry-plate alarm.');
+    document.getElementById('plate-ring-alarm-btn').onclick = () => PlateScannerPage.triggerBlurryAlarm('Guard triggered manual blurry-plate alarm.', true);
 
     document.getElementById('plate-manual-form').onsubmit = async (e) => {
       e.preventDefault();
