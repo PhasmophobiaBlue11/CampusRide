@@ -20,6 +20,8 @@ class PlateScannerPage {
   static candidateVotes = {}; // { plate: { count, firstAt } }
   static lastLoggedPlate = null;
   static lastLoggedAt = 0;
+  static lastLoggedMode = null;
+  static lastDupErrAt = 0;
   static lastCloudSample = null;
   static lastCloudCallAt = 0;
   static motionPendingAt = 0;
@@ -255,16 +257,16 @@ class PlateScannerPage {
     const vw = videoEl.videoWidth;
     const vh = videoEl.videoHeight;
 
-    // Raw HD JPEG snapshot for Cloud AI (wider 90% x 60% crop at 1024px so slightly off-center plates still read!)
+    // Raw HD JPEG snapshot for Cloud AI (720px wide @ 0.76 quality for fast 0.2-0.5s upload & recognition)
     const cloudW = Math.round(vw * 0.90);
     const cloudH = Math.round(vh * 0.60);
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
     const cloudCanvas = document.createElement('canvas');
-    cloudCanvas.width = 1024;
-    cloudCanvas.height = Math.round((1024 / cloudW) * cloudH);
+    cloudCanvas.width = 720;
+    cloudCanvas.height = Math.round((720 / cloudW) * cloudH);
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, cloudCanvas.width, cloudCanvas.height);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.85);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.76);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -399,13 +401,19 @@ class PlateScannerPage {
       if (res && res.noPlate) {
         return null;
       }
+      // 2.5-second grace period right after a successful Entry/Exit scan before showing "already entered/exited"
+      const nowMs = Date.now();
+      const samePlateRecent = PlateScannerPage.lastLoggedPlate === res.plate &&
+        PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode;
+
       if (window.sounds) {
         if (typeof window.sounds.init === 'function') window.sounds.init();
         if (res.event_type === 'entry') window.sounds.playEntry();
         else window.sounds.playExit();
       }
       PlateScannerPage.lastLoggedPlate = res.plate;
-      PlateScannerPage.lastLoggedAt = Date.now();
+      PlateScannerPage.lastLoggedAt = nowMs;
+      PlateScannerPage.lastLoggedMode = PlateScannerPage.currentMode;
       PlateScannerPage.candidateVotes = {};
       PlateScannerPage.showFeedback('success', res);
       window.showToast(`${res.plate} — ${res.event_type.toUpperCase()} (${res.registered ? res.driver.label : 'Visitor'})`, 'success');
@@ -441,6 +449,18 @@ class PlateScannerPage {
       if (err.blurry || err.plateDetected) {
         PlateScannerPage.triggerBlurryAlarm(err.message);
       } else {
+        const nowErr = Date.now();
+        const isAlreadyErr = /already inside|no active entry/i.test(String(err.message || ''));
+        // Grace period: wait 2.5s after logging before showing "already entered/exited", and don't spam faster than every 2.5s
+        if (isAlreadyErr && PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode) {
+          if ((nowErr - PlateScannerPage.lastLoggedAt) < 2500) {
+            return null;
+          }
+          if ((nowErr - PlateScannerPage.lastDupErrAt) < 2500) {
+            return null;
+          }
+          PlateScannerPage.lastDupErrAt = nowErr;
+        }
         if (window.sounds) {
           if (typeof window.sounds.init === 'function') window.sounds.init();
           window.sounds.playError();
@@ -490,16 +510,17 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      // When Cloud AI (Plate Recognizer or Groq Free AI) is enabled:
-      // - Manual tap: scan immediately
-      // - Auto-Scan: checks center plate zone every 450ms; automatically fires when a plate enters OR every 5s while waiting
       if (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'openrouter') {
         if (!isManualTrigger) {
+          const nowMs = Date.now();
+          // Don't even call API during the 2.3s grace window right after logging a plate in same mode
+          if (PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowMs - PlateScannerPage.lastLoggedAt) < 2300) {
+            return;
+          }
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
-          const nowMs = Date.now();
           const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-          if (elapsed < 250) return;
+          if (elapsed < 200) return;
 
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
@@ -585,7 +606,7 @@ class PlateScannerPage {
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
-    }, (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'openrouter') ? 180 : 250);
+    }, (PlateScannerPage.cloudEnabled || PlateScannerPage.scannerEngine === 'openrouter') ? 120 : 250);
   }
 
   static async startCamera(deviceId = null) {
