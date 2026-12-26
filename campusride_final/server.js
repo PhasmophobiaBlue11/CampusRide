@@ -4094,6 +4094,7 @@ const server = http.createServer(async (req, res) => {
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
         let plateDetectedButBlurry = false;
         let prQuotaExceeded = false;
+        let geminiApiErr = null;
 
         // If Cloud ANPR (Plate Recognizer, Mistral Vision, OCR.space, OpenRouter, or Gemini) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
@@ -4280,7 +4281,6 @@ const server = http.createServer(async (req, res) => {
             }
           }
           // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer hit quota/error
-          let geminiApiErr = null;
           if (engine === 'gemini' && !geminiKey) {
             return sendError(res, 400, 'GEMINI_API_KEY is not set in Render Environment Variables.');
           }
