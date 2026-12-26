@@ -266,12 +266,12 @@ class PlateScannerPage {
     const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetSize = 448;
+    const targetSize = 384;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetSize;
     cloudCanvas.height = targetSize;
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, targetSize, targetSize);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.58);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.56);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -566,14 +566,14 @@ class PlateScannerPage {
           } catch {}
         }
         if (handledLocal) return;
-        // Mobile / Remote fallback -> Render server forwards to PC's Python Scanner tunnel!
+        // Mobile / Remote fallback -> Render server forwards to PC's Python Scanner tunnel (384x384 matches YOLO native size)
         const sample = PlateScannerPage.getMotionSample(video);
         if (!sample) return;
         const elapsed = nowPy - PlateScannerPage.lastCloudCallAt;
-        if (elapsed < 150) return;
+        if (elapsed < 80) return;
         if (PlateScannerPage.lastCloudSample) {
           const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
-          if (diff < 3.0 && elapsed < 1200) return;
+          if (diff < 2.2 && elapsed < 450) return;
         }
         PlateScannerPage.lastCloudSample = sample;
         PlateScannerPage.lastCloudCallAt = nowPy;
