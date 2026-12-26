@@ -450,6 +450,16 @@ class PlateScannerPage {
         }
         return null;
       }
+      if (err.quotaExceeded || err.status === 429) {
+        PlateScannerPage.scannerEngine = 'cv';
+        const cloudBtn = document.getElementById('plate-engine-cloud-btn');
+        const cvBtn = document.getElementById('plate-engine-cv-btn');
+        if (cloudBtn) cloudBtn.className = 'py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+        if (cvBtn) cvBtn.className = 'py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none bg-emerald-600 text-white shadow-md';
+        PlateScannerPage.ensureOcrWorker().catch(() => {});
+        window.showToast('Cloud AI limit reached — switched to Custom CV (Unlimited)!', 'info');
+        return null;
+      }
       if (err.blurry || err.plateDetected) {
         PlateScannerPage.triggerBlurryAlarm(err.message);
       } else {
@@ -577,7 +587,7 @@ class PlateScannerPage {
         plate = parsed.valid ? parsed.plate : null;
       }
 
-      if (!plate || conf < 46) {
+      if (!plate || conf < 18) {
         if (strongPlateVisible) {
           if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowCv;
           else if ((nowCv - PlateScannerPage.cvBlurrySince) > 2200) {
@@ -595,7 +605,7 @@ class PlateScannerPage {
 
       PlateScannerPage.cvBlurrySince = 0;
 
-      if (isManualTrigger || conf >= 68) {
+      if (isManualTrigger || conf >= 58) {
         await PlateScannerPage.submitPlate(plate, { snapshot: roi.snapshotJpeg });
         return;
       }
@@ -711,6 +721,8 @@ class PlateScannerPage {
     if (PlateScannerPage.cloudEnabled && PlateScannerPage.scannerEngine === 'cloud') {
       PlateScannerPage.autoScanEnabled = true;
       PlateScannerPage.setLiveReadout('⚡ Auto-Read Active — show vehicle plate');
+      // Pre-warm Custom CV OCR worker in background so switching or fallback is instant
+      setTimeout(() => { PlateScannerPage.ensureOcrWorker().catch(() => {}); }, 1500);
     } else {
       if (!PlateScannerPage.cloudEnabled) PlateScannerPage.scannerEngine = 'cv';
       PlateScannerPage.ensureOcrWorker().catch(() => {});

@@ -4092,6 +4092,7 @@ const server = http.createServer(async (req, res) => {
         let resolvedPlateText = normalizePlate(detectedPlate);
         let recognitionSource = isManual ? 'manual' : 'camera_ocr';
         let plateDetectedButBlurry = false;
+        let prQuotaExceeded = false;
 
         // If Cloud ANPR (Plate Recognizer, Mistral Vision, OCR.space, OpenRouter, or Gemini) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
@@ -4269,6 +4270,9 @@ const server = http.createServer(async (req, res) => {
                 }
               } else {
                 console.warn('[ANPR Plate Recognizer Error]', prRes.status, prText.slice(0, 200));
+                if (prRes.status === 429 || prRes.status === 402 || prRes.status === 403 || /quota|limit|exceeded/i.test(prText)) {
+                  prQuotaExceeded = true;
+                }
               }
             } catch (e) {
               console.warn('[ANPR Cloud Fallback]', e.message);
@@ -4326,6 +4330,12 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
+          if (prQuotaExceeded) {
+            return sendJson(res, 429, {
+              error: 'Cloud AI scan limit reached — switching to Custom CV (Unlimited).',
+              quotaExceeded: true
+            });
+          }
           if (plateDetectedButBlurry) {
             return sendJson(res, 422, {
               error: 'Number plate detected but blurry/unreadable — use Manual Entry.',
