@@ -266,12 +266,12 @@ class PlateScannerPage {
     const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetSize = 800;
+    const targetSize = 640;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetSize;
     cloudCanvas.height = targetSize;
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, targetSize, targetSize);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.74);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.68);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -529,20 +529,20 @@ class PlateScannerPage {
       if (useCloudApi) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
-          // In Auto (In/Out) mode: ultra-fast 350ms gap between Entry -> Exit; in fixed Entry/Exit mode: 2.3s grace period
-          const postLogWaitMs = PlateScannerPage.currentMode === 'auto' ? 350 : 2300;
+          // Fast 0.25s-0.35s turnaround for next scan (error toast grace period still prevents duplicate spam)
+          const postLogWaitMs = PlateScannerPage.currentMode === 'auto' ? 250 : 350;
           if (PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowMs - PlateScannerPage.lastLoggedAt) < postLogWaitMs) {
             return;
           }
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
           const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-          if (elapsed < 150) return;
+          if (elapsed < 120) return;
 
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
-            // If gate is completely static AND we already checked recently (< 2.5s), skip to save quota
-            if (diff < 3.5 && elapsed < 2500) {
+            // Re-scan every 0.45s max even if plate is held completely still
+            if (diff < 2.0 && elapsed < 450) {
               return;
             }
           }
@@ -566,7 +566,7 @@ class PlateScannerPage {
 
       // Custom Computer Vision ANPR Engine (CampusRideCV — unlimited, zero external API)
       const nowCv = Date.now();
-      const postLogWaitCv = PlateScannerPage.currentMode === 'auto' ? 350 : 2300;
+      const postLogWaitCv = PlateScannerPage.currentMode === 'auto' ? 250 : 350;
       if (!isManualTrigger && PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowCv - PlateScannerPage.lastLoggedAt) < postLogWaitCv) {
         return;
       }

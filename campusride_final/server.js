@@ -4281,6 +4281,7 @@ const server = http.createServer(async (req, res) => {
             }
           }
           // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer hit quota/error
+          geminiKey = String(geminiKey || '').replace(/^["']|["']$/g, '').trim();
           if (engine === 'gemini' && !geminiKey) {
             return sendError(res, 400, 'GEMINI_API_KEY is not set in Render Environment Variables.');
           }
@@ -4288,7 +4289,10 @@ const server = http.createServer(async (req, res) => {
             try {
               const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': geminiKey
+                },
                 body: JSON.stringify({
                   contents: [{
                     parts: [
