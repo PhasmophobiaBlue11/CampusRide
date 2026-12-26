@@ -4035,6 +4035,19 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      // PYTHON ALPR BRIDGE: Register live PC tunnel URL so mobile phones can use Python Scanner remotely
+      if (pathname === '/api/scanner/python-bridge' && req.method === 'POST') {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const bridgeUrl = String(body && body.url || '').trim().replace(/\/+$/, '');
+        if (!/^https:\/\/[a-zA-Z0-9.-]+/.test(bridgeUrl)) {
+          return sendError(res, 400, 'Invalid bridge URL');
+        }
+        try {
+          db.prepare("INSERT INTO app_meta (key, value) VALUES ('python_bridge_url', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(bridgeUrl);
+        } catch {}
+        return sendJson(res, 200, { success: true, bridgeUrl });
+      }
+
       // ADMIN ONLY: Configure optional Cloud ANPR API token or free Gemini Vision key
       if (pathname === '/api/admin/anpr-config' && req.method === 'GET') {
         if (!user || user.role !== 'admin') return sendError(res, 403, 'Admin access required.');
@@ -4281,12 +4294,44 @@ const server = http.createServer(async (req, res) => {
               console.warn('[ANPR Cloud Fallback]', e.message);
             }
           }
-          // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer hit quota/error
+          // Run Python Scanner bridge if engine === 'python' (relays mobile phone frames to Gate PC's YOLO+RapidOCR)
+          if (engine === 'python') {
+            let pyBridge = process.env.PYTHON_ALPR_URL || '';
+            if (!pyBridge) {
+              try {
+                const rowPy = db.prepare("SELECT value FROM app_meta WHERE key = 'python_bridge_url'").get();
+                pyBridge = (rowPy && rowPy.value) ? String(rowPy.value).trim() : '';
+              } catch {}
+            }
+            if (pyBridge) {
+              try {
+                const pyRes = await fetch(`${pyBridge}/scan`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ imageBase64: base64Clean }),
+                  signal: AbortSignal.timeout(4500)
+                });
+                if (pyRes.ok) {
+                  const pyData = await pyRes.json().catch(() => ({}));
+                  if (pyData && pyData.ok && pyData.plate) {
+                    resolvedPlateText = normalizePlate(pyData.plate);
+                    recognitionSource = 'python_alpr_bridge';
+                  } else if (pyData && pyData.blurry) {
+                    plateDetectedButBlurry = true;
+                  }
+                }
+              } catch (e) {
+                console.warn('[ANPR Python Bridge Offline -> Gemini Fallback]', e.message);
+              }
+            }
+          }
+
+          // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer/Python Bridge is unavailable
           geminiKey = String(geminiKey || '').replace(/^["']|["']$/g, '').trim();
           if (engine === 'gemini' && !geminiKey) {
             return sendError(res, 400, 'GEMINI_API_KEY is not set in Render Environment Variables.');
           }
-          if (geminiKey && !resolvedPlateText && !plateDetectedButBlurry && (engine === 'gemini' || !apiToken || prQuotaExceeded)) {
+          if (geminiKey && !resolvedPlateText && !plateDetectedButBlurry && (engine === 'gemini' || engine === 'python' || !apiToken || prQuotaExceeded)) {
             try {
               const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`, {
                 method: 'POST',

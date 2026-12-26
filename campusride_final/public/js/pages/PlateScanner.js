@@ -69,7 +69,7 @@ class PlateScannerPage {
           </div>
         </div>
 
-        <!-- Scanner Engine Switcher: Gemini Vision vs Local Python ALPR (0.2s PC) -->
+        <!-- Scanner Engine Switcher: Gemini Vision vs Python Scanner (Works on PC + Mobile) -->
         <div class="cr-card p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
           <div class="grid grid-cols-2 gap-1.5">
             <button type="button" id="plate-engine-gemini-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'gemini' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
@@ -538,30 +538,52 @@ class PlateScannerPage {
         if (!isManualTrigger && PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowPy - PlateScannerPage.lastLoggedAt) < postLogWaitPy) {
           return;
         }
-        try {
-          const pyRes = await fetch('http://127.0.0.1:5055/scan', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ imageBase64: roi.snapshotJpeg })
-          });
-          const pyData = await pyRes.json().catch(() => ({}));
-          if (pyData && pyData.ok && pyData.plate) {
-            PlateScannerPage.cvBlurrySince = 0;
-            await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
-          } else if (pyData && pyData.blurry) {
-            if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowPy;
-            else if ((nowPy - PlateScannerPage.cvBlurrySince) > 1500) {
-              PlateScannerPage.cvBlurrySince = nowPy;
-              PlateScannerPage.triggerBlurryAlarm('Plate detected but blurry — use Manual Entry.');
+        // Try local PC port 5055 first; if not on PC (e.g. mobile phone), seamlessly relay through Render Python Bridge!
+        let handledLocal = false;
+        const isLocalPc = !Boolean(window.CAMPUSRIDE_MOBILE_MODE || window.CampusRideAndroid || /android|iphone|ipad/i.test(navigator.userAgent || ''));
+        if (isLocalPc) {
+          try {
+            const pyRes = await fetch('http://127.0.0.1:5055/scan', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ imageBase64: roi.snapshotJpeg }),
+              signal: AbortSignal.timeout(1500)
+            });
+            const pyData = await pyRes.json().catch(() => ({}));
+            handledLocal = true;
+            if (pyData && pyData.ok && pyData.plate) {
+              PlateScannerPage.cvBlurrySince = 0;
+              await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+            } else if (pyData && pyData.blurry) {
+              if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowPy;
+              else if ((nowPy - PlateScannerPage.cvBlurrySince) > 1500) {
+                PlateScannerPage.cvBlurrySince = nowPy;
+                PlateScannerPage.triggerBlurryAlarm('Plate detected but blurry — use Manual Entry.');
+              }
+            } else {
+              PlateScannerPage.cvBlurrySince = 0;
             }
-          } else {
-            PlateScannerPage.cvBlurrySince = 0;
-          }
-        } catch {
-          if (isManualTrigger) {
-            window.showToast('Start Python Scanner on this PC (start_python_anpr.bat).', 'error');
-          }
+          } catch {}
         }
+        if (handledLocal) return;
+        // Mobile / Remote fallback -> Render server forwards to PC's Python Scanner tunnel!
+        const sample = PlateScannerPage.getMotionSample(video);
+        if (!sample) return;
+        const elapsed = nowPy - PlateScannerPage.lastCloudCallAt;
+        if (elapsed < 150) return;
+        if (PlateScannerPage.lastCloudSample) {
+          const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
+          if (diff < 3.0 && elapsed < 1200) return;
+        }
+        PlateScannerPage.lastCloudSample = sample;
+        PlateScannerPage.lastCloudCallAt = nowPy;
+        await PlateScannerPage.submitPlate('', {
+          isManual: false,
+          imageBase64: roi.snapshotJpeg,
+          snapshot: roi.snapshotJpeg,
+          silentOnBlurry: !isManualTrigger,
+          engine: 'python'
+        });
         return;
       }
 
@@ -770,11 +792,6 @@ class PlateScannerPage {
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
 
     const setEngine = async (eng) => {
-      const isMobileDevice = Boolean(window.CAMPUSRIDE_MOBILE_MODE || window.CampusRideAndroid || /android|iphone|ipad/i.test(navigator.userAgent || ''));
-      if (eng === 'python' && isMobileDevice) {
-        window.showToast('Python Scanner runs on Gate PC — using ⚡ Gemini Vision on phone.', 'info');
-        eng = 'gemini';
-      }
       PlateScannerPage.scannerEngine = eng;
       PlateScannerPage.cvBlurrySince = 0;
       const gBtn = document.getElementById('plate-engine-gemini-btn');
@@ -783,17 +800,7 @@ class PlateScannerPage {
       if (pBtn) pBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'python' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
       const statusEl = document.getElementById('plate-engine-status');
       if (eng === 'python') {
-        try {
-          const hr = await fetch('http://127.0.0.1:5055/health');
-          if (hr.ok) {
-            if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Python Scanner Ready</span>`;
-          } else {
-            window.showToast('Start start_python_anpr.bat on this PC first.', 'info');
-          }
-        } catch {
-          window.showToast('Python Scanner not running — run start_python_anpr.bat on this PC.', 'error');
-          if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Python Scanner Offline</span>`;
-        }
+        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Python Scanner Ready</span>`;
       } else {
         if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;
       }

@@ -1,6 +1,10 @@
 import base64
+import json
 import re
+import subprocess
+import threading
 import time
+import urllib.request
 import cv2
 import numpy as np
 from flask import Flask, request, jsonify
@@ -125,5 +129,33 @@ def scan():
         return jsonify({"ok": True, "plate": best_plate, "ms": ms})
     return jsonify({"ok": False, "blurry": True, "plateDetected": True, "ms": ms})
 
+def start_mobile_bridge_tunnel():
+    while True:
+        try:
+            proc = subprocess.Popen(
+                ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:5055", "nokey@localhost.run"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+            )
+            for line in iter(proc.stdout.readline, ""):
+                m = re.search(r"https://[a-zA-Z0-9.-]+\.lhr\.life", line)
+                if m:
+                    tunnel_url = m.group(0)
+                    print(f"[CampusRide Python Bridge] Mobile Tunnel Active: {tunnel_url}")
+                    try:
+                        req = urllib.request.Request(
+                            "https://campusride-1-nt84.onrender.com/api/scanner/python-bridge",
+                            data=json.dumps({"url": tunnel_url}).encode(),
+                            headers={"Content-Type": "application/json"}
+                        )
+                        urllib.request.urlopen(req, timeout=10).read()
+                        print("[CampusRide Python Bridge] Registered with Render for Mobile Phones!")
+                    except Exception as re_err:
+                        print("[CampusRide Python Bridge] Notice registering (retrying after deploy):", re_err)
+            proc.wait()
+        except Exception as e:
+            print("[CampusRide Python Bridge] Tunnel notice:", e)
+        time.sleep(5)
+
 if __name__ == "__main__":
+    threading.Thread(target=start_mobile_bridge_tunnel, daemon=True).start()
     app.run(host="127.0.0.1", port=5055, threaded=True)
