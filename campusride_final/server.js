@@ -4301,7 +4301,11 @@ const server = http.createServer(async (req, res) => {
                       { inline_data: { mime_type: 'image/jpeg', data: base64Clean } }
                     ]
                   }],
-                  generationConfig: { temperature: 0, maxOutputTokens: 32 }
+                  generationConfig: {
+                    temperature: 0,
+                    maxOutputTokens: 32,
+                    thinkingConfig: { thinkingLevel: 'MINIMAL' }
+                  }
                 })
               });
               if (gemRes.ok) {
