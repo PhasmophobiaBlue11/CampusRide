@@ -553,7 +553,22 @@ class PlateScannerPage {
             handledLocal = true;
             if (pyData && pyData.ok && pyData.plate) {
               PlateScannerPage.cvBlurrySince = 0;
-              await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+              const conf = Number(pyData.confidence || 0);
+              if (isManualTrigger || conf >= 0.92) {
+                PlateScannerPage.candidateVotes = {};
+                await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+              } else {
+                const prev = PlateScannerPage.candidateVotes[pyData.plate];
+                if (!prev || (nowPy - prev.firstAt) > 1500) {
+                  PlateScannerPage.candidateVotes[pyData.plate] = { count: 1, firstAt: nowPy };
+                } else {
+                  prev.count += 1;
+                  if (prev.count >= 2) {
+                    PlateScannerPage.candidateVotes = {};
+                    await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+                  }
+                }
+              }
             } else if (pyData && pyData.blurry) {
               if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowPy;
               else if ((nowPy - PlateScannerPage.cvBlurrySince) > 1500) {

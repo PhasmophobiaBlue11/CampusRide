@@ -74,18 +74,39 @@ def extract_plate(raw_text):
 
 def ocr_crop(crop):
     h, w = crop.shape[:2]
+    # Upscale small crops (e.g. from 384x384 mobile frames) for crisp character recognition
+    if h < 56 and h > 0 and w > 0:
+        scale = 56.0 / float(h)
+        crop = cv2.resize(crop, (max(1, int(w * scale)), 56), interpolation=cv2.INTER_CUBIC)
+        h, w = crop.shape[:2]
+
+    def parse_rec(res_list):
+        if not res_list:
+            return "", 0.0
+        texts = []
+        scores = []
+        for x in res_list:
+            if isinstance(x, (list, tuple)) and len(x) >= 2:
+                texts.append(str(x[0]))
+                try:
+                    scores.append(float(x[1]))
+                except Exception:
+                    pass
+            else:
+                texts.append(str(x))
+        avg_s = (sum(scores) / len(scores)) if scores else 0.85
+        return "".join(texts), avg_s
+
     # If 2-line square/tall plate, split top & bottom halves for fast rec-only
     if h > w * 0.42:
         mid = int(h * 0.52)
         r1, _ = OCR(crop[:mid, :], use_det=False, use_cls=False, use_rec=True)
         r2, _ = OCR(crop[int(h * 0.44):, :], use_det=False, use_cls=False, use_rec=True)
-        t1 = "".join(x[0] if isinstance(x, (list, tuple)) else str(x) for x in (r1 or []))
-        t2 = "".join(x[0] if isinstance(x, (list, tuple)) else str(x) for x in (r2 or []))
-        return t1 + t2
+        t1, s1 = parse_rec(r1)
+        t2, s2 = parse_rec(r2)
+        return (t1 + t2), min(s1, s2)
     res, _ = OCR(crop, use_det=False, use_cls=False, use_rec=True)
-    if not res:
-        return ""
-    return "".join(x[0] if isinstance(x, (list, tuple)) and len(x) == 2 else str(x) for x in res)
+    return parse_rec(res)
 
 @app.get("/health")
 def health():
@@ -113,20 +134,21 @@ def scan():
 
     h_img, w_img = frame.shape[:2]
     best_plate = None
+    best_conf = 0.0
     for p in plates:
         x1, y1, x2, y2 = p.bounding_box
-        crop = frame[max(0, y1 - 6):min(h_img, y2 + 6), max(0, x1 - 6):min(w_img, x2 + 6)]
+        crop = frame[max(0, y1 - 8):min(h_img, y2 + 8), max(0, x1 - 10):min(w_img, x2 + 10)]
         if crop.size == 0:
             continue
-        raw = ocr_crop(crop)
+        raw, conf = ocr_crop(crop)
         cand = extract_plate(raw)
-        if cand:
+        if cand and conf >= 0.78 and conf > best_conf:
             best_plate = cand
-            break
+            best_conf = conf
 
     ms = round((time.time() - t0) * 1000, 1)
     if best_plate:
-        return jsonify({"ok": True, "plate": best_plate, "ms": ms})
+        return jsonify({"ok": True, "plate": best_plate, "confidence": round(best_conf, 3), "ms": ms})
     return jsonify({"ok": False, "blurry": True, "plateDetected": True, "ms": ms})
 
 def start_mobile_bridge_tunnel():
