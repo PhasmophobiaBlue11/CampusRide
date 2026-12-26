@@ -4280,6 +4280,10 @@ const server = http.createServer(async (req, res) => {
             }
           }
           // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer hit quota/error
+          let geminiApiErr = null;
+          if (engine === 'gemini' && !geminiKey) {
+            return sendError(res, 400, 'GEMINI_API_KEY is not set in Render Environment Variables.');
+          }
           if (geminiKey && !resolvedPlateText && !plateDetectedButBlurry && (engine === 'gemini' || !apiToken || prQuotaExceeded)) {
             try {
               const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`, {
@@ -4288,30 +4292,40 @@ const server = http.createServer(async (req, res) => {
                 body: JSON.stringify({
                   contents: [{
                     parts: [
-                      { text: 'Read the vehicle number plate / license plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a plate is clearly visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.' },
+                      { text: 'Read the Indian vehicle number plate / license plate in this image (1-line or 2-line). Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a plate is clearly visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.' },
                       { inline_data: { mime_type: 'image/jpeg', data: base64Clean } }
                     ]
                   }],
-                  generationConfig: { temperature: 0, maxOutputTokens: 24 }
+                  generationConfig: { temperature: 0, maxOutputTokens: 128 }
                 })
               });
               if (gemRes.ok) {
                 const gemData = await gemRes.json();
-                const txt = gemData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                const cleanGem = normalizePlate(txt);
-                if (cleanGem === 'BLURRY') {
+                const parts = gemData?.candidates?.[0]?.content?.parts || [];
+                const txt = parts.map(p => p?.text || '').join(' ').trim();
+                const parsed = extractFromText(txt);
+                if (parsed.blurry) {
                   plateDetectedButBlurry = true;
-                } else if (cleanGem && cleanGem !== 'NONE' && cleanGem.length >= 6 && cleanGem.length <= 13) {
-                  resolvedPlateText = cleanGem;
+                } else if (parsed.plate) {
+                  resolvedPlateText = parsed.plate;
                   recognitionSource = 'gemini_vision';
                   prQuotaExceeded = false;
+                } else {
+                  const cleanGem = normalizePlate(txt);
+                  if (cleanGem && cleanGem !== 'NONE' && cleanGem.length >= 6 && cleanGem.length <= 13) {
+                    resolvedPlateText = cleanGem;
+                    recognitionSource = 'gemini_vision';
+                    prQuotaExceeded = false;
+                  }
                 }
               } else {
                 const gErr = await gemRes.text().catch(() => '');
                 console.warn('[ANPR Gemini Error]', gemRes.status, gErr.slice(0, 200));
+                geminiApiErr = `Gemini Vision Error (${gemRes.status})`;
               }
             } catch (e) {
               console.warn('[ANPR Gemini Fallback]', e.message);
+              geminiApiErr = `Gemini Vision Network Error: ${e.message}`;
             }
           }
         }
@@ -4339,6 +4353,9 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
+          if (geminiApiErr && engine === 'gemini') {
+            return sendError(res, 502, geminiApiErr);
+          }
           if (prQuotaExceeded) {
             return sendJson(res, 429, {
               error: 'Cloud AI scan limit reached — switching to Custom CV (Unlimited).',

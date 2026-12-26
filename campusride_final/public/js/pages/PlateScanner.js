@@ -76,7 +76,7 @@ class PlateScannerPage {
               <span>☁️</span><span>Cloud AI</span>
             </button>
             <button type="button" id="plate-engine-cv-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(PlateScannerPage.scannerEngine === 'gemini' || PlateScannerPage.scannerEngine === 'cv') ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-              <span>⚡</span><span>${PlateScannerPage.geminiEnabled ? 'Gemini Vision (1,000+/day)' : 'Gemini / Custom CV'}</span>
+              <span>⚡</span><span>Gemini Vision</span>
             </button>
           </div>
         </div>
@@ -525,7 +525,7 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      const useCloudApi = (PlateScannerPage.scannerEngine === 'cloud' || PlateScannerPage.scannerEngine === 'gemini') && PlateScannerPage.cloudEnabled;
+      const useCloudApi = (PlateScannerPage.scannerEngine === 'gemini') || (PlateScannerPage.scannerEngine === 'cloud' && PlateScannerPage.cloudEnabled);
       if (useCloudApi) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
@@ -715,9 +715,7 @@ class PlateScannerPage {
       PlateScannerPage.cloudProvider = (st && st.provider) || 'local';
       const cvBtn = document.getElementById('plate-engine-cv-btn');
       if (cvBtn) {
-        cvBtn.innerHTML = PlateScannerPage.geminiEnabled
-          ? '<span>⚡</span><span>Gemini Vision (1,000+/day)</span>'
-          : '<span>🧠</span><span>Custom CV (Unlimited)</span>';
+        cvBtn.innerHTML = '<span>⚡</span><span>Gemini Vision</span>';
       }
     } catch {}
 
@@ -750,11 +748,13 @@ class PlateScannerPage {
       const cloudBtn = document.getElementById('plate-engine-cloud-btn');
       const cvBtn = document.getElementById('plate-engine-cv-btn');
       if (cloudBtn) cloudBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
-      if (cvBtn) cvBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cv' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      if (cvBtn) cvBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(eng === 'gemini' || eng === 'cv') ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
       const statusEl = document.getElementById('plate-engine-status');
       if (eng === 'cv') {
         PlateScannerPage.ensureOcrWorker().catch(() => {});
         if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.ocrReady ? 'HD Cam + Custom CV Ready' : 'Loading Custom CV Engine...'}</span>`;
+      } else if (eng === 'gemini') {
+        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;
       } else {
         if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Cloud AI Ready</span>`;
       }
@@ -762,7 +762,7 @@ class PlateScannerPage {
     const cloudEngBtn = document.getElementById('plate-engine-cloud-btn');
     const cvEngBtn = document.getElementById('plate-engine-cv-btn');
     if (cloudEngBtn) cloudEngBtn.onclick = () => setEngine('cloud');
-    if (cvEngBtn) cvEngBtn.onclick = () => setEngine(PlateScannerPage.geminiEnabled ? 'gemini' : 'cv');
+    if (cvEngBtn) cvEngBtn.onclick = () => setEngine('gemini');
 
     // Mode buttons
     const setMode = (mode) => {
