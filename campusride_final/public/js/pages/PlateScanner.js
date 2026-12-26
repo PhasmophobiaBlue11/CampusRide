@@ -11,6 +11,8 @@ class PlateScannerPage {
   static isScanning = false;
   static cloudEnabled = false;
   static cloudProvider = 'local';
+  static scannerEngine = 'cloud'; // 'cloud' (Plate Recognizer) | 'cv' (CampusRide Custom CV)
+  static cvBlurrySince = 0;
   static zoomLevel = 1.0;
   static torchOn = false;
   static ocrWorker = null;
@@ -62,6 +64,18 @@ class PlateScannerPage {
             </button>
             <button type="button" id="plate-mode-exit-btn" class="py-3 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(!isAuto && !isEntry) ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30 ring-2 ring-rose-400/50' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'}">
               <span>🔴</span><span>Exit</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scanner Engine Switcher: Cloud AI vs Custom CV (Unlimited) -->
+        <div class="cr-card p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="plate-engine-cloud-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              <span>☁️</span><span>Cloud AI</span>
+            </button>
+            <button type="button" id="plate-engine-cv-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cv' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              <span>🧠</span><span>Custom CV (Unlimited)</span>
             </button>
           </div>
         </div>
@@ -225,7 +239,9 @@ class PlateScannerPage {
       PlateScannerPage.setLiveReadout('👁️ Hold plate steady inside box...');
       const statusEl = document.getElementById('plate-engine-status');
       if (statusEl) {
-        const modeText = PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : 'HD Cam + Strict OCR Ready';
+        const modeText = (PlateScannerPage.scannerEngine === 'cloud' && PlateScannerPage.cloudEnabled)
+          ? 'HD Cam + Cloud AI Ready'
+          : 'HD Cam + Custom CV Ready';
         statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${modeText}</span>`;
       }
       return worker;
@@ -317,7 +333,7 @@ class PlateScannerPage {
       ctx.putImageData(imgData, pad, pad);
     } catch {}
 
-    return { ocrCanvas, snapshotJpeg };
+    return { ocrCanvas, fullCanvas: cloudCanvas, snapshotJpeg };
   }
 
   static triggerBlurryAlarm(reasonMsg, forceRing = false) {
@@ -498,7 +514,8 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      if (PlateScannerPage.cloudEnabled) {
+      const useCloud = (PlateScannerPage.scannerEngine === 'cloud') && PlateScannerPage.cloudEnabled;
+      if (useCloud) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
           // In Auto (In/Out) mode: ultra-fast 350ms gap between Entry -> Exit; in fixed Entry/Exit mode: 2.3s grace period
@@ -535,47 +552,62 @@ class PlateScannerPage {
         return;
       }
 
-      const worker = await PlateScannerPage.ensureOcrWorker();
-      const result = await worker.recognize(roi.ocrCanvas);
-      const rawText = result && result.data ? result.data.text : '';
-      const conf = result && result.data ? (Number(result.data.confidence) || 0) : 0;
-      const parsed = PlateScannerPage.extractIndianPlateCandidate(rawText);
+      // Custom Computer Vision ANPR Engine (CampusRideCV — unlimited, zero external API)
+      const nowCv = Date.now();
+      const postLogWaitCv = PlateScannerPage.currentMode === 'auto' ? 350 : 2300;
+      if (!isManualTrigger && PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowCv - PlateScannerPage.lastLoggedAt) < postLogWaitCv) {
+        return;
+      }
 
-      // Strict filter: must match a valid Indian State Code + Plate format AND confidence >= 52
-      if (!parsed.valid || !parsed.plate || conf < 52) {
-        PlateScannerPage.setLiveReadout('👁️ Hold plate steady inside box...');
-        if (isManualTrigger) {
-          if (PlateScannerPage.cloudEnabled) {
-            await PlateScannerPage.submitPlate('', { imageBase64: roi.snapshotJpeg, snapshot: roi.snapshotJpeg });
-          } else {
-            // Pre-fill manual input if we saw any partial alphanumeric text so guard can fix 1 char instead of retyping all
-            const manualInput = document.getElementById('plate-manual-input');
-            if (manualInput && parsed.plate) manualInput.value = parsed.plate;
-            PlateScannerPage.triggerBlurryAlarm('Could not confirm plate clearly. Please verify or enter manually below.');
+      const worker = await PlateScannerPage.ensureOcrWorker();
+      let plate = null;
+      let conf = 0;
+      let strongPlateVisible = false;
+
+      if (window.CampusRideCV && typeof window.CampusRideCV.detectAndRecognize === 'function') {
+        const cvRes = await window.CampusRideCV.detectAndRecognize(roi.fullCanvas, worker);
+        plate = cvRes.plate;
+        conf = cvRes.confidence || 0;
+        strongPlateVisible = Boolean(cvRes.strongPlateVisible);
+      } else {
+        const result = await worker.recognize(roi.ocrCanvas);
+        const rawText = result && result.data ? result.data.text : '';
+        conf = result && result.data ? (Number(result.data.confidence) || 0) : 0;
+        const parsed = PlateScannerPage.extractIndianPlateCandidate(rawText);
+        plate = parsed.valid ? parsed.plate : null;
+      }
+
+      if (!plate || conf < 46) {
+        if (strongPlateVisible) {
+          if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowCv;
+          else if ((nowCv - PlateScannerPage.cvBlurrySince) > 2200) {
+            PlateScannerPage.cvBlurrySince = nowCv;
+            PlateScannerPage.triggerBlurryAlarm('Plate detected in box but too blurry to read. Please use Manual Entry.');
           }
+        } else {
+          PlateScannerPage.cvBlurrySince = 0;
+        }
+        if (isManualTrigger) {
+          PlateScannerPage.triggerBlurryAlarm('Could not confirm plate clearly. Please verify or enter manually below.');
         }
         return;
       }
 
-      const plate = parsed.plate;
-      if (PlateScannerPage.lastLoggedPlate === plate && (Date.now() - PlateScannerPage.lastLoggedAt) < 8000) {
-        return;
-      }
+      PlateScannerPage.cvBlurrySince = 0;
 
-      if (isManualTrigger) {
+      if (isManualTrigger || conf >= 68) {
         await PlateScannerPage.submitPlate(plate, { snapshot: roi.snapshotJpeg });
         return;
       }
 
-      // Auto-Scan consensus: MUST match the exact same valid Indian plate 2 times within 3.5s
-      const nowMs = Date.now();
+      // Fast 2-frame consensus within 2.5s for medium-confidence CV reads
       const prev = PlateScannerPage.candidateVotes[plate];
-      if (!prev || (nowMs - prev.firstAt) > 3500) {
-        PlateScannerPage.candidateVotes[plate] = { count: 1, firstAt: nowMs };
-        PlateScannerPage.setLiveReadout(`🔍 Confirming: ${plate}...`);
+      if (!prev || (nowCv - prev.firstAt) > 2500) {
+        PlateScannerPage.candidateVotes[plate] = { count: 1, firstAt: nowCv };
       } else {
         prev.count += 1;
         if (prev.count >= 2) {
+          PlateScannerPage.candidateVotes = {};
           await PlateScannerPage.submitPlate(plate, { snapshot: roi.snapshotJpeg });
         }
       }
@@ -595,7 +627,7 @@ class PlateScannerPage {
     PlateScannerPage.autoTimer = setTimeout(async () => {
       await PlateScannerPage.scanFrame(false);
       PlateScannerPage.scheduleAutoLoop();
-    }, PlateScannerPage.cloudEnabled ? 100 : 250);
+    }, (PlateScannerPage.scannerEngine === 'cloud' && PlateScannerPage.cloudEnabled) ? 100 : 180);
   }
 
   static async startCamera(deviceId = null) {
@@ -629,7 +661,8 @@ class PlateScannerPage {
       }
 
       if (statusEl) {
-        const label = PlateScannerPage.cloudEnabled ? 'HD Cam + Cloud AI Ready' : (PlateScannerPage.ocrReady ? 'HD Cam + Strict OCR Ready' : 'HD Cam On — Loading OCR...');
+        const useCloud = (PlateScannerPage.scannerEngine === 'cloud') && PlateScannerPage.cloudEnabled;
+        const label = useCloud ? 'HD Cam + Cloud AI Ready' : (PlateScannerPage.ocrReady ? 'HD Cam + Custom CV Ready' : 'HD Cam On — Loading Custom CV...');
         statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${label}</span>`;
       }
       PlateScannerPage.scheduleAutoLoop();
@@ -675,13 +708,40 @@ class PlateScannerPage {
     };
     document.addEventListener('pointerdown', unlockAudio, { once: true });
 
-    if (PlateScannerPage.cloudEnabled) {
+    if (PlateScannerPage.cloudEnabled && PlateScannerPage.scannerEngine === 'cloud') {
       PlateScannerPage.autoScanEnabled = true;
       PlateScannerPage.setLiveReadout('⚡ Auto-Read Active — show vehicle plate');
     } else {
+      if (!PlateScannerPage.cloudEnabled) PlateScannerPage.scannerEngine = 'cv';
       PlateScannerPage.ensureOcrWorker().catch(() => {});
     }
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
+
+    // Engine Switcher: Cloud AI vs Custom CV
+    const setEngine = (eng) => {
+      if (eng === 'cloud' && !PlateScannerPage.cloudEnabled) {
+        window.showToast('Cloud AI token not active — using Custom CV (Unlimited).', 'info');
+        eng = 'cv';
+      }
+      PlateScannerPage.scannerEngine = eng;
+      PlateScannerPage.candidateVotes = {};
+      PlateScannerPage.cvBlurrySince = 0;
+      const cloudBtn = document.getElementById('plate-engine-cloud-btn');
+      const cvBtn = document.getElementById('plate-engine-cv-btn');
+      if (cloudBtn) cloudBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      if (cvBtn) cvBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cv' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      const statusEl = document.getElementById('plate-engine-status');
+      if (eng === 'cv') {
+        PlateScannerPage.ensureOcrWorker().catch(() => {});
+        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.ocrReady ? 'HD Cam + Custom CV Ready' : 'Loading Custom CV Engine...'}</span>`;
+      } else {
+        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Cloud AI Ready</span>`;
+      }
+    };
+    const cloudEngBtn = document.getElementById('plate-engine-cloud-btn');
+    const cvEngBtn = document.getElementById('plate-engine-cv-btn');
+    if (cloudEngBtn) cloudEngBtn.onclick = () => setEngine('cloud');
+    if (cvEngBtn) cvEngBtn.onclick = () => setEngine('cv');
 
     // Mode buttons
     const setMode = (mode) => {
