@@ -265,7 +265,7 @@ class PlateScannerPage {
     const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetSize = 640;
+    const targetSize = 800;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetSize;
     cloudCanvas.height = targetSize;

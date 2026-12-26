@@ -432,10 +432,12 @@ async function dispatchWebPushToUsers(userIds, payloadObj) {
     if (uniqueUsers.length === 0) return [];
 
     const placeholders = uniqueUsers.map(() => '?').join(',');
+    const isGateEvent = payloadObj && (payloadObj.eventType === 'entry' || payloadObj.eventType === 'exit');
+    const roleFilter = isGateEvent ? "AND COALESCE(u.role, 'user') NOT IN ('admin', 'staff', 'driver')" : '';
     const subs = db.prepare(`
       SELECT ps.* FROM push_subscriptions ps
       LEFT JOIN users u ON u.id = ps.user_id
-      WHERE ps.user_id IN (${placeholders}) AND COALESCE(u.notif_enabled, 1) = 1
+      WHERE ps.user_id IN (${placeholders}) AND COALESCE(u.notif_enabled, 1) = 1 ${roleFilter}
     `).all(...uniqueUsers);
     if (!subs || subs.length === 0) {
       lastPushDiag = { time: new Date().toISOString(), users: uniqueUsers.length, matchedSubs: 0, results: [] };
@@ -612,8 +614,17 @@ function syncBackupToFirebase(backup) {
 
 let firebaseHydrated = false;
 
-// Save entire database snapshot to campusride_backup.json to survive Render redeployments
-function saveBackupJson() {
+// Save entire database snapshot to campusride_backup.json to survive Render redeployments (debounced for high-rate scans)
+let _backupTimer = null;
+function saveBackupJson(immediate = false) {
+  if (!immediate) {
+    if (_backupTimer) return;
+    _backupTimer = setTimeout(() => {
+      _backupTimer = null;
+      saveBackupJson(true);
+    }, 8000);
+    return;
+  }
   try {
     const backup = {
       users: db.prepare('SELECT * FROM users').all(),
@@ -624,14 +635,14 @@ function saveBackupJson() {
       staff_requests: db.prepare('SELECT * FROM staff_requests').all(),
       sessions: db.prepare('SELECT * FROM sessions').all(),
       push_subscriptions: db.prepare('SELECT * FROM push_subscriptions').all(),
-      van_logs: db.prepare('SELECT * FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
+      van_logs: db.prepare('SELECT id, qr_identifier, driver_id, driver_name, driver_label, event_type, scanned_by, timestamp FROM van_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       student_logs: db.prepare('SELECT * FROM student_transit_logs ORDER BY timestamp DESC LIMIT 5000').all(),
       van_trip_state: db.prepare('SELECT * FROM van_trip_state').all(),
       van_requests: db.prepare('SELECT * FROM van_requests').all(),
       app_reviews: db.prepare('SELECT * FROM app_reviews ORDER BY created_at DESC LIMIT 1000').all(),
       deleted_entities: db.prepare('SELECT * FROM deleted_entities').all()
     };
-    fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup, null, 2), 'utf-8');
+    fs.writeFileSync(BACKUP_JSON_PATH, JSON.stringify(backup), 'utf-8');
     if (firebaseHydrated) {
       syncBackupToFirebase(backup);
     }
@@ -4636,7 +4647,7 @@ const server = http.createServer(async (req, res) => {
             vl.event_type,
             vl.scanned_by,
             vl.timestamp,
-            vl.snapshot,
+            CASE WHEN vl.snapshot IS NOT NULL AND vl.snapshot != '' THEN 1 ELSE 0 END as has_snapshot,
             COALESCE(d.type, CASE WHEN vl.driver_id LIKE 'visitor_%' THEN 'visitor' WHEN vl.driver_label LIKE 'Staff%' THEN 'staff' ELSE 'van' END) as entity_type,
             COALESCE(d.van_no, CASE WHEN vl.driver_id LIKE 'visitor_%' THEN vl.driver_label ELSE '' END) as van_no,
             COALESCE(d.phone, '') as phone,

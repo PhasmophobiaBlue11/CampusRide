@@ -77,8 +77,8 @@ class ApiClient {
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutMs = path.startsWith('/api/auth/me') ? 3500 : (method === 'GET' ? 5000 : 12000);
-    const timerId = controller ? setTimeout(() => { try { controller.abort(); } catch {} }, timeoutMs) : null;
+    const timeoutMs = path.startsWith('/api/auth/me') ? 6000 : (method === 'GET' ? 15000 : 18000);
+    const timerId = controller ? setTimeout(() => { try { controller.abort(new Error('Request timed out')); } catch {} }, timeoutMs) : null;
 
     try {
       const res = await fetch(`${API_BASE}${path}`, {
