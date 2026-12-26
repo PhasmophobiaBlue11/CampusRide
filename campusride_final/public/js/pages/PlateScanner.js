@@ -12,7 +12,7 @@ class PlateScannerPage {
   static cloudEnabled = false;
   static geminiEnabled = false;
   static cloudProvider = 'local';
-  static scannerEngine = 'cloud'; // 'cloud' (Plate Recognizer) | 'gemini' (Gemini Vision) | 'cv' (CampusRide Custom CV)
+  static scannerEngine = 'gemini'; // Gemini Vision (fastest cloud plate reader)
   static cvBlurrySince = 0;
   static zoomLevel = 1.0;
   static torchOn = false;
@@ -69,16 +69,9 @@ class PlateScannerPage {
           </div>
         </div>
 
-        <!-- Scanner Engine Switcher: Cloud AI vs Gemini Vision / Custom CV -->
-        <div class="cr-card p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" id="plate-engine-cloud-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-              <span>☁️</span><span>Cloud AI</span>
-            </button>
-            <button type="button" id="plate-engine-cv-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(PlateScannerPage.scannerEngine === 'gemini' || PlateScannerPage.scannerEngine === 'cv') ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-              <span>⚡</span><span>Gemini Vision</span>
-            </button>
-          </div>
+        <!-- Active Scanner Engine Badge: Gemini Vision -->
+        <div class="cr-card py-2 px-3 bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+          <span>⚡</span><span>Gemini Vision ANPR Scanner</span>
         </div>
 
         <!-- High-Res Camera Card -->
@@ -266,12 +259,12 @@ class PlateScannerPage {
     const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetSize = 512;
+    const targetSize = 448;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetSize;
     cloudCanvas.height = targetSize;
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, targetSize, targetSize);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.62);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.58);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -550,7 +543,7 @@ class PlateScannerPage {
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
             // Skip only when camera is completely static (< 3.2 diff) to avoid empty-gate 429s
-            if (diff < (isGemini ? 3.2 : 2.0) && elapsed < (isGemini ? 1500 : 400)) {
+            if (diff < 3.2 && elapsed < 1200) {
               return;
             }
           }
@@ -681,9 +674,7 @@ class PlateScannerPage {
       }
 
       if (statusEl) {
-        const useCloud = (PlateScannerPage.scannerEngine === 'cloud') && PlateScannerPage.cloudEnabled;
-        const label = useCloud ? 'HD Cam + Cloud AI Ready' : (PlateScannerPage.ocrReady ? 'HD Cam + Custom CV Ready' : 'HD Cam On — Loading Custom CV...');
-        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${label}</span>`;
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;
       }
       PlateScannerPage.scheduleAutoLoop();
     } catch (err) {
@@ -733,44 +724,10 @@ class PlateScannerPage {
     };
     document.addEventListener('pointerdown', unlockAudio, { once: true });
 
-    if (PlateScannerPage.cloudEnabled && PlateScannerPage.scannerEngine === 'cloud') {
-      PlateScannerPage.autoScanEnabled = true;
-      PlateScannerPage.setLiveReadout('⚡ Auto-Read Active — show vehicle plate');
-      // Pre-warm Custom CV OCR worker in background so switching or fallback is instant
-      setTimeout(() => { PlateScannerPage.ensureOcrWorker().catch(() => {}); }, 1500);
-    } else {
-      if (!PlateScannerPage.cloudEnabled) PlateScannerPage.scannerEngine = 'cv';
-      PlateScannerPage.ensureOcrWorker().catch(() => {});
-    }
+    PlateScannerPage.scannerEngine = 'gemini';
+    PlateScannerPage.autoScanEnabled = true;
+    PlateScannerPage.setLiveReadout('⚡ Gemini Vision Active — show vehicle plate');
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
-
-    // Engine Switcher: Cloud AI vs Custom CV
-    const setEngine = (eng) => {
-      if (eng === 'cloud' && !PlateScannerPage.cloudEnabled) {
-        window.showToast('Cloud AI token not active — using Custom CV (Unlimited).', 'info');
-        eng = 'cv';
-      }
-      PlateScannerPage.scannerEngine = eng;
-      PlateScannerPage.candidateVotes = {};
-      PlateScannerPage.cvBlurrySince = 0;
-      const cloudBtn = document.getElementById('plate-engine-cloud-btn');
-      const cvBtn = document.getElementById('plate-engine-cv-btn');
-      if (cloudBtn) cloudBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
-      if (cvBtn) cvBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(eng === 'gemini' || eng === 'cv') ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
-      const statusEl = document.getElementById('plate-engine-status');
-      if (eng === 'cv') {
-        PlateScannerPage.ensureOcrWorker().catch(() => {});
-        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>${PlateScannerPage.ocrReady ? 'HD Cam + Custom CV Ready' : 'Loading Custom CV Engine...'}</span>`;
-      } else if (eng === 'gemini') {
-        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;
-      } else {
-        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Cloud AI Ready</span>`;
-      }
-    };
-    const cloudEngBtn = document.getElementById('plate-engine-cloud-btn');
-    const cvEngBtn = document.getElementById('plate-engine-cv-btn');
-    if (cloudEngBtn) cloudEngBtn.onclick = () => setEngine('cloud');
-    if (cvEngBtn) cvEngBtn.onclick = () => setEngine('gemini');
 
     // Mode buttons
     const setMode = (mode) => {

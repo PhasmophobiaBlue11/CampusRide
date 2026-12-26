@@ -5459,6 +5459,19 @@ const server = http.createServer(async (req, res) => {
         }
         if (pauseNotifications) {
           db.prepare('UPDATE users SET notif_enabled = 0 WHERE id = ?').run(user.id);
+          // Also remove this physical device token across overlapping test accounts so closed-app pushes stop completely
+          const rawFcm = String(body && body.token || '').trim();
+          const fcmEp = rawFcm ? (rawFcm.startsWith('fcm://') ? rawFcm : `fcm://${rawFcm}`) : '';
+          if (fcmEp) {
+            const matched = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ?').all(fcmEp);
+            db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(fcmEp);
+            for (const row of matched || []) { if (row && row.id) deleteFromFirebase(`push_subscriptions/${row.id}`); }
+          }
+          if (targetEndpoint) {
+            const matchedW = db.prepare('SELECT id FROM push_subscriptions WHERE endpoint = ?').all(targetEndpoint);
+            db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(targetEndpoint);
+            for (const row of matchedW || []) { if (row && row.id) deleteFromFirebase(`push_subscriptions/${row.id}`); }
+          }
         }
         saveBackupJson();
         return sendJson(res, 200, { success: true, notifEnabled: pauseNotifications ? false : undefined });
@@ -5471,6 +5484,11 @@ const server = http.createServer(async (req, res) => {
         const enabled = Boolean(body && body.enabled);
         db.prepare('UPDATE users SET notif_enabled = ? WHERE id = ?').run(enabled ? 1 : 0, user.id);
 
+        if (!enabled) {
+          const allUserSubs = db.prepare('SELECT id FROM push_subscriptions WHERE user_id = ?').all(user.id);
+          db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').run(user.id);
+          for (const row of allUserSubs || []) { if (row && row.id) deleteFromFirebase(`push_subscriptions/${row.id}`); }
+        }
         if (enabled) {
           // Clear/acknowledge any events created while notifications were turned OFF so re-enabling does not replay old alerts
           const now = new Date().toISOString();
