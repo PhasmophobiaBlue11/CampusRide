@@ -4029,8 +4029,9 @@ const server = http.createServer(async (req, res) => {
         } catch {}
         return sendJson(res, 200, {
           cloudEnabled: Boolean(token || geminiKey || openrouterKey || ocrSpaceKey),
+          geminiEnabled: Boolean(geminiKey),
           ocrSpaceEnabled: Boolean(ocrSpaceKey),
-          provider: token ? 'plate_recognizer' : (ocrSpaceKey ? 'ocrspace' : (openrouterKey ? 'openrouter' : (geminiKey ? 'gemini' : 'local')))
+          provider: token ? 'plate_recognizer' : (geminiKey ? 'gemini' : (ocrSpaceKey ? 'ocrspace' : (openrouterKey ? 'openrouter' : 'local')))
         });
       }
 
@@ -4242,7 +4243,7 @@ const server = http.createServer(async (req, res) => {
                 }
               } catch {}
             }
-          } else if (apiToken) {
+          } else if (apiToken && engine !== 'gemini') {
             try {
               const form = new FormData();
               form.append('upload', base64Clean);
@@ -4277,15 +4278,17 @@ const server = http.createServer(async (req, res) => {
             } catch (e) {
               console.warn('[ANPR Cloud Fallback]', e.message);
             }
-          } else if (geminiKey) {
+          }
+          // Run Gemini 3.5 Flash Lite when selected directly OR as automatic fallback if Plate Recognizer hit quota/error
+          if (geminiKey && !resolvedPlateText && !plateDetectedButBlurry && (engine === 'gemini' || !apiToken || prQuotaExceeded)) {
             try {
-              const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+              const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(geminiKey)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   contents: [{
                     parts: [
-                      { text: 'Read the vehicle number plate / license plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If there is no clear vehicle number plate visible, reply ONLY with NONE.' },
+                      { text: 'Read the vehicle number plate / license plate in this image. Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a plate is clearly visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.' },
                       { inline_data: { mime_type: 'image/jpeg', data: base64Clean } }
                     ]
                   }],
@@ -4296,10 +4299,16 @@ const server = http.createServer(async (req, res) => {
                 const gemData = await gemRes.json();
                 const txt = gemData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
                 const cleanGem = normalizePlate(txt);
-                if (cleanGem && cleanGem !== 'NONE' && cleanGem.length >= 6 && cleanGem.length <= 13) {
+                if (cleanGem === 'BLURRY') {
+                  plateDetectedButBlurry = true;
+                } else if (cleanGem && cleanGem !== 'NONE' && cleanGem.length >= 6 && cleanGem.length <= 13) {
                   resolvedPlateText = cleanGem;
                   recognitionSource = 'gemini_vision';
+                  prQuotaExceeded = false;
                 }
+              } else {
+                const gErr = await gemRes.text().catch(() => '');
+                console.warn('[ANPR Gemini Error]', gemRes.status, gErr.slice(0, 200));
               }
             } catch (e) {
               console.warn('[ANPR Gemini Fallback]', e.message);

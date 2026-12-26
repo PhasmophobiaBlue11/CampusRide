@@ -10,8 +10,9 @@ class PlateScannerPage {
   static isPaused = false;
   static isScanning = false;
   static cloudEnabled = false;
+  static geminiEnabled = false;
   static cloudProvider = 'local';
-  static scannerEngine = 'cloud'; // 'cloud' (Plate Recognizer) | 'cv' (CampusRide Custom CV)
+  static scannerEngine = 'cloud'; // 'cloud' (Plate Recognizer) | 'gemini' (Gemini Vision) | 'cv' (CampusRide Custom CV)
   static cvBlurrySince = 0;
   static zoomLevel = 1.0;
   static torchOn = false;
@@ -68,14 +69,14 @@ class PlateScannerPage {
           </div>
         </div>
 
-        <!-- Scanner Engine Switcher: Cloud AI vs Custom CV (Unlimited) -->
+        <!-- Scanner Engine Switcher: Cloud AI vs Gemini Vision / Custom CV -->
         <div class="cr-card p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
           <div class="grid grid-cols-2 gap-1.5">
             <button type="button" id="plate-engine-cloud-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cloud' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
               <span>☁️</span><span>Cloud AI</span>
             </button>
-            <button type="button" id="plate-engine-cv-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'cv' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-              <span>🧠</span><span>Custom CV (Unlimited)</span>
+            <button type="button" id="plate-engine-cv-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${(PlateScannerPage.scannerEngine === 'gemini' || PlateScannerPage.scannerEngine === 'cv') ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              <span>⚡</span><span>${PlateScannerPage.geminiEnabled ? 'Gemini Vision (1,000+/day)' : 'Gemini / Custom CV'}</span>
             </button>
           </div>
         </div>
@@ -387,7 +388,7 @@ class PlateScannerPage {
     }
   }
 
-  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null } = {}) {
+  static async submitPlate(plateText, { isManual = false, manualTimestamp = null, imageBase64 = null, snapshot = null, engine = null } = {}) {
     try {
       const res = await window.api.request('/api/scanner/plate-scan', {
         method: 'POST',
@@ -396,7 +397,7 @@ class PlateScannerPage {
           imageBase64,
           snapshot,
           scanType: PlateScannerPage.currentMode,
-          engine: 'cloud',
+          engine: engine || PlateScannerPage.scannerEngine || 'cloud',
           isManual,
           manualTimestamp
         })
@@ -524,8 +525,8 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
-      const useCloud = (PlateScannerPage.scannerEngine === 'cloud') && PlateScannerPage.cloudEnabled;
-      if (useCloud) {
+      const useCloudApi = (PlateScannerPage.scannerEngine === 'cloud' || PlateScannerPage.scannerEngine === 'gemini') && PlateScannerPage.cloudEnabled;
+      if (useCloudApi) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
           // In Auto (In/Out) mode: ultra-fast 350ms gap between Entry -> Exit; in fixed Entry/Exit mode: 2.3s grace period
@@ -556,7 +557,8 @@ class PlateScannerPage {
           isManual: false,
           imageBase64: roi.snapshotJpeg,
           snapshot: roi.snapshotJpeg,
-          silentOnBlurry: !isManualTrigger
+          silentOnBlurry: !isManualTrigger,
+          engine: PlateScannerPage.scannerEngine
         });
         if (isManualTrigger && capBtn) { capBtn.disabled = false; capBtn.innerHTML = '<span>📸</span><span>Scan Plate Now</span>'; }
         return;
@@ -707,9 +709,16 @@ class PlateScannerPage {
   static async attachEvents() {
     PlateScannerPage.cleanup();
     try {
-      const st = await window.api.request('/api/scanner/anpr-status').catch(() => ({ cloudEnabled: false, provider: 'local' }));
+      const st = await window.api.request('/api/scanner/anpr-status').catch(() => ({ cloudEnabled: false, geminiEnabled: false, provider: 'local' }));
       PlateScannerPage.cloudEnabled = Boolean(st && st.cloudEnabled);
+      PlateScannerPage.geminiEnabled = Boolean(st && st.geminiEnabled);
       PlateScannerPage.cloudProvider = (st && st.provider) || 'local';
+      const cvBtn = document.getElementById('plate-engine-cv-btn');
+      if (cvBtn) {
+        cvBtn.innerHTML = PlateScannerPage.geminiEnabled
+          ? '<span>⚡</span><span>Gemini Vision (1,000+/day)</span>'
+          : '<span>🧠</span><span>Custom CV (Unlimited)</span>';
+      }
     } catch {}
 
     // Unlock WebAudio on any tap/click so alarm sound always rings reliably on mobile & PC
@@ -753,7 +762,7 @@ class PlateScannerPage {
     const cloudEngBtn = document.getElementById('plate-engine-cloud-btn');
     const cvEngBtn = document.getElementById('plate-engine-cv-btn');
     if (cloudEngBtn) cloudEngBtn.onclick = () => setEngine('cloud');
-    if (cvEngBtn) cvEngBtn.onclick = () => setEngine('cv');
+    if (cvEngBtn) cvEngBtn.onclick = () => setEngine(PlateScannerPage.geminiEnabled ? 'gemini' : 'cv');
 
     // Mode buttons
     const setMode = (mode) => {
