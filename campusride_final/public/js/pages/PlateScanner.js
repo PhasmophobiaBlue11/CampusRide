@@ -76,7 +76,7 @@ class PlateScannerPage {
               <span>⚡</span><span>Gemini Vision</span>
             </button>
             <button type="button" id="plate-engine-python-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'python' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-              <span>🐍</span><span>Python ALPR (0.2s PC)</span>
+              <span>🐍</span><span>Python Scanner</span>
             </button>
           </div>
         </div>
@@ -559,7 +559,7 @@ class PlateScannerPage {
           }
         } catch {
           if (isManualTrigger) {
-            window.showToast('Start Python ALPR on this PC (start_python_anpr.bat) on port 5055.', 'error');
+            window.showToast('Start Python Scanner on this PC (start_python_anpr.bat).', 'error');
           }
         }
         return;
@@ -770,6 +770,11 @@ class PlateScannerPage {
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
 
     const setEngine = async (eng) => {
+      const isMobileDevice = Boolean(window.CAMPUSRIDE_MOBILE_MODE || window.CampusRideAndroid || /android|iphone|ipad/i.test(navigator.userAgent || ''));
+      if (eng === 'python' && isMobileDevice) {
+        window.showToast('Python Scanner runs on Gate PC — using ⚡ Gemini Vision on phone.', 'info');
+        eng = 'gemini';
+      }
       PlateScannerPage.scannerEngine = eng;
       PlateScannerPage.cvBlurrySince = 0;
       const gBtn = document.getElementById('plate-engine-gemini-btn');
@@ -781,13 +786,13 @@ class PlateScannerPage {
         try {
           const hr = await fetch('http://127.0.0.1:5055/health');
           if (hr.ok) {
-            if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Python ALPR (0.2s) Ready</span>`;
+            if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Python Scanner Ready</span>`;
           } else {
             window.showToast('Start start_python_anpr.bat on this PC first.', 'info');
           }
         } catch {
-          window.showToast('Python ALPR not running — run start_python_anpr.bat on this PC.', 'error');
-          if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Python ALPR Offline (port 5055)</span>`;
+          window.showToast('Python Scanner not running — run start_python_anpr.bat on this PC.', 'error');
+          if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Python Scanner Offline</span>`;
         }
       } else {
         if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;

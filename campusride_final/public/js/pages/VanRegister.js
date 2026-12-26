@@ -637,7 +637,8 @@ class VanRegisterPage {
     if (modeText) {
       const entity = VanRegisterPage.activeEntity;
       const catStr = cat === 'entry_exit' ? 'Gate Entry/Exit' : cat === 'journey' ? 'Journeys' : 'All Logs';
-      modeText.textContent = `${entity === 'driver' ? '🚌 Drivers' : '👔 Staff'} — ${catStr}`;
+      const eText = entity === 'driver' ? '🚌 Drivers' : entity === 'staff' ? '👔 Staff' : entity === 'visitor' ? '🚗 Unknown' : '📋 All';
+      modeText.textContent = `${eText} — ${catStr}`;
     }
   }
 
@@ -792,7 +793,7 @@ class VanRegisterPage {
       VanRegisterPage.currentLogs = logs;
 
       // Update Badges on category tabs
-      const eStats = entity === 'driver' ? (stats.driver || {}) : (stats.staff || {});
+      const eStats = VanRegisterPage.getEntityStats(stats, entity);
       const gateCount = (eStats.entry || 0) + (eStats.exit || 0);
       const journeyCount = (eStats.journey_start || 0) + (eStats.journey_end || 0);
       const allCount = eStats.total || (gateCount + journeyCount);
@@ -823,8 +824,22 @@ class VanRegisterPage {
     }
   }
 
+  static getEntityStats(stats, entity) {
+    if (entity === 'driver') return stats.driver || {};
+    if (entity === 'staff') return stats.staff || {};
+    if (entity === 'visitor') return stats.visitor || {};
+    return {
+      entry: stats.entry || 0,
+      exit: stats.exit || 0,
+      journey_start: stats.journey_start || 0,
+      journey_end: stats.journey_end || 0,
+      inside: (stats.driver?.inside || 0) + (stats.staff?.inside || 0) + (stats.visitor?.inside || 0),
+      total: (stats.entry || 0) + (stats.exit || 0) + (stats.journey_start || 0) + (stats.journey_end || 0)
+    };
+  }
+
   static updateStatsPills(stats, entity, category) {
-    const eStats = entity === 'driver' ? (stats.driver || {}) : (stats.staff || {});
+    const eStats = VanRegisterPage.getEntityStats(stats, entity);
 
     const lbl1 = document.getElementById('stat-label-1');
     const val1 = document.getElementById('stat-val-1');
@@ -860,7 +875,7 @@ class VanRegisterPage {
       if (sub4) sub4.textContent = 'trip checkpoints';
     } else {
       // Entry / Exit or All
-      if (lbl1) lbl1.textContent = entity === 'driver' ? 'Vans In Campus' : 'Staff In Campus';
+      if (lbl1) lbl1.textContent = entity === 'driver' ? 'Vans In Campus' : entity === 'staff' ? 'Staff In Campus' : entity === 'visitor' ? 'Visitors In Campus' : 'Total In Campus';
       if (val1) val1.textContent = eStats.inside || 0;
       if (sub1) sub1.textContent = 'current on-site';
 
