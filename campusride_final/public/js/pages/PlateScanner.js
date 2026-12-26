@@ -69,9 +69,16 @@ class PlateScannerPage {
           </div>
         </div>
 
-        <!-- Active Scanner Engine Badge: Gemini Vision -->
-        <div class="cr-card py-2 px-3 bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
-          <span>⚡</span><span>Gemini Vision ANPR Scanner</span>
+        <!-- Scanner Engine Switcher: Gemini Vision vs Local Python ALPR (0.2s PC) -->
+        <div class="cr-card p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="plate-engine-gemini-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'gemini' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              <span>⚡</span><span>Gemini Vision</span>
+            </button>
+            <button type="button" id="plate-engine-python-btn" class="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${PlateScannerPage.scannerEngine === 'python' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              <span>🐍</span><span>Python ALPR (0.2s PC)</span>
+            </button>
+          </div>
         </div>
 
         <!-- High-Res Camera Card -->
@@ -525,6 +532,39 @@ class PlateScannerPage {
       const roi = PlateScannerPage.capturePlateRoi(video);
       if (!roi) return;
 
+      if (PlateScannerPage.scannerEngine === 'python') {
+        const nowPy = Date.now();
+        const postLogWaitPy = PlateScannerPage.currentMode === 'auto' ? 180 : 250;
+        if (!isManualTrigger && PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowPy - PlateScannerPage.lastLoggedAt) < postLogWaitPy) {
+          return;
+        }
+        try {
+          const pyRes = await fetch('http://127.0.0.1:5055/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageBase64: roi.snapshotJpeg })
+          });
+          const pyData = await pyRes.json().catch(() => ({}));
+          if (pyData && pyData.ok && pyData.plate) {
+            PlateScannerPage.cvBlurrySince = 0;
+            await PlateScannerPage.submitPlate(pyData.plate, { snapshot: roi.snapshotJpeg });
+          } else if (pyData && pyData.blurry) {
+            if (!PlateScannerPage.cvBlurrySince) PlateScannerPage.cvBlurrySince = nowPy;
+            else if ((nowPy - PlateScannerPage.cvBlurrySince) > 1500) {
+              PlateScannerPage.cvBlurrySince = nowPy;
+              PlateScannerPage.triggerBlurryAlarm('Plate detected but blurry — use Manual Entry.');
+            }
+          } else {
+            PlateScannerPage.cvBlurrySince = 0;
+          }
+        } catch {
+          if (isManualTrigger) {
+            window.showToast('Start Python ALPR on this PC (start_python_anpr.bat) on port 5055.', 'error');
+          }
+        }
+        return;
+      }
+
       const useCloudApi = (PlateScannerPage.scannerEngine === 'gemini') || (PlateScannerPage.scannerEngine === 'cloud' && PlateScannerPage.cloudEnabled);
       if (useCloudApi) {
         if (!isManualTrigger) {
@@ -728,6 +768,35 @@ class PlateScannerPage {
     PlateScannerPage.autoScanEnabled = true;
     PlateScannerPage.setLiveReadout('⚡ Gemini Vision Active — show vehicle plate');
     await PlateScannerPage.startCamera(PlateScannerPage.preferredCameraId);
+
+    const setEngine = async (eng) => {
+      PlateScannerPage.scannerEngine = eng;
+      PlateScannerPage.cvBlurrySince = 0;
+      const gBtn = document.getElementById('plate-engine-gemini-btn');
+      const pBtn = document.getElementById('plate-engine-python-btn');
+      if (gBtn) gBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'gemini' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      if (pBtn) pBtn.className = `py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer select-none ${eng === 'python' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      const statusEl = document.getElementById('plate-engine-status');
+      if (eng === 'python') {
+        try {
+          const hr = await fetch('http://127.0.0.1:5055/health');
+          if (hr.ok) {
+            if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Python ALPR (0.2s) Ready</span>`;
+          } else {
+            window.showToast('Start start_python_anpr.bat on this PC first.', 'info');
+          }
+        } catch {
+          window.showToast('Python ALPR not running — run start_python_anpr.bat on this PC.', 'error');
+          if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Python ALPR Offline (port 5055)</span>`;
+        }
+      } else {
+        if (statusEl) statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span><span>HD Cam + Gemini Vision Ready</span>`;
+      }
+    };
+    const gEngBtn = document.getElementById('plate-engine-gemini-btn');
+    const pEngBtn = document.getElementById('plate-engine-python-btn');
+    if (gEngBtn) gEngBtn.onclick = () => setEngine('gemini');
+    if (pEngBtn) pEngBtn.onclick = () => setEngine('python');
 
     // Mode buttons
     const setMode = (mode) => {
