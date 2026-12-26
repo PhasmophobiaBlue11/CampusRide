@@ -266,12 +266,12 @@ class PlateScannerPage {
     const cloudH = Math.max(160, Math.round(visibleSide / z));
     const cloudX = Math.round((vw - cloudW) / 2);
     const cloudY = Math.round((vh - cloudH) / 2);
-    const targetSize = 640;
+    const targetSize = 512;
     const cloudCanvas = document.createElement('canvas');
     cloudCanvas.width = targetSize;
     cloudCanvas.height = targetSize;
     cloudCanvas.getContext('2d').drawImage(videoEl, cloudX, cloudY, cloudW, cloudH, 0, 0, targetSize, targetSize);
-    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.68);
+    const snapshotJpeg = cloudCanvas.toDataURL('image/jpeg', 0.62);
 
     // Crop to horizontal plate guide box (78% width x 38% height) for local OCR
     const cropW = Math.round(vw * 0.78);
@@ -402,11 +402,18 @@ class PlateScannerPage {
           manualTimestamp
         })
       });
-      // Empty frame / no plate in camera view: stay completely silent!
+      // Empty frame / no plate in camera view (or gentle Gemini RPM backoff): stay silent!
+      if (res && res.rateLimited) {
+        PlateScannerPage.lastCloudCallAt = Date.now() + 1800;
+        return null;
+      }
       if (res && res.noPlate) {
         return null;
       }
-      // 2.5-second grace period right after a successful Entry/Exit scan before showing "already entered/exited"
+      // Reset motion baseline on successful Auto (In/Out) log so sudden Exit triggers in 0.2s
+      if (PlateScannerPage.currentMode === 'auto') {
+        PlateScannerPage.lastCloudSample = null;
+      }
       const nowMs = Date.now();
       const samePlateRecent = PlateScannerPage.lastLoggedPlate === res.plate &&
         PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode;
@@ -529,20 +536,21 @@ class PlateScannerPage {
       if (useCloudApi) {
         if (!isManualTrigger) {
           const nowMs = Date.now();
-          // Fast 0.25s-0.35s turnaround for next scan (error toast grace period still prevents duplicate spam)
-          const postLogWaitMs = PlateScannerPage.currentMode === 'auto' ? 250 : 350;
+          // Ultra-fast 0.2s-0.25s turnaround for immediate Entry -> Exit
+          const postLogWaitMs = PlateScannerPage.currentMode === 'auto' ? 180 : 250;
           if (PlateScannerPage.lastLoggedPlate && PlateScannerPage.lastLoggedMode === PlateScannerPage.currentMode && (nowMs - PlateScannerPage.lastLoggedAt) < postLogWaitMs) {
             return;
           }
           const sample = PlateScannerPage.getMotionSample(video);
           if (!sample) return;
+          const isGemini = PlateScannerPage.scannerEngine === 'gemini';
           const elapsed = nowMs - PlateScannerPage.lastCloudCallAt;
-          if (elapsed < 120) return;
+          if (elapsed < 100) return;
 
           if (PlateScannerPage.lastCloudSample) {
             const diff = PlateScannerPage.computeFrameDiff(PlateScannerPage.lastCloudSample, sample);
-            // Re-scan every 0.45s max even if plate is held completely still
-            if (diff < 2.0 && elapsed < 450) {
+            // Skip only when camera is completely static (< 3.2 diff) to avoid empty-gate 429s
+            if (diff < (isGemini ? 3.2 : 2.0) && elapsed < (isGemini ? 1500 : 400)) {
               return;
             }
           }

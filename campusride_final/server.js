@@ -4095,6 +4095,7 @@ const server = http.createServer(async (req, res) => {
         let plateDetectedButBlurry = false;
         let prQuotaExceeded = false;
         let geminiApiErr = null;
+        let geminiRateLimited = false;
 
         // If Cloud ANPR (Plate Recognizer, Mistral Vision, OCR.space, OpenRouter, or Gemini) is configured and an image frame was sent
         if (!isManual && imageBase64 && typeof imageBase64 === 'string') {
@@ -4296,11 +4297,11 @@ const server = http.createServer(async (req, res) => {
                 body: JSON.stringify({
                   contents: [{
                     parts: [
-                      { text: 'Read the Indian vehicle number plate / license plate in this image (1-line or 2-line). Reply ONLY with the uppercase alphanumeric plate string (no spaces, no hyphens, e.g. MH12AB1234). If a plate is clearly visible but too blurry to read, reply ONLY with BLURRY. If no vehicle number plate is visible, reply ONLY with NONE.' },
+                      { text: 'Indian vehicle plate text only (e.g. MH12AB1234). Reply BLURRY if unreadable, NONE if no plate:' },
                       { inline_data: { mime_type: 'image/jpeg', data: base64Clean } }
                     ]
                   }],
-                  generationConfig: { temperature: 0, maxOutputTokens: 128 }
+                  generationConfig: { temperature: 0, maxOutputTokens: 32 }
                 })
               });
               if (gemRes.ok) {
@@ -4325,7 +4326,11 @@ const server = http.createServer(async (req, res) => {
               } else {
                 const gErr = await gemRes.text().catch(() => '');
                 console.warn('[ANPR Gemini Error]', gemRes.status, gErr.slice(0, 200));
-                geminiApiErr = `Gemini Vision Error (${gemRes.status})`;
+                if (gemRes.status === 429) {
+                  geminiRateLimited = true;
+                } else {
+                  geminiApiErr = `Gemini Vision Error (${gemRes.status})`;
+                }
               }
             } catch (e) {
               console.warn('[ANPR Gemini Fallback]', e.message);
@@ -4357,6 +4362,9 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (!resolvedPlateText || resolvedPlateText.length < 4 || resolvedPlateText.length > 14) {
+          if (geminiRateLimited && engine === 'gemini') {
+            return sendJson(res, 200, { success: false, noPlate: true, rateLimited: true });
+          }
           if (geminiApiErr && engine === 'gemini') {
             return sendError(res, 502, geminiApiErr);
           }
