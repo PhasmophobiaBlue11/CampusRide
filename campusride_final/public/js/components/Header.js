@@ -6,9 +6,24 @@ class HeaderComponent {
     const isAdmin = user.role === 'admin';
     const isStaff = !isDriver && !isParent && !isAdmin;
 
-    const appName = isDriver ? 'CampusRide Driver' :
-                    isParent ? 'CampusRide Parent' :
-                    isAdmin ? 'CampusRide Admin' : 'CampusRide Gate';
+    const appName = isDriver ? 'CampusRide • Driver' :
+                    isParent ? 'CampusRide • Parent' :
+                    isAdmin ? 'CampusRide • Admin' : 'CampusRide • Gate';
+
+    const svgIcon = (name) => {
+      const icons = {
+        back: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>',
+        bellOn: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+        bellOff: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+        sun: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+        moon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+        map: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
+        sos: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+        settings: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        logout: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
+      };
+      return icons[name] || '';
+    };
 
     const roleBadgeText = isAdmin ? '🛡️ Master Admin' :
                           isDriver ? '🚌 Van Driver' :
@@ -44,7 +59,7 @@ class HeaderComponent {
             <div class="flex items-center gap-2 min-w-0 flex-1">
               ${isNotHome ? `
                 <button type="button" onclick="window.goBack()" class="w-10 h-10 rounded-xl bg-slate-100 active:scale-95 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black flex items-center justify-center transition cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0" title="Go Back">
-                  ←
+                  ${svgIcon('back')}
                 </button>
               ` : `
                 <div class="w-9 h-9 rounded-xl ${logoGradient} flex items-center justify-center text-white shadow-sm shrink-0">
@@ -63,26 +78,26 @@ class HeaderComponent {
 
             <div class="flex items-center gap-1.5 shrink-0">
               ${isStaff ? `
-                <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1 no-underline shrink-0 shadow-sm" title="Live Driver Fleet Map">
-                  <span>🗺️</span><span>Live Map</span>
+                <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 no-underline shrink-0 shadow-sm" title="Live Driver Fleet Map">
+                  ${svgIcon('map')}<span>Live Map</span>
                 </a>
               ` : ''}
               ${(isDriver || isParent) ? `
-                <button id="header-emergency-btn" class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
-                  <span>🚨</span><span>SOS</span>
+                <button id="header-emergency-btn" class="bg-rose-600 hover:bg-rose-700 active:scale-95 text-white h-10 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
+                  ${svgIcon('sos')}<span>SOS</span>
                 </button>
               ` : ''}
 
-              <button id="alerts-bell-btn" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Tap to turn off' : 'Notifications OFF — Tap to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
-                ${notifOn ? '🔔' : '🔕'}
+              <button id="alerts-bell-btn" class="relative w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Tap to turn off' : 'Notifications OFF — Tap to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
+                ${notifOn ? svgIcon('bellOn') : svgIcon('bellOff')}
               </button>
 
-              <button id="dark-toggle-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Toggle Theme">
-                ${isDark ? '☀️' : '🌙'}
+              <button id="dark-toggle-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 flex items-center justify-center transition cursor-pointer shrink-0" title="Toggle Theme">
+                ${isDark ? svgIcon('sun') : svgIcon('moon')}
               </button>
 
-              <button id="logout-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-300 active:scale-95 flex items-center justify-center text-sm transition cursor-pointer shrink-0" title="Log Out">
-                🚪
+              <button id="logout-btn" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-300 active:scale-95 flex items-center justify-center transition cursor-pointer shrink-0" title="Log Out">
+                ${svgIcon('logout')}
               </button>
             </div>
           </div>
@@ -140,37 +155,37 @@ class HeaderComponent {
             </div>
 
             <!-- Dark Mode Toggle -->
-            <button id="dark-toggle-btn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0" title="Toggle Theme">
-              ${isDark ? '☀️' : '🌙'}
+            <button id="dark-toggle-btn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer shrink-0" title="Toggle Theme">
+              ${isDark ? svgIcon('sun') : svgIcon('moon')}
             </button>
 
             <!-- Notifications Toggle Bell -->
-            <button id="alerts-bell-btn" class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Click to turn off' : 'Notifications OFF — Click to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
-              ${notifOn ? '🔔' : '🔕'}
+            <button id="alerts-bell-btn" class="relative w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer shrink-0 ${notifOn ? '' : 'opacity-60'}" title="${notifOn ? 'Notifications ON — Click to turn off' : 'Notifications OFF — Click to turn on'}" aria-pressed="${notifOn ? 'true' : 'false'}">
+              ${notifOn ? svgIcon('bellOn') : svgIcon('bellOff')}
             </button>
 
             <!-- Quick Live Map CTA for Gate Staff in Desktop Header -->
             ${isStaff ? `
-              <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 text-white h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 no-underline shrink-0 shadow-sm" title="Open Live Driver Fleet Map">
-                <span>🗺️</span><span>Live Map</span>
+              <a href="#/live-map" class="bg-blue-600 hover:bg-blue-700 text-white h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg text-[11px] font-black flex items-center justify-center gap-1.5 no-underline shrink-0 shadow-sm" title="Open Live Driver Fleet Map">
+                ${svgIcon('map')}<span>Live Map</span>
               </a>
             ` : ''}
 
             <!-- Emergency Phone Directory CTA (Drivers & Parents Only) -->
             ${(isDriver || isParent) ? `
-              <button id="header-emergency-btn" class="cr-btn cr-btn-destructive h-7 sm:h-8 px-2 sm:px-2.5 text-[11px] flex items-center justify-center gap-1 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
-                <span>🚨</span><span class="font-bold">SOS</span>
+              <button id="header-emergency-btn" class="cr-btn cr-btn-destructive h-7 sm:h-8 px-2 sm:px-2.5 text-[11px] flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-sm" title="Emergency SOS Contacts">
+                ${svgIcon('sos')}<span class="font-bold">SOS</span>
               </button>
             ` : ''}
 
             <!-- Settings & Profile -->
-            <a href="#/settings" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs transition cursor-pointer shrink-0" title="Settings & Profile">
-              ⚙️
+            <a href="#/settings" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition cursor-pointer shrink-0" title="Settings & Profile">
+              ${svgIcon('settings')}
             </a>
 
             <!-- Logout -->
-            <button id="logout-btn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-400 hover:text-rose-600 flex items-center justify-center text-xs transition cursor-pointer shrink-0" title="Log Out">
-              🚪
+            <button id="logout-btn" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-600 dark:text-slate-400 hover:text-rose-600 flex items-center justify-center transition cursor-pointer shrink-0" title="Log Out">
+              ${svgIcon('logout')}
             </button>
           </div>
         </div>
@@ -213,7 +228,9 @@ class HeaderComponent {
       darkBtn.onclick = () => {
         const isDark = document.documentElement.classList.toggle('dark');
         localStorage.setItem('campusride-dark', isDark ? 'true' : 'false');
-        darkBtn.textContent = isDark ? '☀️' : '🌙';
+        const sunSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+        const moonSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+        darkBtn.innerHTML = isDark ? sunSvg : moonSvg;
       };
     }
 
